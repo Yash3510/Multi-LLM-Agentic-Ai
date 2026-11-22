@@ -146,7 +146,8 @@ async def test_the_contract_is_published_and_the_doc_pages_are_off(
     client: httpx.AsyncClient,
 ) -> None:
     contract = (await client.get("/api/openapi.json")).json()
-    for path in ("/api/health", "/api/auth/signin", "/api/auth/session", "/api/auth/signout"):
+    paths = ["/api/health", "/api/auth/signin", "/api/auth/signup", "/api/auth/session"]
+    for path in [*paths, "/api/auth/signout"]:
         assert path in contract["paths"]
     assert (await client.get("/docs")).status_code == 404
     assert (await client.get("/redoc")).status_code == 404
@@ -374,6 +375,7 @@ async def test_the_contract_declares_the_error_envelope_not_fastapis_default(
     await app.state.database.dispose()
     declared = {
         ("/api/auth/signin", "post"): ["401", "422", "423", "503"],
+        ("/api/auth/signup", "post"): ["403", "409", "422", "429", "503"],
         ("/api/auth/session", "get"): ["401", "503"],
         ("/api/auth/signout", "post"): ["401", "403", "503"],
     }
@@ -700,3 +702,54 @@ async def test_health_reports_a_file_store_that_cannot_be_used(
     response = await get_from(create_app(settings, storage=storage), "/api/health")
     expected = {"status": "unavailable", "database": "ok", "redis": "off", "storage": "unavailable"}
     assert (response.status_code, response.json()) == (503, expected)
+
+
+async def sign_up_as(
+    client: httpx.AsyncClient, email: str = "grace@example.com", password: str = PASSWORD
+) -> httpx.Response:
+    body = {"email": email, "password": password, "name": "Grace"}
+    return await client.post("/api/auth/signup", json=body)
+
+
+async def test_sign_up_answers_as_sign_in_does_with_no_role(settings: Settings) -> None:
+    app = await app_with(settings)
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+        session = await client.get("/api/auth/session")
+    assert response.status_code == 200
+    user = response.json()["user"]
+    assert (user["email"], user["roles"]) == ("grace@example.com", [])
+    assert user["display_name"] == "Grace"
+    assert response.json()["token"] and response.json()["expires_at"]
+    cookies = response.headers.get_list("set-cookie")
+    assert [cookie.split("=")[0] for cookie in cookies] == ["fource_token", "fource_csrf"]
+    assert "HttpOnly" in cookies[0] and "HttpOnly" not in cookies[1]
+    assert (session.status_code, session.json()["roles"]) == (200, [])
+    created, signed_in = EntryType.USER_CREATE, EntryType.SIGNIN_SUCCESS
+    assert await entry_types(app, settings) == [created, created, signed_in]
+    await app.state.database.dispose()
+
+
+@pytest.mark.parametrize(
+    ("email", "password", "status", "code"),
+    [
+        (" ADA@example.com", PASSWORD, 409, "email_taken"),
+        ("grace@example.com", "short", 422, "weak_password"),
+        ("grace", PASSWORD, 422, "invalid_email"),
+    ],
+)
+async def test_a_refused_sign_up_says_why(
+    client: httpx.AsyncClient, email: str, password: str, status: int, code: str
+) -> None:
+    response = await sign_up_as(client, email, password)
+    assert (response.status_code, response.json()["error"]["code"]) == (status, code)
+    assert password not in response.text
+
+
+async def test_sign_up_switched_off_is_refused_and_recorded(settings: Settings) -> None:
+    app = await app_with(settings, signup="off")
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    assert (response.status_code, response.json()["error"]["code"]) == (403, "signup_closed")
+    assert await entry_types(app, settings) == [EntryType.USER_CREATE, EntryType.SIGNUP_REFUSED]
+    await app.state.database.dispose()
