@@ -1,11 +1,15 @@
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi import FastAPI
+from pydantic import SecretStr
 
 from fource.common import Settings
 from fource.db import Database
 from fource.identity import setup_code
 from fource.ledger import EntryType, read_entries
+from fource.live import LiveUnavailable
 from fource.server.main import create_app
 
 pytestmark = pytest.mark.anyio
@@ -75,3 +79,53 @@ async def test_a_wrong_setup_code_is_refused_and_recorded(settings: Settings) ->
 async def test_setup_once_an_account_exists_is_setup_done(client: httpx.AsyncClient) -> None:
     response = await set_up_as(client, WRONG, email="grace@example.com")
     assert (response.status_code, response.json()["error"]["code"]) == (409, "setup_done")
+
+
+async def test_setup_shares_the_budget_of_sign_in_and_sign_up(settings: Settings) -> None:
+    app = create_app(settings.model_copy(update={"signin_attempts_per_minute": 2}))
+    async with client_of(app) as client:
+        tried = [(await set_up_as(client, WRONG)).status_code for _ in range(2)]
+        right = await set_up_as(client, await code_of(app, settings))  # even the right code
+        signup = await client.post(
+            "/api/auth/signup", json={"email": "grace@example.com", "password": PASSWORD}
+        )
+    await app.state.database.dispose()
+    assert tried == [403, 403]
+    assert (right.status_code, right.json()["error"]["code"]) == (429, "rate_limited")
+    too_many = "Too many attempts from this address. Try again in a minute."
+    assert right.json()["error"]["message"] == too_many  # setup's own words
+    assert (signup.status_code, signup.json()["error"]["code"]) == (429, "rate_limited")
+
+
+async def test_setup_and_sign_up_on_an_unmigrated_database_say_so(
+    tmp_path: Path, settings: Settings
+) -> None:
+    bare = f"sqlite+aiosqlite:///{(tmp_path / 'bare.db').as_posix()}"
+    app = create_app(settings.model_copy(update={"database_url": SecretStr(bare)}))
+    signup = {"email": "grace@example.com", "password": PASSWORD}
+    async with client_of(app) as client:
+        answers = [await client.get("/api/setup"), await set_up_as(client, WRONG)]
+        answers.append(await client.post("/api/auth/signup", json=signup))
+    await app.state.database.dispose()
+    for response in answers:
+        assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+async def test_setup_is_paused_when_the_limit_cannot_be_checked(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = create_app(settings)
+
+    async def unreachable(*args: object, **kwargs: object) -> None:
+        raise LiveUnavailable("The live store (Redis) can't be reached.")
+
+    monkeypatch.setattr(app.state.live.limits, "hit", unreachable)
+    async with client_of(app) as client:
+        response = await set_up_as(client, await code_of(app, settings))
+    types = await entry_types(app, settings)
+    await app.state.database.dispose()
+    code = response.json()["error"]["code"]
+    assert (response.status_code, code) == (503, "rate_limit_unavailable")
+    paused = "Setup is paused: the server can't check its rate limit. Try again in a minute."
+    assert response.json()["error"]["message"] == paused  # setup's own words
+    assert types == []  # nothing was written
