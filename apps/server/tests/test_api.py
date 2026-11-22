@@ -642,6 +642,8 @@ async def test_sign_ins_over_the_limit_get_429_and_one_ledger_entry(settings: Se
     for response in refused:
         assert (response.status_code, response.json()["error"]["code"]) == (429, "rate_limited")
         assert 1 <= int(response.headers["Retry-After"]) <= 60
+    too_many = "Too many sign-in attempts from this address. Try again in a minute."
+    assert refused[0].json()["error"]["message"] == too_many  # sign-in keeps its words
     failure = EntryType.SIGNIN_FAILURE
     assert await entry_types(app, settings) == [
         EntryType.USER_CREATE,
@@ -677,6 +679,8 @@ async def test_sign_in_is_paused_when_the_limit_cannot_be_checked(settings: Sett
         response = await sign_in(client)
     code = response.json()["error"]["code"]
     assert (response.status_code, code) == (503, "rate_limit_unavailable")
+    paused = "Signing in is paused: the server can't check its rate limit. Try again in a minute."
+    assert response.json()["error"]["message"] == paused  # sign-in keeps its words
     assert await entry_types(app, settings) == [EntryType.USER_CREATE]  # nothing else happened
     await app.state.database.dispose()
 
@@ -752,4 +756,17 @@ async def test_sign_up_switched_off_is_refused_and_recorded(settings: Settings) 
         response = await sign_up_as(client)
     assert (response.status_code, response.json()["error"]["code"]) == (403, "signup_closed")
     assert await entry_types(app, settings) == [EntryType.USER_CREATE, EntryType.SIGNUP_REFUSED]
+    await app.state.database.dispose()
+
+
+async def test_sign_up_and_sign_in_share_one_budget_per_address(settings: Settings) -> None:
+    app = await app_with(settings, signin_attempts_per_minute=2)
+    async with client_of(app) as client:
+        assert (await sign_up_as(client)).status_code == 200
+        assert (await sign_in(client)).status_code == 200
+        refused = await sign_up_as(client, "hedy@example.com")
+    error = refused.json()["error"]
+    assert (refused.status_code, error["code"]) == (429, "rate_limited")
+    assert error["message"] == "Too many attempts from this address. Try again in a minute."
+    assert (await entry_types(app, settings))[-1] == EntryType.SIGNIN_THROTTLED
     await app.state.database.dispose()
