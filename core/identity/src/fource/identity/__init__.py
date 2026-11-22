@@ -7,9 +7,11 @@ from fource.identity.errors import (
     InvalidDisplayName,
     InvalidEmail,
     NotAuthenticated,
+    SetupCodeWrong,
+    SetupDone,
     WeakPassword,
 )
-from fource.identity.first_run import setup_code, setup_code_matches
+from fource.identity.first_run import set_up, setup_code, setup_code_matches, setup_open
 from fource.identity.models import RevokedToken, User
 from fource.identity.passwords import (
     MAX_PASSWORD_LENGTH,
@@ -48,6 +50,8 @@ __all__ = [
     "NotAuthenticated",
     "RevokedToken",
     "Role",
+    "SetupCodeWrong",
+    "SetupDone",
     "SignedIn",
     "TokenPayload",
     "User",
@@ -60,8 +64,10 @@ __all__ = [
     "needs_rehash",
     "read_token",
     "record_throttled",
+    "set_up",
     "setup_code",
     "setup_code_matches",
+    "setup_open",
     "sign_in",
     "sign_out",
     "start_session",

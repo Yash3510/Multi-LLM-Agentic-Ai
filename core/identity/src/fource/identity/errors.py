@@ -34,3 +34,13 @@ class EmailTaken(FourceError):
 class InvalidDisplayName(FourceError):
     code = "validation_failed"
     status = 422
+
+
+class SetupDone(FourceError):
+    code = "setup_done"
+    status = 409
+
+
+class SetupCodeWrong(FourceError):
+    code = "setup_code_wrong"
+    status = 403

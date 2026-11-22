@@ -1,7 +1,22 @@
 import hmac
 import uuid
+from datetime import timedelta
 
-from fource.identity.service import keyed_digest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from fource.db import lock_org, org_of
+from fource.identity.errors import SetupCodeWrong, SetupDone
+from fource.identity.models import User
+from fource.identity.roles import Role
+from fource.identity.service import (
+    SignedIn,
+    client_address_digest,
+    create_user,
+    keyed_digest,
+    start_session,
+)
+from fource.ledger import ANONYMOUS, EntryType, append
 
 # Crockford's base32: digits and capitals without I, L, O and U, so no two look alike.
 _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -27,3 +42,45 @@ def setup_code_matches(entered: str, secret: str, org_id: uuid.UUID) -> bool:
     normalised = kept.upper().translate(_ALIASES)
     expected = setup_code(secret, org_id).replace("-", "")
     return hmac.compare_digest(normalised.encode("utf-8", "surrogatepass"), expected.encode())
+
+
+async def setup_open(session: AsyncSession) -> bool:
+    """Whether the session's organisation has no user at all, active or not. Setup is open
+    until then and closed for good once any user exists, however it was made."""
+    return await session.scalar(select(User.id).limit(1)) is None
+
+
+async def set_up(
+    session: AsyncSession,
+    *,
+    code: str,
+    email: str,
+    password: str,
+    display_name: str,
+    secret: str,
+    ttl: timedelta,
+    address: str,
+) -> SignedIn:
+    """Makes the organisation's first user, an Admin, and signs them in, if `code` is its
+    setup code. It holds the organisation's lock from the first statement, so of two setups
+    at once one makes the admin and the other gets SetupDone. A wrong code writes
+    identity.setup.refused, with the client address only as its keyed hash, and commits it
+    before raising, so call it in a session that holds nothing else."""
+    await lock_org(session)
+    if not await setup_open(session):
+        raise SetupDone("This server is already set up. Sign in instead.")
+    if not setup_code_matches(code, secret, org_of(session)):
+        digest = client_address_digest(address, secret)
+        await append(session, EntryType.SETUP_REFUSED, actor=ANONYMOUS, inputs_sha256=digest)
+        await session.commit()  # the entry must survive the error raised next
+        raise SetupCodeWrong("That setup code is wrong. Copy it again from the server's console.")
+    user = await create_user(
+        session,
+        email=email,
+        password=password,
+        roles=[Role.ADMIN],
+        display_name=display_name,
+        actor=None,
+        via="setup",
+    )
+    return await start_session(session, user, secret=secret, ttl=ttl)
