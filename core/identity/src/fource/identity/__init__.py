@@ -9,6 +9,7 @@ from fource.identity.errors import (
     NotAuthenticated,
     WeakPassword,
 )
+from fource.identity.first_run import setup_code, setup_code_matches
 from fource.identity.models import RevokedToken, User
 from fource.identity.passwords import (
     MAX_PASSWORD_LENGTH,
@@ -59,6 +60,8 @@ __all__ = [
     "needs_rehash",
     "read_token",
     "record_throttled",
+    "setup_code",
+    "setup_code_matches",
     "sign_in",
     "sign_out",
     "start_session",

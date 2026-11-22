@@ -59,17 +59,17 @@ def unknown_email_digest(email: str, secret: str) -> str:
     from the secret for this one purpose, so the token-signing secret is never used directly.
     Rotating `FOURCE_SECRET_KEY` means digests written earlier can no longer be confirmed.
     """
-    return _keyed_digest(normalise_email(email), secret, _UNKNOWN_EMAIL_CONTEXT)
+    return keyed_digest(normalise_email(email), secret, _UNKNOWN_EMAIL_CONTEXT)
 
 
 def client_address_digest(address: str, secret: str) -> str:
     """The keyed hash the ledger keeps of a throttled client address (ADR-0026): an address is
     personal data and the ledger can never be erased. Derived like unknown_email_digest, with
     a key of its own, so the two kinds of digest can never be matched with each other."""
-    return _keyed_digest(address, secret, _CLIENT_ADDRESS_CONTEXT)
+    return keyed_digest(address, secret, _CLIENT_ADDRESS_CONTEXT)
 
 
-def _keyed_digest(text: str, secret: str, context: bytes) -> str:
+def keyed_digest(text: str, secret: str, context: bytes) -> str:
     key = hmac.new(secret.encode("utf-8"), context, hashlib.sha256).digest()
     return hmac.new(key, text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
