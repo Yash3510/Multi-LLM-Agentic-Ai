@@ -44,3 +44,13 @@ class SetupDone(FourceError):
 class SetupCodeWrong(FourceError):
     code = "setup_code_wrong"
     status = 403
+
+
+class SetupNeeded(FourceError):
+    code = "setup_needed"
+    status = 409
+
+
+class SignupClosed(FourceError):
+    code = "signup_closed"
+    status = 403

@@ -86,6 +86,15 @@ def _storable(text: str) -> bool:
     return True
 
 
+async def user_by_email(session: AsyncSession, email: str) -> User | None:
+    """The user of the session's organisation with this email, matched as sign-in matches
+    it (trimmed, lower-cased); None for text no stored email can be."""
+    address = normalise_email(email)
+    if not _storable(address):
+        return None
+    return await session.scalar(select(User).where(User.email == address))
+
+
 async def _email_taken(session: AsyncSession, address: str) -> bool:
     return await session.scalar(select(User.id).where(User.email == address)) is not None
 

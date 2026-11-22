@@ -1,5 +1,6 @@
 """Users, passwords, sign-in tokens, lockout and roles."""
 
+from fource.identity.accounts import sign_up
 from fource.identity.errors import (
     AccountLocked,
     EmailTaken,
@@ -9,6 +10,8 @@ from fource.identity.errors import (
     NotAuthenticated,
     SetupCodeWrong,
     SetupDone,
+    SetupNeeded,
+    SignupClosed,
     WeakPassword,
 )
 from fource.identity.first_run import set_up, setup_code, setup_code_matches, setup_open
@@ -52,7 +55,9 @@ __all__ = [
     "Role",
     "SetupCodeWrong",
     "SetupDone",
+    "SetupNeeded",
     "SignedIn",
+    "SignupClosed",
     "TokenPayload",
     "User",
     "WeakPassword",
@@ -70,6 +75,7 @@ __all__ = [
     "setup_open",
     "sign_in",
     "sign_out",
+    "sign_up",
     "start_session",
     "unknown_email_digest",
     "verify_password",

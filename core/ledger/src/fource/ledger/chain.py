@@ -42,6 +42,7 @@ class EntryType(StrEnum):
     LOCKOUT = "identity.lockout"
     SIGNOUT = "identity.signout"
     SETUP_REFUSED = "identity.setup.refused"
+    SIGNUP_REFUSED = "identity.signup.refused"
     FILE_WRITE = "file.write"
     FILE_DELETE = "file.delete"
 
