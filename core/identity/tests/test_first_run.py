@@ -1,3 +1,4 @@
+import asyncio
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -5,10 +6,16 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from sqlalchemy import select
 
 from fource.db import Base, Database, Org
 from fource.identity import (
+    SetupCodeWrong,
+    SetupDone,
     SignedIn,
+    User,
+    WeakPassword,
+    client_address_digest,
     create_user,
     set_up,
     setup_code,
@@ -158,3 +165,48 @@ async def test_setup_makes_the_first_admin_and_signs_them_in(
     assert (signed_in.type, signed_in.actor) == (EntryType.SIGNIN_SUCCESS, f"user:{admin.id}")
     assert signed_in.refs == {"user": str(admin.id), "token": str(result.token.payload.token_id)}
     assert not await is_open(fresh)
+
+
+async def test_a_wrong_code_is_refused_and_recorded_with_only_the_address_digest(
+    fresh: tuple[Database, uuid.UUID],
+) -> None:
+    with pytest.raises(SetupCodeWrong) as refused:
+        await set_up_with(fresh, "0000-0000-0000-0000")
+    assert (refused.value.code, refused.value.status) == ("setup_code_wrong", 403)
+    assert setup_code(SECRET, fresh[1]) not in refused.value.message
+    (entry,) = await entries(fresh)  # committed before the error, so it survived
+    assert (entry.type, entry.actor, entry.refs) == (EntryType.SETUP_REFUSED, "anonymous", {})
+    assert entry.inputs_sha256 == client_address_digest(ADDRESS, SECRET)
+    assert ADDRESS not in str(entry.to_dict())
+    assert await is_open(fresh)
+
+
+async def test_once_a_user_exists_setup_is_done_whatever_the_code(
+    fresh: tuple[Database, uuid.UUID],
+) -> None:
+    await set_up_with(fresh)
+    for code in (None, "0000-0000-0000-0000"):
+        with pytest.raises(SetupDone) as refused:
+            await set_up_with(fresh, code, email="grace@example.com")
+        assert (refused.value.code, refused.value.status) == ("setup_done", 409)
+    assert len(await entries(fresh)) == 2  # the first setup's two entries, nothing more
+
+
+async def test_a_weak_password_leaves_setup_open_and_records_nothing(
+    fresh: tuple[Database, uuid.UUID],
+) -> None:
+    with pytest.raises(WeakPassword):
+        await set_up_with(fresh, password="short")
+    assert await is_open(fresh) and await entries(fresh) == []
+
+
+async def test_two_setups_at_once_make_one_admin(fresh: tuple[Database, uuid.UUID]) -> None:
+    outcomes = await asyncio.gather(
+        set_up_with(fresh, email="ada@example.com"),
+        set_up_with(fresh, email="grace@example.com"),
+        return_exceptions=True,
+    )
+    assert sorted(type(outcome).__name__ for outcome in outcomes) == ["SetupDone", "SignedIn"]
+    database, org_id = fresh
+    async with database.org_session(org_id) as session:
+        assert len((await session.scalars(select(User))).all()) == 1
