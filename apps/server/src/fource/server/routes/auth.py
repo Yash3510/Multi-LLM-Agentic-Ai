@@ -2,15 +2,26 @@ import math
 import re
 import secrets
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
+from typing import NamedTuple
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import now
 from fource.db import column_missing, table_missing
-from fource.identity import MAX_PASSWORD_LENGTH, User, record_throttled, sign_in, sign_out
+from fource.identity import (
+    MAX_PASSWORD_LENGTH,
+    User,
+    record_throttled,
+    sign_in,
+    sign_out,
+    sign_up,
+)
+from fource.identity import SignedIn as SignInResult
 from fource.live import LiveUnavailable
 from fource.server.deps import (
     CSRF_COOKIE,
@@ -30,6 +41,12 @@ _NOT_IN_A_KEY = re.compile(r"[^A-Za-z0-9_.:-]")
 class SignInRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+
+class SignUpRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+    name: str = Field(default="", max_length=200)
 
 
 class UserOut(BaseModel):
@@ -56,21 +73,46 @@ def user_out(user: User, org: str) -> UserOut:
     )
 
 
-async def _count_attempt(request: Request, org_id: uuid.UUID) -> None:
-    """Counts the sign-in against its client address before any password is checked or anything
-    is written (ADR-0026). Over the limit: 429. The attempt that first goes over records the
+# What a sign-in or a sign-up does in its organisation session: (session, secret, ttl).
+SignInAction = Callable[[AsyncSession, str, timedelta], Awaitable[SignInResult]]
+
+
+class Refusals(NamedTuple):
+    """What a form says when the rate limit refuses it: sign-in keeps its words, and sign-up has
+    its own (ADR-0048, point 10)."""
+
+    over_the_limit: str
+    unavailable: str
+
+
+SIGN_IN_REFUSALS = Refusals(
+    "Too many sign-in attempts from this address. Try again in a minute.",
+    "Signing in is paused: the server can't check its rate limit. Try again in a minute.",
+)
+SIGN_UP_REFUSALS = Refusals(
+    "Too many attempts from this address. Try again in a minute.",
+    "Signing up is paused: the server can't check its rate limit. Try again in a minute.",
+)
+
+
+def client_address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+async def _count_attempt(request: Request, org_id: uuid.UUID, refusals: Refusals) -> None:
+    """Counts a sign-in or a sign-up against its client address before any password is checked
+    or anything is written (ADR-0026): the two share one budget, so switching forms buys no
+    more tries. Over the limit: 429. The attempt that first goes over records the
     throttling in the ledger, once per window. Redis down: 503, because a limit that can't be
     checked is not a pass. The per-account lockout still applies to every attempt let through."""
     settings, database = settings_of(request), database_of(request)
-    address = request.client.host if request.client else "unknown"
+    address = client_address(request)
     key = "signin:" + _NOT_IN_A_KEY.sub("_", address)[:150]
     limit = settings.signin_attempts_per_minute
     try:
         hit = await live_of(request).limits.hit(org_id, key, limit=limit, window=SIGNIN_WINDOW)
     except LiveUnavailable as error:
-        raise RateLimitUnavailable(
-            "Signing in is paused: the server can't check its rate limit. Try again in a minute."
-        ) from error
+        raise RateLimitUnavailable(refusals.unavailable) from error
     if hit.allowed:
         return
     if hit.count == limit + 1:
@@ -83,13 +125,14 @@ async def _count_attempt(request: Request, org_id: uuid.UUID) -> None:
                 until=now() + hit.retry_after,
             )
     wait = max(1, math.ceil(hit.retry_after.total_seconds()))
-    raise RateLimited(
-        "Too many sign-in attempts from this address. Try again in a minute.", retry_after=wait
-    )
+    raise RateLimited(refusals.over_the_limit, retry_after=wait)
 
 
-@router.post("/signin", response_model=SignInOut, responses=declared(401, 422, 423, 429, 503))
-async def sign_in_route(body: SignInRequest, request: Request, response: Response) -> SignInOut:
+async def run_sign_in(
+    request: Request, response: Response, act: SignInAction, refusals: Refusals
+) -> SignInOut:
+    """What sign-in and sign-up share: the attempt counted against the client address, `act` in
+    an organisation session, then the two cookies and the answer."""
     settings, database = settings_of(request), database_of(request)
     not_set_up = SetupIncomplete("The database isn't set up yet: run `just migrate`.")
     ttl = timedelta(minutes=settings.token_ttl_minutes)
@@ -97,15 +140,9 @@ async def sign_in_route(body: SignInRequest, request: Request, response: Respons
         org_id = await database.org_id(settings.org)
         if org_id is None:
             raise not_set_up
-        await _count_attempt(request, org_id)
+        await _count_attempt(request, org_id, refusals)
         async with database.org_session(org_id) as session:
-            result = await sign_in(
-                session,
-                email=body.email,
-                password=body.password,
-                secret=settings.secret_key.get_secret_value(),
-                ttl=ttl,
-            )
+            result = await act(session, settings.secret_key.get_secret_value(), ttl)
     except (OperationalError, ProgrammingError) as error:
         # A table or a column this version reads or writes is missing: the database isn't
         # migrated, or not as far as this version needs. An unreachable database stays a
@@ -137,6 +174,36 @@ async def sign_in_route(body: SignInRequest, request: Request, response: Respons
         token=result.token.token,
         expires_at=result.token.payload.expires_at,
     )
+
+
+@router.post("/signin", response_model=SignInOut, responses=declared(401, 422, 423, 429, 503))
+async def sign_in_route(body: SignInRequest, request: Request, response: Response) -> SignInOut:
+    async def act(session: AsyncSession, secret: str, ttl: timedelta) -> SignInResult:
+        return await sign_in(
+            session, email=body.email, password=body.password, secret=secret, ttl=ttl
+        )
+
+    return await run_sign_in(request, response, act, SIGN_IN_REFUSALS)
+
+
+@router.post("/signup", response_model=SignInOut, responses=declared(403, 409, 422, 429, 503))
+async def sign_up_route(body: SignUpRequest, request: Request, response: Response) -> SignInOut:
+    """Asks for an account: it has no role until an admin approves it (FOURCE_SIGNUP)."""
+    allowed = settings_of(request).signup == "approval"
+
+    async def act(session: AsyncSession, secret: str, ttl: timedelta) -> SignInResult:
+        return await sign_up(
+            session,
+            email=body.email,
+            password=body.password,
+            display_name=body.name,
+            secret=secret,
+            ttl=ttl,
+            address=client_address(request),
+            allowed=allowed,
+        )
+
+    return await run_sign_in(request, response, act, SIGN_UP_REFUSALS)
 
 
 @router.get("/session", response_model=UserOut, responses=declared(401, 503))
