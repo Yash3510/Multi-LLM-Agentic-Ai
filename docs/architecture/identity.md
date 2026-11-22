@@ -50,7 +50,7 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Creating users
 
-`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint.
+`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint yet ([signing up](#signing-up)).
 
 ## The setup code
 
@@ -62,14 +62,21 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 - **`set_up(session, code=, email=, password=, display_name=, secret=, ttl=, address=)`** makes the first user, with the role Admin, and signs them in as `start_session` does. It takes the [organisation lock](database.md#organisation-sessions) first, so of two setups at once one makes the admin and the other gets `setup_done` (409).
 - Setup closed: `setup_done`, whatever the code. A wrong code: `setup_code_wrong` (403), and an `identity.setup.refused` entry with only the keyed hash of the client address, committed before the error is raised. A weak password or an invalid email leaves setup open and records nothing.
 
+## Signing up
+
+- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. No endpoint calls it yet.
+- **Refused, in this order:** sign-up off (`signup_closed`, 403); setup still open (`setup_needed`, 409), so the first account is always the admin; the email taken (`email_taken`, 409, also when two sign-ups with one email race past the check). Each writes `identity.signup.refused`, committed before the error is raised. A weak password or an invalid email records nothing.
+- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, a ledger entry and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`.
+
 ## Ledger
 
 Every identity action writes an entry in the organisation's [ledger](ledger.md), in the action's own transaction ([ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md)):
 
 | Action | Type | Actor | Refs and hashes |
 | --- | --- | --- | --- |
-| a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one (`setup` for the first admin) |
+| a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one (`setup` for the first admin, `signup` for a sign-up, whose `roles` is empty) |
 | a wrong setup code | `identity.setup.refused` | `anonymous` | no refs; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
+| a refused sign-up | `identity.signup.refused` | `anonymous` | `reason`: `signup_closed`, `setup_needed` or `email_taken`; `user` when the email belongs to an account; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a sign-in succeeds | `identity.signin.success` | `user:<id>` | `user`, `token` (the token's id) |
 | a sign-in fails | `identity.signin.failure` | `anonymous` | `reason`: `unknown_email`, `inactive`, `wrong_password` or `locked`; `user` when the email is known; `inputs_sha256` the keyed hash of an unknown email (context `4ce-ledger-unknown-email-v1`) |
 | the fifth failure locks the account | `identity.lockout` | `system` | `user`, `until` (UTC time) |

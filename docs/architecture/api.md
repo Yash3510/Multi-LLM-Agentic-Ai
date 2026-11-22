@@ -62,6 +62,8 @@ Every error the application raises has the same shape:
 | `email_taken` | 409 | the message; raised when a user is created, not by the endpoints today |
 | `setup_done` | 409 | the sign-in screen: the server already has an account; raised by setup in `core/identity`, not by an endpoint yet |
 | `setup_code_wrong` | 403 | the message, next to the code field; raised by setup in `core/identity`, not by an endpoint yet |
+| `signup_closed` | 403 | the message: this server takes no sign-ups (`FOURCE_SIGNUP=off`); raised by sign-up in `core/identity`, not by an endpoint yet |
+| `setup_needed` | 409 | the setup screen: the server has no account yet; raised by sign-up in `core/identity`, not by an endpoint yet |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "signing in is paused, try again shortly"; the server can't check its sign-in rate limit (Redis is down) |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
