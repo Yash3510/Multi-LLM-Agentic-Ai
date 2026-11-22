@@ -378,6 +378,8 @@ async def test_the_contract_declares_the_error_envelope_not_fastapis_default(
         ("/api/auth/signup", "post"): ["403", "409", "422", "429", "503"],
         ("/api/auth/session", "get"): ["401", "503"],
         ("/api/auth/signout", "post"): ["401", "403", "503"],
+        ("/api/setup", "get"): ["503"],
+        ("/api/setup", "post"): ["403", "409", "422", "429", "503"],
     }
     for (path, method), statuses in declared.items():
         for status in statuses:
