@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -10,7 +11,9 @@ from fource.db import Base, Database, Org
 from fource.identity import (
     EmailTaken,
     Role,
+    SetupNeeded,
     SignedIn,
+    SignupClosed,
     User,
     client_address_digest,
     create_user,
@@ -93,3 +96,46 @@ async def test_a_taken_email_is_refused_and_recorded_with_the_account(
     assert refused.refs == {"reason": "email_taken", "user": ada.refs["user"]}
     assert refused.inputs_sha256 == client_address_digest(ADDRESS, SECRET)
     assert await emails(org) == ["ada@example.com"]
+
+
+@pytest.mark.parametrize(
+    ("email", "known"), [("grace@example.com", False), ("Ada@example.com", True)]
+)
+async def test_sign_up_switched_off_is_refused_and_recorded(
+    org: tuple[Database, uuid.UUID], email: str, known: bool
+) -> None:
+    with pytest.raises(SignupClosed) as refused:
+        await sign_up_with(org, email, allowed=False)
+    assert (refused.value.code, refused.value.status) == ("signup_closed", 403)
+    ada, entry = await entries(org)
+    expected = {"reason": "signup_closed"} | ({"user": ada.refs["user"]} if known else {})
+    assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, expected)
+    assert await emails(org) == ["ada@example.com"]
+
+
+async def test_sign_up_before_setup_is_refused_and_recorded(tmp_path: Path) -> None:
+    database = Database(f"sqlite+aiosqlite:///{(tmp_path / 'fresh.db').as_posix()}")
+    async with database.engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with database.session() as session:
+        row = Org(slug="default", name="Default")
+        session.add(row)
+        await session.commit()
+    fresh = (database, row.id)
+    with pytest.raises(SetupNeeded) as refused:
+        await sign_up_with(fresh)
+    assert (refused.value.code, refused.value.status) == ("setup_needed", 409)
+    (entry,) = await entries(fresh)
+    assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, {"reason": "setup_needed"})
+    assert await emails(fresh) == []
+    await database.dispose()
+
+
+async def test_two_sign_ups_with_one_email_at_once_make_one_account(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    outcomes = await asyncio.gather(sign_up_with(org), sign_up_with(org), return_exceptions=True)
+    assert sorted(type(outcome).__name__ for outcome in outcomes) == ["EmailTaken", "SignedIn"]
+    assert await emails(org) == ["ada@example.com", "grace@example.com"]
+    refused = [e.refs["reason"] for e in await entries(org) if e.type == EntryType.SIGNUP_REFUSED]
+    assert refused == ["email_taken"]
