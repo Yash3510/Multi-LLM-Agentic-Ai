@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -14,6 +15,7 @@ from fource.db import (
     Org,
     OrgScoped,
     column_missing,
+    lock_org,
     org_of,
     table_missing,
 )
@@ -235,3 +237,40 @@ def test_a_missing_column_is_told_from_other_database_errors(
 ) -> None:
     assert column_missing(OperationalError("SELECT 1", None, original)) is missing
     assert column_missing(ProgrammingError("SELECT 1", None, original)) is missing
+
+
+async def test_the_organisation_lock_is_held_until_the_transaction_ends(
+    database: Database,
+) -> None:
+    first, _ = await two_orgs(database)
+    order: list[str] = []
+
+    async def second() -> None:
+        async with database.org_session(first) as session:
+            await lock_org(session)
+            order.append("second has the lock")
+
+    async with database.org_session(first) as session:
+        await lock_org(session)
+        waiting = asyncio.create_task(second())
+        await asyncio.sleep(0.5)
+        order.append("first ends")
+    await waiting
+    assert order == ["first ends", "second has the lock"]
+
+
+async def test_an_error_releases_the_organisation_lock(database: Database) -> None:
+    first, _ = await two_orgs(database)
+    with pytest.raises(LookupError):
+        async with database.org_session(first) as session:
+            await lock_org(session)
+            raise LookupError("the work under the lock failed")
+    async with database.org_session(first) as session:
+        await asyncio.wait_for(lock_org(session), 2)
+
+
+async def test_the_organisation_lock_needs_an_organisation_session(database: Database) -> None:
+    await two_orgs(database)
+    async with database.session() as session:
+        with pytest.raises(RuntimeError):
+            await lock_org(session)
