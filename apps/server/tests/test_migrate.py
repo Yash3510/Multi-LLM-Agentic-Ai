@@ -133,3 +133,19 @@ def test_the_delete_refusal_goes_with_its_migration_and_returns(tmp_path: Path) 
     with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
         connection.execute("DELETE FROM stored_files")
     connection.close()
+
+
+def columns(path: Path, table: str) -> set[str]:
+    rows = sqlite3.connect(path).execute(f"PRAGMA table_info({table})")
+    return {row[1] for row in rows}
+
+
+def test_0008_adds_the_last_sign_in_time_and_takes_it_away_again(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")
+    downgrade(url, "0007")
+    assert "last_signin_at" not in columns(path, "users")
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")

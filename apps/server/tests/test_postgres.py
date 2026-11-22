@@ -1055,3 +1055,30 @@ async def test_the_app_role_cannot_reach_or_delete_another_organisations_files(
         )
         assert changed.rowcount == 0  # the other organisation's record is not even visible
         connection.rollback()
+
+
+def test_the_last_sign_in_time_leaves_the_users_table_as_it_was(postgres: tuple[str, str]) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0007")
+    upgrade(owner)
+    with connect(owner) as connection:
+        flags = connection.execute(
+            text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'users'")
+        ).one()
+        granted = connection.execute(
+            text(
+                "SELECT privilege_type FROM information_schema.role_table_grants"
+                " WHERE table_name = 'users' AND grantee = 'fource_app'"
+            )
+        ).scalars()
+        privileges = set(granted)
+        column = connection.execute(
+            text(
+                "SELECT data_type, is_nullable FROM information_schema.columns"
+                " WHERE table_name = 'users' AND column_name = 'last_signin_at'"
+            )
+        ).one()
+    assert tuple(flags) == (True, True)
+    assert privileges == {"SELECT", "INSERT", "UPDATE", "DELETE"}
+    assert tuple(column) == ("timestamp without time zone", "YES")

@@ -454,6 +454,26 @@ async def test_signing_in_to_a_database_migrated_only_to_0003_says_so(
     assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
 
 
+@pytest.fixture
+def behind(tmp_path: Path) -> str:
+    """An install that pulled the last sign-in time without migrating: users have no
+    last_signin_at yet. Sync, as migrations run their own event loop."""
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'behind.db').as_posix()}"
+    upgrade(url, "0007")
+    return url
+
+
+async def test_signing_in_to_a_database_migrated_only_to_0007_says_so(
+    behind: str, settings: Settings
+) -> None:
+    app = create_app(settings.model_copy(update={"database_url": SecretStr(behind)}))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await sign_in(client)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
 async def test_a_database_error_that_is_not_a_missing_table_stays_a_server_error(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
