@@ -86,6 +86,7 @@ These follow the Rule Engine (master plan §7.9).
 | `stop`    | FAIL, error, invalid input, chain broken       | `#ba1e20` / — / `#feefef`         | `#f68482`             |
 
 - **Every status is a glyph plus a word, never colour alone.** NO DATA uses its own dashed glyph and the word, in ink.
+- **The Rule Engine's words map to their marks in one place:** `StatusMark`'s `RULE_VERDICTS` takes `PASS`, `REVIEW`, `FAIL` and `NO DATA`, as the data contract carries them, to the mark each draws.
 - **Diffs:** additions use `ok-soft` with `ok` text; deletions use `stop-soft` with `stop` text and a strike-through.
 - **File types are neutral tags** with a Phosphor file icon. They never borrow verdict colours.
 

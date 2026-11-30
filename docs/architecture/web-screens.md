@@ -275,6 +275,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the list failed to load; a create refused by the pack's schema, shown on the field.
   - live: n/a.
   - decided: n/a; per-row status shows each case's latest decision.
+- **Built so far** ([WP-UI-01, part 2](frontend.md#wp-ui-01-part-2-the-case-list)), on the fake source: the cases as a table at default density (identifier, type, pack, latest verdict, awaiting sign-off, last activity), a filter for those awaiting sign-off, and the empty state, in the pack's word; the shell's Cases destination. Not yet: links to each case (part 3), filter chips by pack and type, the "New `<Subject>`" dialog, and the loading and error states.
 - **Milestone:** M1. **Demo step:** 2, 3 (the working pack's word replaces "`<Subjects>`" when the pack switches). **Tablet:** yes, for review.
 
 ### `/cases/[caseId]`: Case
