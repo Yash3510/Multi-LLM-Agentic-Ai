@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-30
+updated: 2026-12-01
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -632,6 +632,35 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** the case page (part 3); filter chips by pack and type (with more packs, M2); the "New `<Subject>`" dialog, which needs the pack's subject schema; loading and error states.
 
 **Depends on:** WP-UI-08, part 2 (`wp/WP-UI-08-assessment-calculations`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
+### WP-UI-01, part 3: the case page
+
+**In progress** on `wp/WP-UI-01-case-page`, stacked on WP-UI-01, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Its Observations and Deliverables tabs follow in part 4.
+
+**Goal:** a `<Subject>`'s history in one place at `/cases/[caseId]`: its evidence and runs, and what happened when.
+
+**Interface:**
+
+- `Case` in `types.ts`: a case's identifier, subject type and pack, its attributes as the pack names them, its timeline (evidence added, runs, verdicts and approvals, each with its time and what it points at), its evidence (name, the `<Document kind>` it was read as, pages, observations read) and its runs (question, outcome, time). `getCase(id)` gives one, or none.
+- `/cases/[caseId]`: a header with the identifier, type, pack and attributes; the timeline, newest first, with the `case-history` glyph, each entry linking to its run or evidence; and tabs for Evidence (each piece linking to its review) and Runs (each linking to its run view). A case with no evidence says so.
+- The case list's identifiers link to their case.
+- The fake's `CASE-0142` holds the stored run and its evidence; the other two cases have no evidence yet.
+- Proposed endpoint for the backend: `GET /api/cases/{case_id}`.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives a case with its timeline, evidence and runs, and none for an unknown id; the page shows the header, the timeline newest first with its links, each tab's items with their links, and the empty state.
+- Playwright (`e2e/cases.spec.ts`): from the list to `CASE-0142`, then from its Runs tab to the run view.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/cases/` (`+page.svelte`, `cases.test.ts`, `[caseId]/` with its page and test) and `e2e/cases.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** the Observations and Deliverables tabs (part 4); the classification banner (not built yet); "Add evidence" with camera capture; compact rails in the Runs tab; the loading, error, live and sealed states.
+
+**Depends on:** WP-UI-01, part 2 (`wp/WP-UI-01-cases`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
 ## When `apps/web` lands on `4ce-core`
 
