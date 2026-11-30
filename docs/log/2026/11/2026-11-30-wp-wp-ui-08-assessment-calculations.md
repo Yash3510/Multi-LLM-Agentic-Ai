@@ -50,6 +50,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `fix/WP-UI-07-id-link
 - `e2e/assessment.spec.ts`, the stored run's calculations and authority result: failed against the page before this change, then with part 1's test 4 passed on desktop and tablet.
 - `evidence-viewer.test.ts`, focus back to the row after Cancel and after Save: failed, then 14 passed; the evidence browser tests, 12 passed.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `e5f3399`:
+
+- `lint`: 241 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base fix/WP-UI-07-id-links`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1484 files, 0 errors, 0 warnings. `web-test`: 97 files, 615 tests; tools 16 tests. `web-e2e`: 44 passed.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
