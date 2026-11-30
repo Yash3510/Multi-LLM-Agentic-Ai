@@ -6,7 +6,7 @@ owner: R3
 updated: 2026-11-30
 date: 2026-11-30
 branch: wp/WP-UI-07-correct
-pr: 17
+pr: null
 work_package: WP-UI-07
 author: Pranay Munj
 areas: [apps/web]
@@ -41,6 +41,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-07-verify` 
 - `fake.test.ts`, a correction keeping what was read, and each refusal with its field: failed (no `errors` module), then `src/lib/data/` 85 passed.
 - `evidence-viewer.test.ts`, Correct opening with what was read and sending what was entered, a refusal on its field, and a corrected observation with what was read: 3 failed, then 13 passed.
 - `e2e/evidence.spec.ts`, Correct showing a refusal on its field, then keeping what was read: failed with the page not passing a way to correct, then with the other evidence tests 12 passed on desktop and tablet.
+
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `7b4809d`:
+
+- `lint`: 237 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-07-verify`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1478 files, 0 errors, 0 warnings. `web-test`: 96 files, 605 tests; tools 16 tests. `web-e2e`: 40 passed.
 
 **From the screenshots:** a correction's line wraps in the list's column, and the check glyph sat between its two lines. It sits on the first line now (`ef3d6bd`).
 

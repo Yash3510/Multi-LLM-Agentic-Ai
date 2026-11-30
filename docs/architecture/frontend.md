@@ -453,7 +453,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-07, part 2: pages, zoom and pan
 
-**In progress** on `wp/WP-UI-07-pages-and-zoom`, stacked on WP-UI-07, part 1. The rest of evidence review goes in three pull requests, each planned under about 400 changed lines: this one, then Verify (part 3), then Correct (part 4).
+**Built, in draft PR 15** ([log](../log/2026/11/2026-11-27-wp-wp-ui-07-pages-and-zoom.md)), stacked on WP-UI-07, part 1. The rest of evidence review goes in three pull requests, each planned under about 400 changed lines: this one, then Verify (part 3), then Correct (part 4).
 
 **Goal:** move between a piece of evidence's pages and read one closely, at `/evidence/[evidenceId]`.
 
@@ -482,7 +482,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-07, part 3: Verify
 
-**In progress** on `wp/WP-UI-07-verify`, stacked on WP-UI-07, part 2. Planned under about 400 changed lines; Correct follows in part 4.
+**Built, in draft PR 16** ([log](../log/2026/11/2026-11-27-wp-wp-ui-07-verify.md)), stacked on WP-UI-07, part 2. Planned under about 400 changed lines; Correct follows in part 4.
 
 **Goal:** accept an observation as read, and see who verified each one and when, at `/evidence/[evidenceId]`.
 
@@ -510,7 +510,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-07, part 4: Correct
 
-**In progress** on `wp/WP-UI-07-correct`, stacked on WP-UI-07, part 3. Planned under about 400 changed lines; the last of evidence review's four parts.
+**Built** on `wp/WP-UI-07-correct`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-07-correct.md)), stacked on WP-UI-07, part 3. Planned under about 400 changed lines; the last of evidence review's four parts.
 
 **Goal:** enter the right value and unit for an observation read wrongly, keeping what was read, at `/evidence/[evidenceId]`.
 
