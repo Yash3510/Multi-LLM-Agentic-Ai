@@ -42,6 +42,8 @@
   void source.getAdminSettings('general').then((values) => (features = values));
   const channelsOn = $derived(features.ENABLE_CHANNELS === true);
   const DESTINATIONS: Destination[] = $derived([
+    // The pack names its subject; "Cases" is the stand-in pack's word until the switcher (M2).
+    { href: '/cases', label: 'Cases', icon: 'subject' },
     { href: '/notes', label: 'Notes', icon: 'note' },
     ...(channelsOn
       ? [{ href: '/channels', label: 'Channels', icon: 'chats-circle' } as Destination]

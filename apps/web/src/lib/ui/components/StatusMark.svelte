@@ -5,6 +5,14 @@
   /** The Rule Engine's verdicts, plus "could not check", which is never shown as a pass. */
   export type Verdict = 'pass' | 'review' | 'fail' | 'no-data' | 'unverified';
 
+  /** The Rule Engine's words for its verdicts, as the data contract carries them, to their marks. */
+  export const RULE_VERDICTS: Record<'PASS' | 'REVIEW' | 'FAIL' | 'NO DATA', Verdict> = {
+    PASS: 'pass',
+    REVIEW: 'review',
+    FAIL: 'fail',
+    'NO DATA': 'no-data',
+  };
+
   type Look = {
     glyph: IconName;
     word: () => string;
