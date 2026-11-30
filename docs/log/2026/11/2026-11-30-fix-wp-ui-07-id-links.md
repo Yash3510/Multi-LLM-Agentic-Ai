@@ -41,6 +41,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-08-assessme
 - `status-line.test.ts`, a run id `run 1?#` encoded: failed, then 7 passed.
 - `assessment.test.ts`, a run id `run [y]?` and an evidence id `(draft) #1` encoded: failed (the page threw), then 4 passed.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `0e7238a`:
+
+- `lint`: 240 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-08-assessment-verdicts`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1484 files, 0 errors, 0 warnings. `web-test`: 97 files, 612 tests; tools 16 tests. `web-e2e`: 42 passed, every link in them through the new `appHref`.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
