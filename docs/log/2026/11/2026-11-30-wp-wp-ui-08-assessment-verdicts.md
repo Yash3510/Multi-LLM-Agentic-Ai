@@ -41,6 +41,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-07-correct`
 - `assessment.test.ts`, each verdict with its value, limits, clause and pack, a row opening to its rule, and a run with no rules: failed (no page), then 3 passed.
 - `e2e/assessment.spec.ts`, from the stored run's Analyst stage to its assessment and from a value to its evidence box: failed with the run view not linking to the assessment, then with the run view's tests 10 passed on desktop and tablet.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `7147210`:
+
+- `lint`: 239 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-07-correct`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1484 files, 0 errors, 0 warnings. `web-test`: 97 files, 609 tests; tools 16 tests. `web-e2e`: 42 passed.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
