@@ -3,6 +3,7 @@
 // sector-neutral (rules R2 to R7, ids like CASE-0142).
 import type {
   Assessment,
+  Case,
   CaseList,
   Receipt,
   Chat,
@@ -566,6 +567,69 @@ const CASES: CaseList = {
       activity: hoursAgo(72).toISOString(),
     },
   ],
+};
+
+/** What each case holds beyond its line in the list; CASE-0142 has the stored run and its evidence. */
+const CASE_DETAIL: Record<string, Pick<Case, 'attributes' | 'timeline' | 'evidence' | 'runs'>> = {
+  'case-0142': {
+    attributes: [
+      { label: 'Batch', value: 'Second' },
+      { label: 'Line', value: '2' },
+    ],
+    timeline: [
+      {
+        at: hoursAgo(1.98).toISOString(),
+        kind: 'approval',
+        text: 'Released by Asha Rao',
+        runId: 'run-0142',
+      },
+      {
+        at: hoursAgo(1.99).toISOString(),
+        kind: 'verdict',
+        text: 'R3 · Duration: REVIEW, clause 3.2',
+        runId: 'run-0142',
+      },
+      {
+        at: hoursAgo(2).toISOString(),
+        kind: 'run',
+        text: 'Asked: Is R2 · Ratio within the limit for CASE-0142?',
+        runId: 'run-0142',
+      },
+      {
+        at: hoursAgo(2.25).toISOString(),
+        kind: 'evidence',
+        text: 'Added CASE-0142 second batch report',
+        evidenceId: 'ev-0142-2',
+      },
+    ],
+    evidence: EVIDENCE.map((one) => ({
+      id: one.id,
+      name: one.name,
+      kind: one.kind,
+      pages: one.pages.length,
+      observations: one.observations.length,
+    })),
+    runs: [
+      {
+        id: 'run-0142',
+        question: 'Is R2 · Ratio within the limit for CASE-0142?',
+        outcome: 'released',
+        at: hoursAgo(2).toISOString(),
+      },
+    ],
+  },
+  'case-0141': {
+    attributes: [{ label: 'Batch', value: 'First' }],
+    timeline: [],
+    evidence: [],
+    runs: [],
+  },
+  'case-0143': {
+    attributes: [{ label: 'Batch', value: 'Third' }],
+    timeline: [],
+    evidence: [],
+    runs: [],
+  },
 };
 
 const ROUTING: NonNullable<Receipt['routing']> = [
@@ -1944,6 +2008,13 @@ export function createFakeSource({
     },
     async listCases() {
       return structuredClone(CASES);
+    },
+    async getCase(id) {
+      const summary = CASES.cases.find((one) => one.id === id);
+      const detail = CASE_DETAIL[id];
+      if (!summary || !detail) return undefined;
+      const { identifier, type, pack } = summary;
+      return structuredClone({ id, identifier, type, pack, ...detail });
     },
     async getAssessment(runId) {
       const found = ASSESSMENTS.find((one) => one.runId === runId);

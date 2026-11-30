@@ -124,6 +124,33 @@ export interface CaseList {
   cases: CaseSummary[];
 }
 
+/** Something that happened on a case, for its timeline. */
+export interface CaseEvent {
+  /** When (an ISO time). */
+  at: string;
+  kind: 'evidence' | 'run' | 'verdict' | 'approval';
+  /** What happened, in a line. */
+  text: string;
+  /** The run or evidence it points at, to open it. */
+  runId?: string;
+  evidenceId?: string;
+}
+
+/** A case: its subject and attributes, what happened on it, its evidence and its runs. */
+export interface Case {
+  id: string;
+  identifier: string;
+  type: string;
+  pack: { name: string; version: string };
+  /** The subject's attributes, as the pack names them. */
+  attributes: { label: string; value: string }[];
+  /** Newest first. */
+  timeline: CaseEvent[];
+  /** Each piece: its name, the `<Document kind>` it was read as, its pages, observations read. */
+  evidence: { id: string; name: string; kind: string; pages: number; observations: number }[];
+  runs: { id: string; question: string; outcome?: 'released' | 'withheld'; at: string }[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -920,6 +947,8 @@ export interface DataSource {
   getEvidence(id: string): Promise<Evidence | undefined>;
   /** The cases, newest activity first, with the pack's word for their subject. */
   listCases(): Promise<CaseList>;
+  /** A case with its history, or undefined. */
+  getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */
   getAssessment(runId: string): Promise<Assessment | undefined>;
   /** Accepts an observation as read, recording who and when; an earlier record stays. */

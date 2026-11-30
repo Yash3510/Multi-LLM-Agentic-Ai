@@ -241,6 +241,36 @@ describe('fake source', () => {
     });
   });
 
+  it('gives a case with its timeline newest first, its evidence and runs, and none for an unknown id', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const found = await source.getCase('case-0142');
+    expect(found).toMatchObject({ identifier: 'CASE-0142', type: 'Batch', pack: { name: 'Core' } });
+    expect(found?.timeline.map((one) => one.kind)).toEqual([
+      'approval',
+      'verdict',
+      'run',
+      'evidence',
+    ]);
+    const times = found?.timeline.map((one) => Date.parse(one.at)) ?? [];
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(found?.evidence).toEqual([
+      {
+        id: 'ev-0142-2',
+        name: 'CASE-0142 second batch report',
+        kind: 'Batch report',
+        pages: 2,
+        observations: 5,
+      },
+    ]);
+    expect(found?.runs.map((one) => [one.id, one.outcome])).toEqual([['run-0142', 'released']]);
+    expect(await source.getCase('case-0141')).toMatchObject({
+      identifier: 'CASE-0141',
+      evidence: [],
+      runs: [],
+    });
+    expect(await source.getCase('nope')).toBeUndefined();
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>
