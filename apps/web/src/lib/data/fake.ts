@@ -2,6 +2,7 @@
 // a scripted answer replayed with realistic pacing. Nothing leaves the browser. The content is
 // sector-neutral (rules R2 to R6, ids like CASE-0142).
 import type {
+  Assessment,
   Receipt,
   Chat,
   ChatSummary,
@@ -428,6 +429,85 @@ const PACK = {
   version: '1.0.0',
   hash: '3f9a21c07be4d8152c6a0d9e4b7f13a8c5e2d6f9a1b4c7e0d3f6a9b2c5e8d1f4',
 };
+/** The stored run's assessment over its evidence, in the fixtures' neutral rules. */
+const ASSESSMENTS: Assessment[] = [
+  {
+    runId: 'run-0142',
+    pack: PACK,
+    verdicts: [
+      {
+        rule: 'R1',
+        type: 'band',
+        parameter: 'Ratio',
+        value: '82.5',
+        unit: '%',
+        observation: { evidenceId: 'ev-0142-2', index: 2 },
+        limits: '80 to 90 %',
+        verdict: 'PASS',
+        clause: '1.1',
+        disposition: 'ACCEPT',
+        definition: [
+          'Below 80 %: FAIL, clause 1.2, REJECT',
+          '80 to 90 %: PASS, clause 1.1, ACCEPT',
+          'Above 90 %: REVIEW, clause 1.3, RECHECK',
+        ],
+      },
+      {
+        rule: 'R2',
+        type: 'band',
+        parameter: 'Duration',
+        value: '42',
+        unit: 's',
+        observation: { evidenceId: 'ev-0142-2', index: 3 },
+        limits: 'Up to 40 s, 5 s tolerance',
+        verdict: 'REVIEW',
+        clause: '2.2',
+        disposition: 'RECHECK',
+        definition: [
+          'Up to 40 s: PASS, clause 2.1, ACCEPT',
+          'Up to 45 s: REVIEW, clause 2.2, RECHECK',
+          'Otherwise: FAIL, clause 2.3, REJECT',
+        ],
+      },
+      {
+        rule: 'R3',
+        type: 'expression',
+        parameter: 'Temperature',
+        value: '21',
+        unit: '°C',
+        observation: { evidenceId: 'ev-0142-2', index: 4 },
+        limits: '15 to 25 °C',
+        verdict: 'PASS',
+        clause: '3.1',
+        definition: [
+          'value >= 15 °C and value <= 25 °C',
+          'True: PASS, clause 3.1',
+          'False: FAIL, clause 3.1',
+        ],
+      },
+      {
+        rule: 'R4',
+        type: 'date',
+        parameter: 'Checked on',
+        value: '8 Oct 2026',
+        observation: { evidenceId: 'ev-0142-2', index: 5 },
+        limits: 'On or before the run date',
+        verdict: 'PASS',
+        clause: '4.1',
+        definition: ['On or before the run date: PASS, clause 4.1', 'Otherwise: FAIL, clause 4.1'],
+      },
+      {
+        rule: 'R5',
+        type: 'presence',
+        parameter: 'Signature',
+        verdict: 'NO DATA',
+        clause: '5.1',
+        definition: ['Present: PASS, clause 5.1', 'Absent: FAIL, clause 5.1', 'Not read: NO DATA'],
+      },
+    ],
+  },
+];
+
 const ROUTING: NonNullable<Receipt['routing']> = [
   { role: 'planner', model: 'qwen/qwen3-8b' },
   { role: 'reader', model: 'qwen/qwen3-8b' },
@@ -1801,6 +1881,10 @@ export function createFakeSource({
       else if (/rounded/i.test(question)) void play(run, replanned());
       else void play(run, script());
       return run.id;
+    },
+    async getAssessment(runId) {
+      const found = ASSESSMENTS.find((one) => one.runId === runId);
+      return found && structuredClone(found);
     },
     async getEvidence(id) {
       const found = evidence.find((one) => one.id === id);

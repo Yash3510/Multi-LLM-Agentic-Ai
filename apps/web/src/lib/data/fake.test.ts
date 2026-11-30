@@ -184,6 +184,27 @@ describe('fake source', () => {
     await expect(source.verifyObservation('nope', 'ob-1')).rejects.toThrow();
   });
 
+  it("gives the stored run's assessment, verdict by verdict, and none for a run without rules", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const assessment = await source.getAssessment('run-0142');
+    expect(assessment?.pack).toMatchObject({ name: 'Core', version: '1.0.0' });
+    expect(assessment?.verdicts.map((one) => [one.rule, one.parameter, one.verdict])).toEqual([
+      ['R1', 'Ratio', 'PASS'],
+      ['R2', 'Duration', 'REVIEW'],
+      ['R3', 'Temperature', 'PASS'],
+      ['R4', 'Checked on', 'PASS'],
+      ['R5', 'Signature', 'NO DATA'],
+    ]);
+    expect(assessment?.verdicts[0]).toMatchObject({
+      value: '82.5',
+      unit: '%',
+      observation: { evidenceId: 'ev-0142-2', index: 2 },
+      clause: '1.1',
+    });
+    expect(assessment?.verdicts[4]?.value).toBeUndefined();
+    expect(await source.getAssessment('run-demo')).toBeUndefined();
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>

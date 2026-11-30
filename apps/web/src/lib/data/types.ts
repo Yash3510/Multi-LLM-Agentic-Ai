@@ -47,6 +47,35 @@ export interface Observation {
   read?: { value: string; unit?: string };
 }
 
+/** One rule's verdict on a run: the Rule Engine's, never the model's (§4.6). */
+export interface RuleVerdict {
+  /** The rule's id in its pack. */
+  rule: string;
+  /** band, enum, presence, expression, date or authority. */
+  type: string;
+  /** The pack's label for the parameter it judged. */
+  parameter: string;
+  /** The value it used and its unit; absent when nothing was read (NO DATA). */
+  value?: string;
+  unit?: string;
+  /** The observation the value came from, to open its evidence box. */
+  observation?: { evidenceId: string; index: number };
+  /** The limits that decided it, as written. */
+  limits?: string;
+  verdict: 'PASS' | 'REVIEW' | 'FAIL' | 'NO DATA';
+  clause: string;
+  disposition?: string;
+  /** The rule as written, a line per band or its expression, for expanding its row. */
+  definition: string[];
+}
+
+/** How the rules decided a run: the pack they came from, and each rule's verdict. */
+export interface Assessment {
+  runId: string;
+  pack: { name: string; version: string; hash: string };
+  verdicts: RuleVerdict[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -841,6 +870,8 @@ export interface DataSource {
   getRun(id: string): Promise<Run | undefined>;
   /** A piece of evidence with its pages and observations, or undefined. */
   getEvidence(id: string): Promise<Evidence | undefined>;
+  /** A run's assessment, or undefined when no rules applied to it. */
+  getAssessment(runId: string): Promise<Assessment | undefined>;
   /** Accepts an observation as read, recording who and when; an earlier record stays. */
   verifyObservation(evidenceId: string, observationId: string): Promise<Observation>;
   /** Corrects an observation not yet verified, keeping what was read; refusals are `FieldError`s. */
