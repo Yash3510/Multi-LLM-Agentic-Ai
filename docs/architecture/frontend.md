@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-27
+updated: 2026-11-30
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -507,6 +507,34 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** Correct (part 4); sealing an observation a released assessment used (with the assessment, WP-UI-08); who may verify (the Author and the Reviewer), which the server decides.
 
 **Depends on:** WP-UI-07, part 2 (draft PR 15). **Reviewer:** R3. **Size:** one pull request, planned at about 280 changed lines.
+
+### WP-UI-07, part 4: Correct
+
+**In progress** on `wp/WP-UI-07-correct`, stacked on WP-UI-07, part 3. Planned under about 400 changed lines; the last of evidence review's four parts.
+
+**Goal:** enter the right value and unit for an observation read wrongly, keeping what was read, at `/evidence/[evidenceId]`.
+
+**Interface:**
+
+- In `types.ts`: an observation's `units`, the units of its parameter's dimension (none for a value without a unit), and `read`, what the Reader read, kept once someone corrects it; its `value` and `unit` are then the corrected ones, which rules use. `correctObservation(evidenceId, observationId, value, unit)` records the signed-in person and the time in `verified`, like Verify.
+- A refused correction throws a `FieldError` naming its field (`value` or `unit`): an empty value, a value that isn't a number where the parameter has units, or a unit outside the parameter's dimension. Correcting an observation already verified is refused.
+- Evidence review: beside Verify, Correct opens a form under the row, filled with what was read: the value, and the unit from the parameter's units. A refusal shows on its field. A corrected row shows the corrected value and says who corrected it and when, and what was read.
+- Proposed endpoint for the backend: `POST /api/evidence/{evidence_id}/observations/{observation_id}/correct` with `{value, unit}`, giving the observation, or 422 with the field and the reason; it writes the `observation.verified` ledger entry (WP-LG-01).
+
+**Acceptance tests:**
+
+- Vitest: the fake keeps what was read and records the correction and who made it; it refuses an empty value, a non-number for a quantity, a unit outside the dimension and an observation already verified. The viewer's Correct opens with what was read, sends what was entered, shows a refusal on its field, and shows a corrected observation with what was read.
+- Playwright (`e2e/evidence.spec.ts`): correcting the stored run's Duration shows the new value, who corrected it, and what was read.
+
+**Ledger:** the backend writes `observation.verified`; the fake writes nothing. **Neutrality:** no sector terms; units are the fixtures' neutral ones.
+
+**Files:** `src/lib/data/` (`types.ts`, `errors.ts`, `index.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/EvidenceViewer.svelte` and its test, `src/routes/evidence/[evidenceId]/+page.svelte` and `e2e/evidence.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** converting between units (a correction keeps the unit entered); sealing (with the assessment, WP-UI-08); who may correct, which the server decides.
+
+**Depends on:** WP-UI-07, part 3 (draft PR 16). **Reviewer:** R3. **Size:** one pull request, planned at about 380 changed lines.
 
 ## When `apps/web` lands on `4ce-core`
 
