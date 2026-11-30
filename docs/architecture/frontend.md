@@ -606,6 +606,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-08, part 1 (`wp/WP-UI-08-assessment-verdicts`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
 
+### WP-UI-01, part 2: the case list
+
+**In progress** on `wp/WP-UI-01-cases`, stacked on WP-UI-08, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Step 4 of the plan, in two parts: the case list, then the case page (part 3).
+
+**Goal:** find a `<Subject>` and its case at `/cases`.
+
+**Interface:**
+
+- `CaseList` and `CaseSummary` in `types.ts`: the pack's word for its subject (one and many), and per case its id, identifier, subject type, pack, latest verdict, whether it awaits sign-off, and its last activity. `listCases()` gives them.
+- `/cases`: the cases as a table at default density (identifier linking to the case, type, pack, latest verdict's `StatusMark`, awaiting sign-off, last activity), newest activity first, with a filter for those awaiting sign-off; the page and the shell's destination take the pack's word. With no cases, an empty state.
+- The fake has three cases, among them the stored run's.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists its cases with the pack's word; the page shows each case's identifier, type, pack, verdict, sign-off and activity, filters to those awaiting sign-off, and shows the empty state.
+- Playwright (`e2e/cases.spec.ts`): the shell's Cases opens the list, and the filter narrows it.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the pack's word is "Case".
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/cases/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/cases.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the case page (part 3); filter chips by pack and type (with more packs, M2); the "New `<Subject>`" dialog, which needs the pack's subject schema; loading and error states.
+
+**Depends on:** WP-UI-08, part 2 (`wp/WP-UI-08-assessment-calculations`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
