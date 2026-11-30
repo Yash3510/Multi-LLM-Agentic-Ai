@@ -536,6 +536,35 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-07, part 3 (draft PR 16). **Reviewer:** R3. **Size:** one pull request, planned at about 380 changed lines.
 
+### WP-UI-08, part 1: the assessment's verdicts
+
+**In progress** on `wp/WP-UI-08-assessment-verdicts`, stacked on WP-UI-07, part 4, with no pull request for now (the owner asked for none, 2026-11-30). The first part of [WP-UI-08](web-screens.md#proposed-work-packages); calculations and the authority result follow in part 2.
+
+**Goal:** show how the rules decided a run, verdict by verdict, at `/runs/[runId]/assessment`. The model never issues a verdict (§4.6); this page shows the Rule Engine's.
+
+**Interface:**
+
+- `Assessment` and `RuleVerdict` in `types.ts`: the pack the rules came from (name, version, hash), and per rule its id, type, parameter, the value it used with its unit and the observation it came from, the limits as written, the verdict, the clause and the disposition, and the rule's definition as lines for expanding the row. `getAssessment(runId)` gives a run's assessment, or none when no rules applied (an `ask` or `chat` run).
+- `/runs/[runId]/assessment`: the verdicts as a compact table with the verdict's `StatusMark`; a value links to its evidence box (`/evidence/[evidenceId]?box=`); a row expands inline to show the rule's bands or expression. A run with no rules applied says so, with its task type.
+- The run view's Analyst stage links to the assessment.
+- The fake's stored run has an assessment over its evidence, in the fixtures' neutral pack.
+- Proposed endpoint for the backend: `GET /api/runs/{run_id}/assessment`.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives the stored run's assessment and none for a run without rules; the page shows each verdict with its value, limits, clause and pack, expands a row to its rule, and says when no rules applied.
+- Playwright (`e2e/assessment.spec.ts`): from the stored run's Analyst stage to its assessment, and from a verdict's value to its evidence box.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the fixtures' neutral pack, rules and units.
+
+**Out of scope:** calculations and the authority result (part 2); verdicts arriving live; sealing after release; a value refused for a wrong dimension.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/runs/[runId]/assessment/` (`+page.ts`, `+page.svelte` and its test), `src/routes/runs/[runId]/+page.svelte` and `e2e/assessment.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Depends on:** WP-UI-07, part 4 (`wp/WP-UI-07-correct`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
