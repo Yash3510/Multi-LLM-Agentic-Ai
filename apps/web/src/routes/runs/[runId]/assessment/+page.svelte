@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The assessment (web-screens.md, /runs/[runId]/assessment; WP-UI-08, part 1): how the rules
-  // decided a run, verdict by verdict. The Rule Engine decides; the model never issues a verdict.
+  // The assessment (web-screens.md, /runs/[runId]/assessment; WP-UI-08): how the rules decided a
+  // run, verdict by verdict, with every calculation step and the authority result. The Rule Engine
+  // decides; the model never issues a verdict.
   import type { RuleVerdict } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
@@ -21,7 +22,8 @@
   };
   // Rows opened to show their rule as written.
   let open = $state<Record<string, boolean>>({});
-  const reading = (one: RuleVerdict) => [one.value, one.unit].filter(Boolean).join(' ');
+  const reading = (one: { value?: string; unit?: string }) =>
+    [one.value, one.unit].filter(Boolean).join(' ');
 </script>
 
 <svelte:head><title>{`Assessment / ${m.app_name()}`}</title></svelte:head>
@@ -43,6 +45,7 @@
         Rules from <code>{pack.name}@{pack.version}</code>, pack hash
         <code>{formatHashShort(pack.hash)}</code>
       </p>
+      <h2 class="section">Verdicts</h2>
       <div class="scroll">
         <table>
           <thead>
@@ -98,6 +101,52 @@
           </tbody>
         </table>
       </div>
+      {#if data.assessment.calculations?.length}
+        <h2 class="section">Calculations</h2>
+        {#each data.assessment.calculations as calculation, index (index)}
+          <section class="block" aria-labelledby={`calculation-${index}`}>
+            <h3 id={`calculation-${index}`}>{calculation.name}</h3>
+            <dl>
+              <dt>Inputs</dt>
+              <dd>
+                {#each calculation.inputs as input, at (at)}
+                  <span class="input"
+                    >{input.name} <span class="figure">{reading(input)}</span></span
+                  >
+                {/each}
+              </dd>
+              <dt>Steps</dt>
+              <dd>
+                <ol class="steps">
+                  {#each calculation.steps as step, at (at)}<li>{step}</li>{/each}
+                </ol>
+              </dd>
+              <dt>Output</dt>
+              <dd class="figure">{reading(calculation.output)}</dd>
+              {#if calculation.workbook}
+                <dt>Workbook</dt>
+                <dd>{calculation.workbook}</dd>
+              {/if}
+            </dl>
+          </section>
+        {/each}
+      {/if}
+      {#if data.assessment.authority}
+        {@const authority = data.assessment.authority}
+        <section class="block" aria-labelledby="authority">
+          <h2 id="authority" class="section">Authority result</h2>
+          <dl>
+            <dt>{authority.parameter}</dt>
+            <dd class="figure">{reading(authority)}</dd>
+            <dt>Matched</dt>
+            <dd>{authority.row}</dd>
+            <dt>Clause</dt>
+            <dd>{authority.clause} ({authority.rule})</dd>
+            <dt>Requires</dt>
+            <dd><strong>{authority.role}</strong></dd>
+          </dl>
+        </section>
+      {/if}
     {:else}
       <p class="quiet">No rules applied to this run.</p>
     {/if}
@@ -166,5 +215,62 @@
 
   .quiet {
     color: var(--color-ink-3);
+  }
+
+  /* Section labels as on the audit sheet: small mono capitals. */
+  .section {
+    margin: var(--spacing-6) 0 var(--spacing-2);
+    color: var(--color-ink-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-tag);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .block {
+    margin-block-end: var(--spacing-3);
+    padding: var(--spacing-3) var(--spacing-4);
+    border: 1px solid var(--color-line-1);
+    border-radius: var(--radius-control);
+    font-size: var(--text-small);
+  }
+
+  .block .section {
+    margin-block-start: 0;
+  }
+
+  h3 {
+    margin: 0 0 var(--spacing-2);
+    font-size: var(--text-small);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--spacing-1) var(--spacing-4);
+    margin: 0;
+  }
+
+  dt {
+    color: var(--color-ink-3);
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  .input + .input::before {
+    content: ' · ';
+    color: var(--color-ink-3);
+  }
+
+  .figure {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .steps {
+    margin: 0;
+    padding-inline-start: var(--spacing-4);
+    font-family: var(--font-mono);
   }
 </style>

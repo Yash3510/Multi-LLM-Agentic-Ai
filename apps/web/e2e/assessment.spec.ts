@@ -18,3 +18,15 @@ test("the stored run's assessment opens from its Analyst stage, a value opening 
     'true',
   );
 });
+
+test("the stored run's assessment shows its calculations step by step and its authority result", async ({
+  page,
+}) => {
+  await page.goto('/runs/run-0142/assessment');
+  await expect(page.getByRole('region', { name: 'Duration in minutes' })).toContainText(
+    'minutes = 42 s ÷ 60 s/min',
+  );
+  await expect(page.getByRole('region', { name: 'Authority result' })).toContainText(
+    'Up to 10,000 units: Approver',
+  );
+});

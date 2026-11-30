@@ -87,6 +87,49 @@ describe('the assessment', () => {
     );
   });
 
+  it('shows each calculation step by step with units, and the authority result', () => {
+    const full: Assessment = {
+      ...assessment,
+      calculations: [
+        {
+          name: 'Duration in minutes',
+          inputs: [{ name: 'Duration', value: '42', unit: 's' }],
+          steps: ['minutes = duration ÷ 60 s/min', 'minutes = 0.7 min'],
+          output: { value: '0.7', unit: 'min' },
+          workbook: 'CASE-1 calculations.xlsx',
+        },
+      ],
+      authority: {
+        rule: 'R6',
+        parameter: 'Batch size',
+        value: '1,200',
+        unit: 'units',
+        row: 'Up to 10,000 units: Approver',
+        clause: '6.2',
+        role: 'Approver',
+      },
+    };
+    const { getByRole } = page(full);
+    const calculation = getByRole('region', { name: 'Duration in minutes' });
+    for (const part of [
+      'Duration',
+      '42 s',
+      'minutes = duration ÷ 60 s/min',
+      '0.7 min',
+      'CASE-1 calculations.xlsx',
+    ])
+      expect(calculation.textContent).toContain(part);
+    const authority = getByRole('region', { name: 'Authority result' });
+    for (const part of [
+      'Batch size',
+      '1,200 units',
+      'Up to 10,000 units: Approver',
+      '6.2',
+      'Approver',
+    ])
+      expect(authority.textContent).toContain(part);
+  });
+
   it('says when no rules applied to the run, and links back to it', () => {
     const { getByText, getByRole, queryByRole } = page(undefined);
     expect(getByText('No rules applied to this run.')).toBeTruthy();
