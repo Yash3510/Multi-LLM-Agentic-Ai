@@ -635,7 +635,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-01, part 3: the case page
 
-**In progress** on `wp/WP-UI-01-case-page`, stacked on WP-UI-01, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Its Observations and Deliverables tabs follow in part 4.
+**Built** on `wp/WP-UI-01-case-page`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-01-case-page.md)), stacked on WP-UI-01, part 2; the owner asked for no pull requests for now (2026-11-30). Its Observations and Deliverables tabs follow in part 4.
 
 **Goal:** a `<Subject>`'s history in one place at `/cases/[caseId]`: its evidence and runs, and what happened when.
 

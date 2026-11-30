@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-30
+updated: 2026-12-01
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -275,7 +275,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the list failed to load; a create refused by the pack's schema, shown on the field.
   - live: n/a.
   - decided: n/a; per-row status shows each case's latest decision.
-- **Built so far** ([WP-UI-01, part 2](frontend.md#wp-ui-01-part-2-the-case-list)), on the fake source: the cases as a table at default density (identifier, type, pack, latest verdict, awaiting sign-off, last activity), a filter for those awaiting sign-off, and the empty state, in the pack's word; the shell's Cases destination. Not yet: links to each case (part 3), filter chips by pack and type, the "New `<Subject>`" dialog, and the loading and error states.
+- **Built so far** ([WP-UI-01, part 2](frontend.md#wp-ui-01-part-2-the-case-list)), on the fake source: the cases as a table at default density (identifier, type, pack, latest verdict, awaiting sign-off, last activity), a filter for those awaiting sign-off, and the empty state, in the pack's word; the shell's Cases destination. Each identifier opens its case ([part 3](frontend.md#wp-ui-01-part-3-the-case-page)). Not yet: filter chips by pack and type, the "New `<Subject>`" dialog, and the loading and error states.
 - **Milestone:** M1. **Demo step:** 2, 3 (the working pack's word replaces "`<Subjects>`" when the pack switches). **Tablet:** yes, for review.
 
 ### `/cases/[caseId]`: Case
@@ -294,6 +294,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the case failed to load; no access to it (the no-access page).
   - live: a run on this case is in progress (its compact rail moves); evidence uploading or being read.
   - decided: released items carry the sealed icon and are read-only.
+- **Built so far** ([WP-UI-01, part 3](frontend.md#wp-ui-01-part-3-the-case-page)), on the fake source: the header with the identifier, type, pack and attributes; the history newest first with the `case-history` glyph, each entry opening its run or evidence; tabs for Evidence (each opening its review) and Runs (each opening the run view); and the empty state. Not yet: the Observations and Deliverables tabs (part 4), the classification banner, "Add evidence", compact rails, and the loading, error, live and sealed states.
 - **Milestone:** M1. **Demo step:** 2, 3. **Tablet:** yes, for review and capturing evidence.
 
 ### `/cases/[caseId]/trends`: Trends over a case's history (later)

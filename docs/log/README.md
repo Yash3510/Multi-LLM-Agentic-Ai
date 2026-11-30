@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-11-30
+updated: 2026-12-01
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-01 | [apps/web: the case page](2026/12/2026-12-01-wp-wp-ui-01-case-page.md) | WP-UI-01 (part 3) |
 | 2026-11-30 | [apps/web: the case list](2026/11/2026-11-30-wp-wp-ui-01-cases.md) | WP-UI-01 (part 2) |
 | 2026-11-30 | [apps/web: the assessment's calculations and authority result](2026/11/2026-11-30-wp-wp-ui-08-assessment-calculations.md) | WP-UI-08 (part 2) |
 | 2026-11-30 | [apps/web: in-app links keep an id as it is](2026/11/2026-11-30-fix-wp-ui-07-id-links.md) | WP-UI-07 (fix) |
