@@ -44,11 +44,19 @@
     refused = {};
   }
 
+  // Closing the form puts focus back on its row, so it never drops to the page.
+  const rows: Record<string, HTMLButtonElement | null> = {};
+  async function closeCorrecting(one: Observation) {
+    correcting = undefined;
+    await tick();
+    rows[one.id]?.focus();
+  }
+
   async function save(one: Observation) {
     saving = true;
     try {
       await oncorrect?.(one, draft.value, draft.unit || undefined);
-      correcting = undefined;
+      await closeCorrecting(one);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       refused = { [error instanceof FieldError ? error.field : 'form']: message };
@@ -179,6 +187,7 @@
         <button
           type="button"
           class="row"
+          bind:this={rows[one.id]}
           aria-pressed={selected === one.id}
           onclick={() => (selected = one.id)}
         >
@@ -212,7 +221,7 @@
             {#if refused.form}<p class="refused" role="alert">{refused.form}</p>{/if}
             <span class="actions">
               <Button type="submit" variant="primary" size="small" loading={saving}>Save</Button>
-              <Button variant="quiet" size="small" onclick={() => (correcting = undefined)}
+              <Button variant="quiet" size="small" onclick={() => closeCorrecting(one)}
                 >Cancel</Button
               >
             </span>

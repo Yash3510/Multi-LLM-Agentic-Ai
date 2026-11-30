@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/svelte';
+import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { FieldError } from '$lib/data';
 import { formatDateTime } from '$lib/ui/format';
@@ -139,6 +139,17 @@ describe('EvidenceViewer', () => {
     await fireEvent.click(getByRole('button', { name: 'Save' }));
     expect(oncorrect).toHaveBeenCalledWith(read.observations[1], '85', '%');
     expect(queryByRole('textbox', { name: 'Value' })).toBeNull();
+  });
+
+  it('returns focus to the row after Cancel or a saved correction', async () => {
+    const { getByRole } = render(EvidenceViewer, { props: { evidence, oncorrect: vi.fn() } });
+    const row = () => getByRole('button', { name: /^2 Ratio/ });
+    await fireEvent.click(getByRole('button', { name: 'Correct 2: Ratio' }));
+    await fireEvent.click(getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(row()));
+    await fireEvent.click(getByRole('button', { name: 'Correct 2: Ratio' }));
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(document.activeElement).toBe(row()));
   });
 
   it('shows a refused correction on its field', async () => {
