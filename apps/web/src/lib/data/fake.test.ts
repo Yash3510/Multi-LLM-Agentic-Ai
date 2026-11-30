@@ -189,17 +189,18 @@ describe('fake source', () => {
     const assessment = await source.getAssessment('run-0142');
     expect(assessment?.pack).toMatchObject({ name: 'Core', version: '1.0.0' });
     expect(assessment?.verdicts.map((one) => [one.rule, one.parameter, one.verdict])).toEqual([
-      ['R1', 'Ratio', 'PASS'],
-      ['R2', 'Duration', 'REVIEW'],
-      ['R3', 'Temperature', 'PASS'],
-      ['R4', 'Checked on', 'PASS'],
-      ['R5', 'Signature', 'NO DATA'],
+      ['R2', 'Ratio', 'PASS'],
+      ['R3', 'Duration', 'REVIEW'],
+      ['R4', 'Temperature', 'PASS'],
+      ['R5', 'Checked on', 'PASS'],
+      ['R6', 'Signature', 'NO DATA'],
     ]);
     expect(assessment?.verdicts[0]).toMatchObject({
       value: '82.5',
       unit: '%',
       observation: { evidenceId: 'ev-0142-2', index: 2 },
-      clause: '1.1',
+      clause: '2.1',
+      limits: 'Up to 85 %',
     });
     expect(assessment?.verdicts[4]?.value).toBeUndefined();
     expect(await source.getAssessment('run-demo')).toBeUndefined();
@@ -209,7 +210,7 @@ describe('fake source', () => {
     const source = createFakeSource({ pace: 0 });
     const assessment = await source.getAssessment('run-0142');
     expect(assessment?.calculations?.map((one) => [one.name, one.output])).toEqual([
-      ['Margin to the upper limit', { value: '7.5', unit: '%' }],
+      ['Margin to the limit', { value: '2.5', unit: '%' }],
       ['Duration in minutes', { value: '0.7', unit: 'min' }],
     ]);
     expect(assessment?.calculations?.[1]?.steps).toEqual([
@@ -218,9 +219,9 @@ describe('fake source', () => {
       'minutes = 0.7 min',
     ]);
     expect(assessment?.authority).toMatchObject({
-      rule: 'R6',
+      rule: 'R7',
       row: 'Up to 10,000 units: Approver',
-      clause: '6.2',
+      clause: '7.2',
       role: 'Approver',
     });
   });

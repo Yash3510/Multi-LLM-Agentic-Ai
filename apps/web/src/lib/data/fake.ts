@@ -1,6 +1,6 @@
 // A fake data source for building the screens before the 4CE API exists: a few stored chats and
 // a scripted answer replayed with realistic pacing. Nothing leaves the browser. The content is
-// sector-neutral (rules R2 to R6, ids like CASE-0142).
+// sector-neutral (rules R2 to R7, ids like CASE-0142).
 import type {
   Assessment,
   CaseList,
@@ -304,7 +304,8 @@ const EVIDENCE: Evidence[] = [
         label: 'Batch',
         value: 'Second',
         confidence: 1,
-        verified: { by: 'Asha Rao', at: '2026-10-08T08:20:00.000Z' },
+        // Verified before the stored run (two hours ago) read it.
+        verified: { by: 'Asha Rao', at: hoursAgo(2.1).toISOString() },
       },
       {
         id: 'ob-2',
@@ -437,24 +438,23 @@ const ASSESSMENTS: Assessment[] = [
     pack: PACK,
     verdicts: [
       {
-        rule: 'R1',
+        rule: 'R2',
         type: 'band',
         parameter: 'Ratio',
         value: '82.5',
         unit: '%',
         observation: { evidenceId: 'ev-0142-2', index: 2 },
-        limits: '80 to 90 %',
+        limits: 'Up to 85 %',
         verdict: 'PASS',
-        clause: '1.1',
+        clause: '2.1',
         disposition: 'ACCEPT',
         definition: [
-          'Below 80 %: FAIL, clause 1.2, REJECT',
-          '80 to 90 %: PASS, clause 1.1, ACCEPT',
-          'Above 90 %: REVIEW, clause 1.3, RECHECK',
+          'Up to 85 %: PASS, clause 2.1, ACCEPT',
+          'Above 85 %: FAIL, clause 2.2, REJECT',
         ],
       },
       {
-        rule: 'R2',
+        rule: 'R3',
         type: 'band',
         parameter: 'Duration',
         value: '42',
@@ -462,16 +462,16 @@ const ASSESSMENTS: Assessment[] = [
         observation: { evidenceId: 'ev-0142-2', index: 3 },
         limits: 'Up to 40 s, 5 s tolerance',
         verdict: 'REVIEW',
-        clause: '2.2',
+        clause: '3.2',
         disposition: 'RECHECK',
         definition: [
-          'Up to 40 s: PASS, clause 2.1, ACCEPT',
-          'Up to 45 s: REVIEW, clause 2.2, RECHECK',
-          'Otherwise: FAIL, clause 2.3, REJECT',
+          'Up to 40 s: PASS, clause 3.1, ACCEPT',
+          'Up to 45 s: REVIEW, clause 3.2, RECHECK',
+          'Otherwise: FAIL, clause 3.3, REJECT',
         ],
       },
       {
-        rule: 'R3',
+        rule: 'R4',
         type: 'expression',
         parameter: 'Temperature',
         value: '21',
@@ -479,42 +479,42 @@ const ASSESSMENTS: Assessment[] = [
         observation: { evidenceId: 'ev-0142-2', index: 4 },
         limits: '15 to 25 °C',
         verdict: 'PASS',
-        clause: '3.1',
+        clause: '4.1',
         definition: [
           'value >= 15 °C and value <= 25 °C',
-          'True: PASS, clause 3.1',
-          'False: FAIL, clause 3.1',
+          'True: PASS, clause 4.1',
+          'False: FAIL, clause 4.1',
         ],
       },
       {
-        rule: 'R4',
+        rule: 'R5',
         type: 'date',
         parameter: 'Checked on',
         value: '8 Oct 2026',
         observation: { evidenceId: 'ev-0142-2', index: 5 },
         limits: 'On or before the run date',
         verdict: 'PASS',
-        clause: '4.1',
-        definition: ['On or before the run date: PASS, clause 4.1', 'Otherwise: FAIL, clause 4.1'],
+        clause: '5.1',
+        definition: ['On or before the run date: PASS, clause 5.1', 'Otherwise: FAIL, clause 5.1'],
       },
       {
-        rule: 'R5',
+        rule: 'R6',
         type: 'presence',
         parameter: 'Signature',
         verdict: 'NO DATA',
-        clause: '5.1',
-        definition: ['Present: PASS, clause 5.1', 'Absent: FAIL, clause 5.1', 'Not read: NO DATA'],
+        clause: '6.1',
+        definition: ['Present: PASS, clause 6.1', 'Absent: FAIL, clause 6.1', 'Not read: NO DATA'],
       },
     ],
     calculations: [
       {
-        name: 'Margin to the upper limit',
+        name: 'Margin to the limit',
         inputs: [
           { name: 'Ratio', value: '82.5', unit: '%' },
-          { name: 'Upper limit', value: '90', unit: '%' },
+          { name: 'Limit', value: '85', unit: '%' },
         ],
-        steps: ['margin = upper limit − ratio', 'margin = 90 % − 82.5 %', 'margin = 7.5 %'],
-        output: { value: '7.5', unit: '%' },
+        steps: ['margin = limit − ratio', 'margin = 85 % − 82.5 %', 'margin = 2.5 %'],
+        output: { value: '2.5', unit: '%' },
       },
       {
         name: 'Duration in minutes',
@@ -524,18 +524,18 @@ const ASSESSMENTS: Assessment[] = [
       },
     ],
     authority: {
-      rule: 'R6',
+      rule: 'R7',
       parameter: 'Batch size',
       value: '1,200',
       unit: 'units',
       row: 'Up to 10,000 units: Approver',
-      clause: '6.2',
+      clause: '7.2',
       role: 'Approver',
     },
   },
 ];
 
-/** The cases, among them the stored run's, in the pack's word "Case". */
+/** The cases, among them the stored run's, in the pack's word "Case"; times follow its clock. */
 const CASES: CaseList = {
   subject: { one: 'Case', many: 'Cases' },
   cases: [
@@ -545,7 +545,7 @@ const CASES: CaseList = {
       type: 'Batch',
       pack: { name: PACK.name, version: PACK.version },
       awaiting: true,
-      activity: '2026-10-09T05:10:00.000Z',
+      activity: hoursAgo(0.5).toISOString(),
     },
     {
       id: 'case-0142',
@@ -554,7 +554,7 @@ const CASES: CaseList = {
       pack: { name: PACK.name, version: PACK.version },
       verdict: 'REVIEW',
       awaiting: false,
-      activity: '2026-10-08T08:35:00.000Z',
+      activity: hoursAgo(1.98).toISOString(),
     },
     {
       id: 'case-0141',
@@ -563,7 +563,7 @@ const CASES: CaseList = {
       pack: { name: PACK.name, version: PACK.version },
       verdict: 'PASS',
       awaiting: false,
-      activity: '2026-10-02T11:00:00.000Z',
+      activity: hoursAgo(72).toISOString(),
     },
   ],
 };
