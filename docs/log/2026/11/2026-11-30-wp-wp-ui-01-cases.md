@@ -42,6 +42,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-08-assessme
 - `cases.test.ts`, each case's columns, the filter, and the empty state: failed (no page), then 3 passed; with the assessment's tests, 8 passed.
 - `e2e/cases.spec.ts`, the shell's Cases to the list and the filter: failed without the destination, then with the assessment's tests 6 passed on desktop and tablet.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `14d4ce4`:
+
+- `lint`: 242 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-08-assessment-calculations`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1490 files, 0 errors, 0 warnings. `web-test`: 98 files, 619 tests; tools 16 tests. `web-e2e`: 46 passed.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
