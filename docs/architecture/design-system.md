@@ -125,6 +125,7 @@ These follow the Rule Engine (master plan §7.9).
 - **Numbers:** `Intl.NumberFormat` in the user's locale, en-IN by default (`1,23,456`). `₹` for money, with no implicit exchange rate.
 - **Hashes:** 8 hex characters plus `…` wherever space is tight. The full 64 in detail views and print, in groups of four, always copyable.
 - **Times:** the viewer's time zone, named on records (`14:05 IST`). ISO 8601 in exports.
+- **Ids in addresses:** an id goes into a link encoded as one path segment (`encodeURIComponent`), and `Link` puts only the base path in front (`appHref`), so an id reaches its page exactly as the server gave it, whatever it holds.
 - **Tables:** numeric columns are right-aligned, with fixed decimals per column and the unit in the header.
 
 ## Space, density and radii

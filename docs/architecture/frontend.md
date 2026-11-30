@@ -565,6 +565,18 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-07, part 4 (`wp/WP-UI-07-correct`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### Fix: ids in in-app links
+
+**Built** on `fix/WP-UI-07-id-links`, with no pull request ([log](../log/2026/11/2026-11-30-fix-wp-ui-07-id-links.md)), stacked on WP-UI-08, part 1. Found in the review of draft PR 14; the owner approved the fix (2026-11-30).
+
+**Problem:** `Link` put its path through SvelteKit's `resolve()`, which reads a path as a route id. An id shaped like a route group, `(draft)`, was dropped, so the link went to the wrong page, and one holding `[y]` threw while the page rendered. No link encoded its id, so a `?`, `#` or `%` in one broke it too.
+
+**Fix:** `appHref` puts only the base path in front of a path (what `resolve('/')` gives), and every link built from an id encodes it with `encodeURIComponent`: the run view's four and its Audit button, the audit sheet's two, the assessment's two, the status line's and the sidebar's.
+
+**Tests:** `app-href.test.ts` keeps `(draft)` and `x[y]z`; `status-line.test.ts` and `assessment.test.ts` encode odd ids in their links. Each failed before the fix.
+
+**Not changed:** the replica's links built with `resolve('/x/[id]', …)` keep `(x)` and `[x]` but don't encode `?`, `#` or `%`.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:

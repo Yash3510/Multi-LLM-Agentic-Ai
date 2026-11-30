@@ -94,7 +94,7 @@ These are 4CE's own components, rebuilt from their behaviour on the new tokens (
 
 ## Route map
 
-Every route in one table. Details follow, grouped by area. `[id]` segments are opaque ids; nothing personal goes into a URL.
+Every route in one table. Details follow, grouped by area. `[id]` segments are opaque ids; nothing personal goes into a URL. A link encodes its id as one segment, so any id the server gives opens its page.
 
 | Route                                    | Screen                             | Milestone | Demo step | WP           |
 | ---------------------------------------- | ---------------------------------- | --------- | --------- | ------------ |
