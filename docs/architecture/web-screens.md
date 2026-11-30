@@ -258,7 +258,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - live: one node working, the light handing over; the status line saying what is happening.
   - decided: released (ink ring with tick) or withheld (dash); everything read-only, with the receipt.
 - **Milestone:** M1. **Demo step:** 2 (the seeded fault caught and the replan), 3, 4. **Tablet:** yes, for review.
-- **Built so far** ([WP-UI-01, part 1](frontend.md#wp-ui-01-part-1-the-run-view)), on the fake source: the rail with each reached node opening its stage's detail (lines, tool calls, sources, the Author's draft, the checks, the decision), the status line, Cancel while live, the run error card, and the chat's receipt and details panel once released. Not yet: the routing table and budgets spent, "could not check", links to evidence review and the assessment, and the receipt in full (WP-UI-03).
+- **Built so far** ([WP-UI-01, part 1](frontend.md#wp-ui-01-part-1-the-run-view)), on the fake source: the rail with each reached node opening its stage's detail (lines, tool calls, sources, the Author's draft, the checks, the decision), the status line, Cancel while live, the run error card, and the chat's receipt and details panel once released. Not yet: the routing table and budgets spent, "could not check", and the receipt in full (WP-UI-03). The Analyst stage links to evidence review (WP-UI-07) and the assessment (WP-UI-08).
 
 ## Cases and subjects
 
@@ -344,6 +344,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: a value refused for a wrong dimension (§7.9), shown on its row; a rule pack failed to load.
   - live: verdicts arrive row by row while the deterministic stage runs.
   - decided: once the run is released, the table is sealed.
+- **Built so far** ([WP-UI-08, part 1](frontend.md#wp-ui-08-part-1-the-assessments-verdicts)), on the fake source: the verdicts as a compact table, each value linking to its evidence box, with the limits, the clause, the disposition and the pack; a row opens to its rule as written; a run no rules applied to says so. Reached from the run view's Analyst stage. Not yet: calculations and the authority result (part 2), NO DATA blocking release in tier 3, the task type in the empty state, and the loading, error, live and decided states.
 - **Milestone:** M1 for band, enum, presence, expression, date and authority; the Phase 2 rule types (membership, aggregate, trend, require_evidence, cross) show in the same table at M2. **Demo step:** 2 (verdicts with clauses, a calculated value), 3 (two values calculated, REVIEW with its clause), 4 (the authority result). **Tablet:** yes, for review.
 
 The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`). Editing rules is Pack Studio.

@@ -538,7 +538,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-08, part 1: the assessment's verdicts
 
-**In progress** on `wp/WP-UI-08-assessment-verdicts`, stacked on WP-UI-07, part 4, with no pull request for now (the owner asked for none, 2026-11-30). The first part of [WP-UI-08](web-screens.md#proposed-work-packages); calculations and the authority result follow in part 2.
+**Built** on `wp/WP-UI-08-assessment-verdicts`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-08-assessment-verdicts.md)), stacked on WP-UI-07, part 4; the owner asked for no pull requests for now (2026-11-30). The first part of [WP-UI-08](web-screens.md#proposed-work-packages); calculations and the authority result follow in part 2.
 
 **Goal:** show how the rules decided a run, verdict by verdict, at `/runs/[runId]/assessment`. The model never issues a verdict (§4.6); this page shows the Rule Engine's.
 
