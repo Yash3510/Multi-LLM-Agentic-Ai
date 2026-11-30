@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-17
+updated: 2026-11-30
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -11,7 +11,7 @@ tags: [4ce, architecture, frontend]
 
 # Web screens
 
-The inventory of every screen in `apps/web`: what it is for, who uses it, what it is built from, what data it needs, which backend work it waits on, its states, and when it ships. This is step 2 of the frontend plan. It builds on [ADR-0035](../adr/0035-frontend-foundations.md) and uses the components, tokens and states of the [design system](design-system.md). Everything here is **planned**: no screen exists yet.
+The inventory of every screen in `apps/web`: what it is for, who uses it, what it is built from, what data it needs, which backend work it waits on, its states, and when it ships. This is step 2 of the frontend plan. It builds on [ADR-0035](../adr/0035-frontend-foundations.md) and uses the components, tokens and states of the [design system](design-system.md). Everything here is **planned**, except what a screen lists as built so far.
 
 Section numbers (§) refer to the master plan (v3.8). Work package ids (WP) are the plan's §12 ids; new ones are proposed at the end.
 
@@ -94,7 +94,7 @@ These are 4CE's own components, rebuilt from their behaviour on the new tokens (
 
 ## Route map
 
-Every route in one table. Details follow, grouped by area. `[id]` segments are opaque ids; nothing personal goes into a URL.
+Every route in one table. Details follow, grouped by area. `[id]` segments are opaque ids; nothing personal goes into a URL. A link encodes its id as one segment, so any id the server gives opens its page.
 
 | Route                                    | Screen                             | Milestone | Demo step | WP           |
 | ---------------------------------------- | ---------------------------------- | --------- | --------- | ------------ |
@@ -237,6 +237,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - live: an answer streaming; a run moving along its rail.
   - decided: a run released or withheld, shown by its node glyph and a link to the receipt.
 - **Milestone:** M1. **Demo step:** 2, 3, 4. **Tablet:** yes, for review.
+- **Built so far:** the conversation lives at `/c/[id]`. Each answer follows its run by id on the fake source ([WP-UI-05, part 1](frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event)): Stop cancels the run, leaving the chat only stops following, and a dropped connection resumes from the last event, the status line saying so meanwhile. Each answer links to its run view, and a question asked in the chat stays with it, so the chat opened again follows a live answer on ([WP-UI-01, part 1](frontend.md#wp-ui-01-part-1-the-run-view)).
 
 ### `/runs/[runId]`: Run view
 
@@ -257,6 +258,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - live: one node working, the light handing over; the status line saying what is happening.
   - decided: released (ink ring with tick) or withheld (dash); everything read-only, with the receipt.
 - **Milestone:** M1. **Demo step:** 2 (the seeded fault caught and the replan), 3, 4. **Tablet:** yes, for review.
+- **Built so far** ([WP-UI-01, part 1](frontend.md#wp-ui-01-part-1-the-run-view)), on the fake source: the rail with each reached node opening its stage's detail (lines, tool calls, sources, the Author's draft, the checks, the decision), the status line, Cancel while live, the run error card, and the chat's receipt and details panel once released. Not yet: the routing table and budgets spent, "could not check", and the receipt in full (WP-UI-03). The Analyst stage links to evidence review (WP-UI-07) and the assessment (WP-UI-08).
 
 ## Cases and subjects
 
@@ -308,7 +310,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 - **People:** Author and Reviewer verify and correct; Viewer and Auditor read. **Run roles:** Reader (who read it).
 - **Components:**
   - the evidence viewer: the page image (rendered at the core kind's size, §7.8) with numbered observation boxes; page navigation; zoom and pan
-  - the observation list in step with the boxes: number, parameter label, value and unit, confidence, and the dashed `observation-unsure` glyph with "check" on anything read with less than full confidence
+  - the observation list in step with the boxes: number, parameter label, value and unit, confidence, and the dashed `observation-unsure` glyph with "check" on anything read with less than full confidence and not yet verified
   - per observation: **Verify** (accept as read) and **Correct** (enter the right value and unit; the unit must be in the parameter's dimension, §7.9)
   - who verified each one and when; the `<Document kind>` it was read as
   - deep links: `?page=` and `?box=` open a page with one box selected, so the assessment and the case can point at the exact box
@@ -320,6 +322,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the render failed or the reading failed ("could not read", with the `unverified` glyph); a correction refused for a wrong unit, shown on the field.
   - live: the Reader still reading; observations appear one at a time, numbered in reading order.
   - decided: an observation used by a released assessment is sealed: read-only, with who verified it.
+- **Built so far** ([WP-UI-07, part 1](frontend.md#wp-ui-07-part-1-evidence-review), [part 2](frontend.md#wp-ui-07-part-2-pages-zoom-and-pan), [part 3](frontend.md#wp-ui-07-part-3-verify) and [part 4](frontend.md#wp-ui-07-part-4-correct)), on the fake source: the page with numbered boxes and the list in step, "check" on what was read unsure, reached from the run view's Analyst stage; page navigation with `?page=` and `?box=`; zoom from 100 % to 400 %, panned by scrolling or by keyboard; Verify, with who verified each observation and when; Correct, with a refusal shown on its field and what was read kept. Not yet: the empty, loading, live and decided states, and the render or reading failing.
 - **Milestone:** M1 (today's reading flow, §7.8, must reach parity). **Demo step:** 2 (the handwritten photo becomes boxed observations), 3 (two documents read). **Tablet:** yes, for review and capturing evidence.
 
 ## Rules and assessments
@@ -341,6 +344,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: a value refused for a wrong dimension (§7.9), shown on its row; a rule pack failed to load.
   - live: verdicts arrive row by row while the deterministic stage runs.
   - decided: once the run is released, the table is sealed.
+- **Built so far** ([WP-UI-08, part 1](frontend.md#wp-ui-08-part-1-the-assessments-verdicts) and [part 2](frontend.md#wp-ui-08-part-2-calculations-and-the-authority-result)), on the fake source: the verdicts as a compact table, each value linking to its evidence box, with the limits, the clause, the disposition and the pack; a row opens to its rule as written; a run no rules applied to says so; each calculation with its inputs, steps and output with units; the authority result with the row that matched, its clause and the role it requires. Reached from the run view's Analyst stage. Not yet: opening the workbook, NO DATA blocking release in tier 3, the task type in the empty state, and the loading, error, live and decided states.
 - **Milestone:** M1 for band, enum, presence, expression, date and authority; the Phase 2 rule types (membership, aggregate, trend, require_evidence, cross) show in the same table at M2. **Demo step:** 2 (verdicts with clauses, a calculated value), 3 (two values calculated, REVIEW with its clause), 4 (the authority result). **Tablet:** yes, for review.
 
 The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`). Editing rules is Pack Studio.
@@ -362,6 +366,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - decided: approved (ink ring with tick, then the receipt) or returned (the `sign-off-returned` glyph and the reason).
 - **M2 states (WP-UI-10):** "you started this run, so someone else must approve" (maker-checker); "approved once, waiting for a second person" (two-person rule); "this needs a higher `<Gate role>`" (authority).
 - **Milestone:** M1 for the fail-closed panel; M2 for the maker-checker, two-person and authority states. **Demo step:** 2, 3, 4. **Tablet:** yes.
+- **Built so far** ([WP-UI-02, part 1](frontend.md#wp-ui-02-part-1-the-sign-off-page)), on the fake source: the run view with the chat's sign-off panel docked while the run waits at the gate, linked from the run view's Sign-off stage. `approve` releases, Withhold withholds and Return sends the work back with a reason ([part 2](frontend.md#wp-ui-02-part-2-return-with-a-reason)), on the run the chat shows; the chat's panel has Return too, and a refused decision says nothing was released. Not yet: the classification and risk tier, and the M2 states.
 
 ### `/approvals`: Approval queue
 
@@ -403,6 +408,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - live: deliverables rendering after approval, each on its file card.
   - decided: the receipt is sealed and copyable; it never changes after release.
 - **Milestone:** M1; QR code and evidence-pack export at M2. **Demo step:** 2 (a signed deliverable with a QR code), 3 (the second pack's deliverable), 5 (export the evidence pack). **Tablet:** yes, for review.
+- **Built so far** ([WP-UI-03, part 1](frontend.md#wp-ui-03-part-1-the-full-receipt)), on the fake source: the whole record in the details panel's Receipt tab, in the chat and the run view. Deliverables show as file cards under the receipt ([part 2](frontend.md#wp-ui-03-part-2-deliverables-as-file-cards)). Not yet: opening or downloading them, the QR code and evidence pack (M2), and the receipt for a withheld run.
 
 ### `/runs/[runId]/audit`: Audit sheet
 
@@ -413,6 +419,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Depends on:** WP-RT-07, WP-SO-01, WP-LG-01.
 - **States:** empty: a run not yet decided has no audit sheet (it says so and links to the run). loading: page skeleton. error: failed to load. live: n/a. decided: the only state it prints in.
 - **Milestone:** M1; the QR code in its footer at M2. **Demo step:** 2. **Tablet:** no.
+- **Built so far** ([WP-UI-03, part 3](frontend.md#wp-ui-03-part-3-the-audit-sheet)), on the fake source, opened from the run view's Audit button. Not yet: the QR code (M2) and the organisation's own mark (the 4CE mark stands in).
 
 ## Verification page
 

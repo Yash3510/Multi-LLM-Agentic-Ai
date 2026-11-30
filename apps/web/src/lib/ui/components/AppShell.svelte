@@ -126,9 +126,9 @@
         {/if}
         <div class="row-wrap">
           <ListRow
-            href={`/c/${row.id}`}
+            href={`/c/${encodeURIComponent(row.id)}`}
             variant="sidebar"
-            current={page.url.pathname === `/c/${row.id}`}
+            current={page.url.pathname === `/c/${encodeURIComponent(row.id)}`}
           >
             <span class="marker">
               {#if row.outcome === 'direct'}
@@ -138,7 +138,7 @@
               {/if}
             </span>
             <span class="title truncate">{row.title}</span>
-            {#if page.url.pathname !== `/c/${row.id}`}
+            {#if page.url.pathname !== `/c/${encodeURIComponent(row.id)}`}
               <time class="ago" datetime={row.updated.toISOString()}>
                 {formatAgo(row.updated, { locale })}
               </time>
@@ -149,7 +149,7 @@
           <button
             type="button"
             class="row-more"
-            data-current={page.url.pathname === `/c/${row.id}` ? '' : undefined}
+            data-current={page.url.pathname === `/c/${encodeURIComponent(row.id)}` ? '' : undefined}
             aria-label="Chat Menu"
             title="More"
           >

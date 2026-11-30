@@ -20,6 +20,99 @@ export interface Source {
   title: string;
   /** The cited passage. */
   passage: string;
+  /** The evidence the passage was read from, when it came from one. */
+  evidenceId?: string;
+}
+
+/** One thing the Reader read off a page: where it is, what it says, and how sure it was. */
+export interface Observation {
+  id: string;
+  /** Its number, in reading order. */
+  index: number;
+  /** The page it is on, from 1. */
+  page: number;
+  /** Its box, as fractions of the page's width and height. */
+  box: { x: number; y: number; width: number; height: number };
+  /** The pack's label for what was read. */
+  label: string;
+  value: string;
+  unit?: string;
+  /** The units of its parameter's dimension, which a correction must use; none without a unit. */
+  units?: string[];
+  /** How sure the Reader was, from 0 to 1; below 1 the screen asks for a check. */
+  confidence: number;
+  /** Who verified it, as read or corrected, and when (an ISO time); absent until someone does. */
+  verified?: { by: string; at: string };
+  /** What the Reader read, kept once someone corrects it; `value` and `unit` are the correction. */
+  read?: { value: string; unit?: string };
+}
+
+/** One rule's verdict on a run: the Rule Engine's, never the model's (§4.6). */
+export interface RuleVerdict {
+  /** The rule's id in its pack. */
+  rule: string;
+  /** band, enum, presence, expression, date or authority. */
+  type: string;
+  /** The pack's label for the parameter it judged. */
+  parameter: string;
+  /** The value it used and its unit; absent when nothing was read (NO DATA). */
+  value?: string;
+  unit?: string;
+  /** The observation the value came from, to open its evidence box. */
+  observation?: { evidenceId: string; index: number };
+  /** The limits that decided it, as written. */
+  limits?: string;
+  verdict: 'PASS' | 'REVIEW' | 'FAIL' | 'NO DATA';
+  clause: string;
+  disposition?: string;
+  /** The rule as written, a line per band or its expression, for expanding its row. */
+  definition: string[];
+}
+
+/** A calculation the rules ran: its inputs, each step as written, and its output, with units. */
+export interface Calculation {
+  name: string;
+  inputs: { name: string; value: string; unit?: string }[];
+  /** Each step as written, in order. */
+  steps: string[];
+  output: { value: string; unit?: string };
+  /** The name of the workbook deliverable it is in. */
+  workbook?: string;
+}
+
+/** The authority rule's result: the value judged, the matrix row that matched, who must decide. */
+export interface AuthorityResult {
+  rule: string;
+  parameter: string;
+  value: string;
+  unit?: string;
+  /** The matrix row that matched, as written. */
+  row: string;
+  clause: string;
+  /** The `<Gate role>` the result requires. */
+  role: string;
+}
+
+/** How the rules decided a run: the pack, each rule's verdict, the calculations and authority. */
+export interface Assessment {
+  runId: string;
+  pack: { name: string; version: string; hash: string };
+  verdicts: RuleVerdict[];
+  calculations?: Calculation[];
+  authority?: AuthorityResult;
+}
+
+/** A piece of evidence as read: its pages and what was read off them. */
+export interface Evidence {
+  id: string;
+  name: string;
+  /** The `<Document kind>` it was read as. */
+  kind: string;
+  /** Each page's image and its size in pixels. */
+  pages: { image: string; width: number; height: number }[];
+  /** The model that read it. */
+  reader: string;
+  observations: Observation[];
 }
 
 export interface ToolCall {
@@ -46,6 +139,19 @@ export interface SignOffRequest {
   revision?: Revision;
 }
 
+/** A file a run produced or a person added, as a file card shows it. */
+export interface FileInfo {
+  name: string;
+  /** Its type, shown as a tag: docx, xlsx, pptx, pdf… */
+  kind: string;
+  /** Size in bytes. */
+  size: number;
+  /** SHA-256 of its content. */
+  hash: string;
+  classification?: string;
+  state: 'uploading' | 'scanning' | 'parsing' | 'ready' | 'failed';
+}
+
 export interface Receipt {
   /** The run's fingerprint, shown short. */
   fingerprint: string;
@@ -57,6 +163,18 @@ export interface Receipt {
   externalCalls?: number;
   /** Folds under the receipt: full provenance and each agent's own output, as markdown. */
   folds?: { title: string; body: string }[];
+  /** What was released is classified as, in the pack's words. */
+  classification?: string;
+  /** The pack the run used, with the hash of the version installed. */
+  pack?: { name: string; version: string; hash: string };
+  /** The routing table: which model each role ran on. */
+  routing?: { role: Role; model: string }[];
+  /** Skills the run used, each with its version hash. */
+  skills?: { name: string; version: string; hash: string }[];
+  /** The decision's position in the ledger. */
+  ledger?: number;
+  /** The documents the run produced. */
+  deliverables?: FileInfo[];
 }
 
 export interface Message {
@@ -64,8 +182,10 @@ export interface Message {
   role: 'user' | 'response';
   text: string;
   at: Date;
-  /** Status events of the run that produced a response, in arrival order. */
-  events?: StreamEvent[];
+  /** The run that produced a response. */
+  runId?: string;
+  /** The events of the run that produced a response, in order. */
+  events?: RunEvent[];
   /** The response is complete (streamed to the end, stopped or failed). */
   finished?: boolean;
   /** A direct reply (no agent chain): its status line and the model that answered. */
@@ -86,11 +206,31 @@ export type StreamEvent =
   | { type: 'tool'; at: number; call: ToolCall }
   | { type: 'source'; at: number; source: Source }
   | { type: 'sign-off'; at: number; request: SignOffRequest }
-  | { type: 'decision'; at: number; outcome: 'released' | 'withheld'; by: string }
+  | {
+      type: 'decision';
+      at: number;
+      outcome: 'released' | 'withheld';
+      by: string;
+      /** Why it went back: a withheld decision with a reason is a return. */
+      reason?: string;
+    }
   | { type: 'receipt'; at: number; receipt: Receipt }
   | { type: 'done'; at: number }
   | { type: 'stopped'; at: number }
   | { type: 'error'; at: number; message: string; advice?: string };
+
+/** An event in its place in its run: `seq` counts from 1 in each run (ADR-0035 §3). */
+export type RunEvent = StreamEvent & { seq: number };
+
+/** A run as the run store keeps it: everything that has happened so far, in order. */
+export interface Run {
+  id: string;
+  chatId: string;
+  question: string;
+  events: RunEvent[];
+  /** It ended (`done`, `stopped` or `error`); nothing more will happen. */
+  finished: boolean;
+}
 
 /** The signed-in person. `pending` accounts wait for an admin to approve them. */
 export interface User {
@@ -750,13 +890,34 @@ export interface DataSource {
   /** Creates a custom model; rejects when the id is taken. */
   saveModel(model: ModelRecord): Promise<WorkspaceModel>;
   getChat(id: string): Promise<Chat | undefined>;
-  /** Asks a question in a chat and yields the answer's events as they arrive. */
-  ask(chatId: string, question: string, signal?: AbortSignal): AsyncIterable<StreamEvent>;
-  /** Records the person's sign-off decision and yields the rest of the run. */
-  decide(
-    chatId: string,
-    outcome: 'released' | 'withheld',
-    by: string,
-    signal?: AbortSignal,
-  ): AsyncIterable<StreamEvent>;
+  /** Asks a question in a chat: starts a run and returns its id. */
+  ask(chatId: string, question: string): Promise<string>;
+  /** A run as it stands, or undefined. */
+  getRun(id: string): Promise<Run | undefined>;
+  /** A piece of evidence with its pages and observations, or undefined. */
+  getEvidence(id: string): Promise<Evidence | undefined>;
+  /** A run's assessment, or undefined when no rules applied to it. */
+  getAssessment(runId: string): Promise<Assessment | undefined>;
+  /** Accepts an observation as read, recording who and when; an earlier record stays. */
+  verifyObservation(evidenceId: string, observationId: string): Promise<Observation>;
+  /** Corrects an observation not yet verified, keeping what was read; refusals are `FieldError`s. */
+  correctObservation(
+    evidenceId: string,
+    observationId: string,
+    value: string,
+    unit?: string,
+  ): Promise<Observation>;
+  /**
+   * The run's events after `after`, then each new one as it happens, until the run ends or the
+   * signal aborts. Ending before the run does means the connection dropped (see `watchRun`).
+   * Rejects for a run that doesn't exist.
+   */
+  followRun(id: string, after: number, signal?: AbortSignal): AsyncIterable<RunEvent>;
+  /** Ends a live run with `stopped`. */
+  cancelRun(id: string): Promise<void>;
+  /**
+   * Records the signed-in person's decision on a run waiting for sign-off; rejects otherwise.
+   * A reason with `withheld` returns the work; a blank reason is refused.
+   */
+  decide(runId: string, outcome: 'released' | 'withheld', reason?: string): Promise<void>;
 }

@@ -9,4 +9,5 @@ export const data: DataSource = chooseSource({
   demo: import.meta.env.VITE_4CE_DEMO === '1',
 });
 
+export { FieldError } from './errors';
 export type * from './types';

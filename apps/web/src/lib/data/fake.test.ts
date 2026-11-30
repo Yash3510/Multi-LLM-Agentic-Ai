@@ -1,12 +1,31 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FieldError } from './errors';
 import { createFakeSource } from './fake';
-import type { StreamEvent } from './types';
+import { deriveRun } from './stages';
+import type { RunEvent } from './types';
 
-const collect = async (events: AsyncIterable<StreamEvent>) => {
-  const seen: StreamEvent[] = [];
+const collect = async <T>(events: AsyncIterable<T>) => {
+  const seen: T[] = [];
   for await (const event of events) seen.push(event);
   return seen;
 };
+
+/** Follows a run up to its sign-off request, as the chat does before the person decides. */
+const toSignOff = async (events: AsyncIterable<RunEvent>) => {
+  const seen: RunEvent[] = [];
+  for await (const event of events) {
+    seen.push(event);
+    if (event.type === 'sign-off') break;
+  }
+  return seen;
+};
+
+/** The sequence numbers a run's events should carry: one after another, from `first`. */
+const numbered = (events: RunEvent[], first = 1) => events.map((_, index) => index + first);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('fake source', () => {
   it('lists chats newest first and finds one by id', async () => {
@@ -19,9 +38,11 @@ describe('fake source', () => {
     expect(await source.getChat('nope')).toBeUndefined();
   });
 
-  it('streams a run through the chain in time order and stops at the sign-off', async () => {
+  it('streams a run through the chain in time order to the sign-off, numbered from 1', async () => {
     const source = createFakeSource({ pace: 0 });
-    const events = await collect(source.ask('c-0142', 'Is R2 within the limit?'));
+    const id = await source.ask('c-0142', 'Is R2 within the limit?');
+    const events = await toSignOff(source.followRun(id, 0));
+    expect(events.map((event) => event.seq)).toEqual(numbered(events));
     const times = events.map((event) => event.at);
     expect(times).toEqual([...times].sort((a, b) => a - b));
     const stages = events.flatMap((event) => (event.type === 'status' ? [event.stage] : []));
@@ -33,22 +54,258 @@ describe('fake source', () => {
     expect(events.at(-1)?.type).toBe('sign-off');
   });
 
-  it('finishes with the decision, the receipt and done once the person decides', async () => {
+  it('finishes with the decision in the signed-in name, the receipt and done', async () => {
     const source = createFakeSource({ pace: 0 });
-    await collect(source.ask('c-0142', 'Is R2 within the limit?'));
-    const rest = await collect(source.decide('c-0142', 'released', 'Asha Rao'));
+    const id = await source.ask('c-0142', 'Is R2 within the limit?');
+    const asked = await toSignOff(source.followRun(id, 0));
+    await source.decide(id, 'released');
+    const rest = await collect(source.followRun(id, asked.length));
     expect(rest.map((event) => event.type)).toEqual(['decision', 'receipt', 'done']);
+    expect(rest[0]).toMatchObject({ outcome: 'released', by: 'Asha Rao' });
+    expect(rest.map((event) => event.seq)).toEqual(numbered(rest, asked.length + 1));
+    expect(await source.getRun(id)).toMatchObject({ id, chatId: 'c-0142', finished: true });
+    // Nothing is released by any other path: a run no longer waiting can't be decided again.
+    await expect(source.decide(id, 'released')).rejects.toThrow();
   });
 
-  it('stops when the reader aborts', async () => {
+  it('follows after a given event, with nothing missed or repeated', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0142', 'Is R2 within the limit?');
+    const all = await toSignOff(source.followRun(id, 0));
+    expect(await toSignOff(source.followRun(id, 5))).toEqual(all.slice(5));
+    expect(await toSignOff(source.followRun(id, -1))).toEqual(all);
+  });
+
+  it('cancels a live run with stopped, and nothing comes after it', async () => {
+    vi.useFakeTimers();
     const source = createFakeSource({ pace: 1 });
+    const id = await source.ask('c-0142', 'Is R2 within the limit?');
+    await vi.advanceTimersByTimeAsync(2_000);
+    await source.cancelRun(id);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const events = await collect(source.followRun(id, 0));
+    expect(events.length).toBeGreaterThan(1);
+    expect(events.at(-1)?.type).toBe('stopped');
+    expect(events.some((event) => event.type === 'sign-off')).toBe(false);
+    expect((await source.getRun(id))?.finished).toBe(true);
+  });
+
+  it('stops following when the reader aborts, while the run carries on', async () => {
+    vi.useFakeTimers();
+    const source = createFakeSource({ pace: 1 });
+    const id = await source.ask('c-0142', 'Is R2 within the limit?');
     const controller = new AbortController();
-    const seen: StreamEvent[] = [];
-    for await (const event of source.ask('c-0142', 'Is R2 within the limit?', controller.signal)) {
-      seen.push(event);
-      if (seen.length === 3) controller.abort();
-    }
+    const seen: RunEvent[] = [];
+    const following = (async () => {
+      for await (const event of source.followRun(id, 0, controller.signal)) {
+        seen.push(event);
+        if (seen.length === 3) controller.abort();
+      }
+    })();
+    await vi.advanceTimersByTimeAsync(60_000);
+    await following;
     expect(seen).toHaveLength(3);
+    expect((await source.getRun(id))?.events.at(-1)?.type).toBe('sign-off');
+  });
+
+  it('replays the run the Challenger sends back, and the run that fails', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const replanned = await toSignOff(
+      source.followRun(await source.ask('c-0142', 'Is the ratio rounded?'), 0),
+    );
+    expect(replanned.some((event) => event.type === 'status' && event.stage === 'replan')).toBe(
+      true,
+    );
+    const failing = await collect(
+      source.followRun(await source.ask('c-0142', 'Is the server down?'), 0),
+    );
+    expect(failing.at(-1)?.type).toBe('error');
+  });
+
+  it("finds the stored chats' runs by id, finished, with their messages' events", async () => {
+    const source = createFakeSource({ pace: 0 });
+    for (const key of ['demo', '0142']) {
+      const chat = await source.getChat(`c-${key}`);
+      const answer = chat?.messages.find((message) => message.role === 'response');
+      expect(answer?.runId).toBe(`run-${key}`);
+      const run = await source.getRun(`run-${key}`);
+      expect(run).toMatchObject({ chatId: `c-${key}`, finished: true, events: answer?.events });
+      expect(run?.events.map((event) => event.seq)).toEqual(numbered(run?.events ?? []));
+    }
+    expect(await source.getRun('nope')).toBeUndefined();
+    // Following a run that doesn't exist fails, so a watcher doesn't wait for it forever.
+    await expect(collect(source.followRun('nope', 0))).rejects.toThrow();
+  });
+
+  it("gives the stored run's evidence, read into numbered observations", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const run = await source.getRun('run-0142');
+    const read = run?.events.flatMap((event) =>
+      event.type === 'source' && event.source.evidenceId ? [event.source.evidenceId] : [],
+    );
+    expect(read).toEqual(['ev-0142-2']);
+    const evidence = await source.getEvidence('ev-0142-2');
+    expect(evidence).toMatchObject({ name: 'CASE-0142 second batch report', kind: 'Batch report' });
+    expect(evidence?.pages).toHaveLength(2);
+    expect(
+      evidence?.observations.map((one) => [one.index, one.page, one.label, one.value, one.unit]),
+    ).toEqual([
+      [1, 1, 'Batch', 'Second', undefined],
+      [2, 1, 'Ratio', '82.5', '%'],
+      [3, 1, 'Duration', '42', 's'],
+      [4, 2, 'Temperature', '21', '°C'],
+      [5, 2, 'Checked on', '8 Oct 2026', undefined],
+    ]);
+    expect(
+      evidence?.observations.filter((one) => one.confidence < 1).map((one) => one.label),
+    ).toEqual(['Ratio', 'Temperature']);
+    expect(await source.getEvidence('nope')).toBeUndefined();
+  });
+
+  it('records who verified an observation and when, keeping the first record', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const before = await source.getEvidence('ev-0142-2');
+    expect(before?.observations.map((one) => one.verified?.by)).toEqual([
+      'Asha Rao',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    const verified = await source.verifyObservation('ev-0142-2', 'ob-2');
+    expect(verified.verified?.by).toBe('Asha Rao');
+    expect(Number.isNaN(Date.parse(verified.verified?.at ?? ''))).toBe(false);
+    expect((await source.verifyObservation('ev-0142-2', 'ob-2')).verified).toEqual(
+      verified.verified,
+    );
+    const after = await source.getEvidence('ev-0142-2');
+    expect(after?.observations[1]?.verified).toEqual(verified.verified);
+    await expect(source.verifyObservation('ev-0142-2', 'nope')).rejects.toThrow();
+    await expect(source.verifyObservation('nope', 'ob-1')).rejects.toThrow();
+  });
+
+  it("gives the stored run's assessment, verdict by verdict, and none for a run without rules", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const assessment = await source.getAssessment('run-0142');
+    expect(assessment?.pack).toMatchObject({ name: 'Core', version: '1.0.0' });
+    expect(assessment?.verdicts.map((one) => [one.rule, one.parameter, one.verdict])).toEqual([
+      ['R1', 'Ratio', 'PASS'],
+      ['R2', 'Duration', 'REVIEW'],
+      ['R3', 'Temperature', 'PASS'],
+      ['R4', 'Checked on', 'PASS'],
+      ['R5', 'Signature', 'NO DATA'],
+    ]);
+    expect(assessment?.verdicts[0]).toMatchObject({
+      value: '82.5',
+      unit: '%',
+      observation: { evidenceId: 'ev-0142-2', index: 2 },
+      clause: '1.1',
+    });
+    expect(assessment?.verdicts[4]?.value).toBeUndefined();
+    expect(await source.getAssessment('run-demo')).toBeUndefined();
+  });
+
+  it("gives the stored run's calculations, with units, and its authority result", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const assessment = await source.getAssessment('run-0142');
+    expect(assessment?.calculations?.map((one) => [one.name, one.output])).toEqual([
+      ['Margin to the upper limit', { value: '7.5', unit: '%' }],
+      ['Duration in minutes', { value: '0.7', unit: 'min' }],
+    ]);
+    expect(assessment?.calculations?.[1]?.steps).toEqual([
+      'minutes = duration ÷ 60 s/min',
+      'minutes = 42 s ÷ 60 s/min',
+      'minutes = 0.7 min',
+    ]);
+    expect(assessment?.authority).toMatchObject({
+      rule: 'R6',
+      row: 'Up to 10,000 units: Approver',
+      clause: '6.2',
+      role: 'Approver',
+    });
+  });
+
+  it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const refusal = (id: string, value: string, unit?: string) =>
+      source.correctObservation('ev-0142-2', id, value, unit).catch((error: unknown) => error);
+    expect(await refusal('ob-3', ' ', 's')).toBeInstanceOf(FieldError);
+    expect(await refusal('ob-3', ' ', 's')).toMatchObject({ field: 'value' });
+    expect(await refusal('ob-3', 'soon', 's')).toMatchObject({ field: 'value' });
+    expect(await refusal('ob-3', '45', 'kg')).toMatchObject({ field: 'unit' });
+    expect(await refusal('ob-5', '9 Oct 2026', 's')).toMatchObject({ field: 'unit' });
+    const corrected = await source.correctObservation('ev-0142-2', 'ob-3', '45', 's');
+    expect(corrected).toMatchObject({
+      value: '45',
+      unit: 's',
+      units: ['ms', 's', 'min', 'h'],
+      read: { value: '42', unit: 's' },
+      verified: { by: 'Asha Rao' },
+    });
+    expect((await source.getEvidence('ev-0142-2'))?.observations[2]).toEqual(corrected);
+    await expect(source.correctObservation('ev-0142-2', 'ob-3', '46', 's')).rejects.toThrow();
+    expect(await source.correctObservation('ev-0142-2', 'ob-5', '9 Oct 2026')).toMatchObject({
+      value: '9 Oct 2026',
+      read: { value: '8 Oct 2026' },
+    });
+  });
+
+  it("gives the receipt the sealed record and the run's own working time", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is R2 within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.decide(id, 'released');
+    const asked = await collect(source.followRun(id, 0));
+    const stored = (await source.getRun('run-0142'))?.events ?? [];
+    for (const events of [asked, stored]) {
+      const receipt = events.findLast((event) => event.type === 'receipt')?.receipt;
+      expect(receipt).toMatchObject({
+        classification: 'Internal',
+        pack: { name: 'Core', version: '1.0.0' },
+        skills: [],
+        ledger: 1042,
+        deliverables: [{ name: 'CASE-0142 answer.docx', kind: 'docx', state: 'ready' }],
+      });
+      expect(receipt?.routing?.map((row) => row.role)).toEqual([
+        'planner',
+        'reader',
+        'analyst',
+        'author',
+        'challenger',
+      ]);
+      expect(receipt?.seconds).toBe(deriveRun(events, true, 0).workingMs / 1000);
+    }
+  });
+
+  it('records the reason with a return, and refuses a blank one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is R2 within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await expect(source.decide(id, 'withheld', '   ')).rejects.toThrow();
+    await source.decide(id, 'withheld', 'Say how the ratio was rounded.');
+    const events = await collect(source.followRun(id, 0));
+    expect(events.find((event) => event.type === 'decision')).toMatchObject({
+      outcome: 'withheld',
+      by: 'Asha Rao',
+      reason: 'Say how the ratio was rounded.',
+    });
+  });
+
+  it('keeps a question asked in a chat with it, its answer as far as the run has got', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const before = (await source.getChat('c-0143'))?.messages.length ?? 0;
+    const id = await source.ask('c-0143', 'Is R2 within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    const messages = (await source.getChat('c-0143'))?.messages ?? [];
+    expect(messages).toHaveLength(before + 2);
+    expect(messages.at(-2)).toMatchObject({ role: 'user', text: 'Is R2 within the limit?' });
+    const answer = messages.at(-1);
+    expect(answer).toMatchObject({ role: 'response', runId: id, finished: false });
+    expect(answer?.events?.at(-1)?.type).toBe('sign-off');
+    expect(answer?.text).toContain('82.5 %');
+    // Another source keeps its own chats.
+    const other = await createFakeSource({ pace: 0 }).getChat('c-0143');
+    expect(other?.messages).toHaveLength(before);
   });
 });
 

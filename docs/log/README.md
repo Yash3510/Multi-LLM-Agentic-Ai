@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-11-21
+updated: 2026-11-30
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,21 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-11-30 | [apps/web: the assessment's calculations and authority result](2026/11/2026-11-30-wp-wp-ui-08-assessment-calculations.md) | WP-UI-08 (part 2) |
+| 2026-11-30 | [apps/web: in-app links keep an id as it is](2026/11/2026-11-30-fix-wp-ui-07-id-links.md) | WP-UI-07 (fix) |
+| 2026-11-30 | [apps/web: the assessment's verdicts](2026/11/2026-11-30-wp-wp-ui-08-assessment-verdicts.md) | WP-UI-08 (part 1) |
+| 2026-11-30 | [apps/web: Correct in evidence review](2026/11/2026-11-30-wp-wp-ui-07-correct.md) | WP-UI-07 (part 4) |
+| 2026-11-27 | [apps/web: Verify in evidence review](2026/11/2026-11-27-wp-wp-ui-07-verify.md) | WP-UI-07 (part 3) |
+| 2026-11-27 | [apps/web: evidence pages, zoom and pan](2026/11/2026-11-27-wp-wp-ui-07-pages-and-zoom.md) | WP-UI-07 (part 2) |
+| 2026-11-27 | [apps/web: evidence review](2026/11/2026-11-27-wp-wp-ui-07-evidence-review.md) | WP-UI-07 (part 1) |
+| 2026-11-27 | [apps/web: the audit sheet](2026/11/2026-11-27-wp-wp-ui-03-audit-sheet.md) | WP-UI-03 (part 3) |
+| 2026-11-27 | [apps/web: deliverables as file cards](2026/11/2026-11-27-wp-wp-ui-03-file-cards.md) | WP-UI-03 (part 2) |
+| 2026-11-26 | [apps/web: the full receipt](2026/11/2026-11-26-wp-wp-ui-03-receipt.md) | WP-UI-03 (part 1) |
+| 2026-11-26 | [apps/web: Return with a reason](2026/11/2026-11-26-wp-wp-ui-02-return-with-reason.md) | WP-UI-02 (part 2) |
+| 2026-11-26 | [apps/web: the sign-off page](2026/11/2026-11-26-wp-wp-ui-02-sign-off-page.md) | WP-UI-02 (part 1) |
+| 2026-11-26 | [apps/web: the run view](2026/11/2026-11-26-wp-wp-ui-01-run-view.md) | WP-UI-01 (part 1) |
+| 2026-11-25 | [apps/web: runs with ids and numbered events in the fake source](2026/11/2026-11-25-wp-wp-ui-05-run-contract.md) | WP-UI-05 (part 1) |
+| 2026-11-25 | [apps/web: the sign-in browser test on Windows](2026/11/2026-11-25-fix-wp-ui-06-sign-in-test-on-windows.md) | WP-UI-06 (fix) |
 | 2026-11-21 | [File storage](2026/11/2026-11-21-wp-f-08-file-storage.md) | WP-F-08 |
 | 2026-11-17 | [apps/web: sign-in against the server](2026/11/2026-11-17-wp-wp-ui-06-sign-in.md) | WP-UI-06 (part 1) |
 | 2026-11-03 | [apps/web design system on the measured look](2026/11/2026-11-03-wp-wp-f-09-design-system.md) | WP-F-09 |

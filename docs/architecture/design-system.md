@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-17
+updated: 2026-11-30
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -125,6 +125,7 @@ These follow the Rule Engine (master plan §7.9).
 - **Numbers:** `Intl.NumberFormat` in the user's locale, en-IN by default (`1,23,456`). `₹` for money, with no implicit exchange rate.
 - **Hashes:** 8 hex characters plus `…` wherever space is tight. The full 64 in detail views and print, in groups of four, always copyable.
 - **Times:** the viewer's time zone, named on records (`14:05 IST`). ISO 8601 in exports.
+- **Ids in addresses:** an id goes into a link encoded as one path segment (`encodeURIComponent`), and `Link` puts only the base path in front (`appHref`), so an id reaches its page exactly as the server gave it, whatever it holds.
 - **Tables:** numeric columns are right-aligned, with fixed decimals per column and the unit in the header.
 
 ## Space, density and radii
@@ -249,6 +250,20 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 - **Working:** violet dots and the light pass.
 - **Decided:** an ink ring with a tick for released, or a dash for withheld.
 
+**Rail labels** are the plan's role names, uppercase in `micro` type: PLANNER, ANALYST, AUTHOR, CHALLENGER and SIGN-OFF. Reader's work shows in the status line. The audit record's decision row is labelled Sign-off too.
+
+**On the run view** (`/runs/[runId]`) the rail's reached nodes are tabs: the open stage takes the faint tint the details panel's tabs show under the pointer, and its detail opens below on the details panel's surface, a soft fill around one raised body. Until the person picks a stage, the open one follows the rail's light, so the detail never runs ahead of the rail. ←/→ move between the nodes, Home and End jump, Enter opens one; a node not reached is disabled. In the chat the rail is unchanged. A stage's detail gives its lines with their time in mono, each try under a TRY label when a stage ran more than once, and verdicts as a word (PASS, REVIEW, FAIL) in mono, coloured, never colour alone.
+
+**The evidence viewer** draws each observation as a box with a numbered ink tab at its corner, dashed when it was read unsure and not yet verified, over the page image, which keeps its own aspect ratio. The list beside it gives each observation's number, label, value and confidence, with the dashed glyph and "check" in caution when unsure and not yet verified. The selected box takes the focus ring and its row the tint. A quiet toolbar above the page has page navigation (caret icon buttons around "Page n of m", for evidence with more than one page) and, at its end, zoom (minus and plus around "Zoom n%", which names itself so it is never read as a confidence). Zoomed in, the page scrolls inside its frame, which keeps the page's fit size; the frame is a region named for its page and zoom, and takes the focus ring when it has focus. Under a row, lined up with its label, sits Verify (a small secondary button) or, once verified, who verified it and when in `ink-3` with the `check` glyph on its first line. Beside Verify, Correct opens a form under the row: Value, Unit from the parameter's units, then Save and Cancel, with a refusal on its field. A corrected row says who corrected it and when, and what was read. When the form closes, after Cancel or Save, focus goes back to its row.
+
+**The file card** is one outlined box on the raised surface: the kind's file icon, the name in ink, then a neutral mono type tag, the size, the hash prefix, the classification and, until the file is ready, its state (red when it failed). A released run's deliverables sit under the receipt's labels.
+
+**The Receipt tab**, last in the details panel, lists the sealed record as label and value: the fingerprint and the pack hash short, each with Show all (whole, in groups of four) and Copy, the decision with its time zone, then the classification, pack, models, skills, external connections, ledger entry and working time.
+
+**Return** in the sign-off panel swaps the typed word for a reason field ("Why it goes back"), focused, with Cancel and Return it, which stays disabled until a reason is written. A returned run's Sign-off node notes `returned` with the withheld dash, the returned glyph. The run view's Sign-off stage and a line under the chat's answer, in the status line's grey, give the reason.
+
+**The status line** says "Connection lost. Reconnecting…" while a dropped connection is re-established, in place of the stage's words, and its live region announces it. In the chat a View run link sits beside it. The Author's draft on the run view uses the chat's answer prose (`AnswerBody`), chips and tables included. The receipt draws its Audit button only where there is an audit record to open: in the chat, not yet on the run view.
+
 **Skeletons:**
 
 - **Shape:** blocks use real line heights and radii, so content replaces them without moving anything.
@@ -303,6 +318,8 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 - **Footer:** print time and user, the ledger position, and the QR code (§7.16).
 
 **The layout matches the Word deliverable,** so paper and file agree.
+
+The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview on the sunken ground with one Print button, in print only the sheet. Its QR code waits for M2.
 
 ## Icons
 

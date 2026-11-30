@@ -3,6 +3,8 @@
   // the answer was produced, the fingerprint (click to copy) and the audit record, then what was
   // checked. The provenance, each agent's output and the timeline are in DetailsPanel.
   import type { Receipt, Revision, SignOffRequest } from '$lib/data';
+  import { formatStageTime } from '$lib/data/stages';
+  import FileCard from './FileCard.svelte';
   import RevisionCard from './RevisionCard.svelte';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { COPY_HOLD_MS, writeClipboard } from './clipboard';
@@ -13,7 +15,7 @@
     releasedAt?: Date;
     /** The names of the sources the answer cites, for the Grounded label's hover. */
     cited?: string[];
-    /** Opens the audit record. */
+    /** Opens the audit record; without it there is no Audit button. */
     onaudit?: () => void;
     /** What changed on a later try, shown above the checks. */
     revision?: Revision;
@@ -62,7 +64,7 @@
         <b>Released</b> by {receipt.signedBy}{releasedAt ? `, ${clock.format(releasedAt)}` : ''}
       </span>
     {/if}
-    <span class="label"><b>{Math.round(receipt.seconds)}s</b> working</span>
+    <span class="label"><b>{formatStageTime(receipt.seconds * 1000)}</b> working</span>
     {#if receipt.externalCalls !== undefined}
       <span class="label"
         ><b>{receipt.externalCalls}</b>
@@ -77,10 +79,19 @@
     >
       <b>{copied ? 'Copied' : 'Fingerprint'}</b> <code>{receipt.fingerprint.slice(0, 8)}</code>
     </button>
-    <button type="button" class="label audit" onclick={onaudit}>
-      <Icon name="file-text" size={12} /><b>Audit</b>
-    </button>
+    {#if onaudit}
+      <button type="button" class="label audit" onclick={onaudit}>
+        <Icon name="file-text" size={12} /><b>Audit</b>
+      </button>
+    {/if}
   </div>
+  {#if receipt.deliverables?.length}
+    <ul class="files" aria-label="Deliverables">
+      {#each receipt.deliverables as file, index (index)}
+        <li><FileCard {file} /></li>
+      {/each}
+    </ul>
+  {/if}
   {#if revision}<RevisionCard {revision} {passed} />{/if}
   {#if checks.length}
     <div class="checks">
@@ -233,6 +244,16 @@
   :is(.fingerprint, .audit):focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);
+  }
+
+  /* The run's documents, as file cards under the labels. */
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-2);
+    margin: var(--spacing-2) 0 0;
+    padding: 0;
+    list-style: none;
   }
 
   .checks {

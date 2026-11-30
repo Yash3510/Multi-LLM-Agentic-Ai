@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-17
+updated: 2026-11-30
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -44,11 +44,18 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `exportChats()` / `importChats(chats)` / `archiveAllChats()` / `deleteAllChats()` | every chat with its messages (archived included) for a JSON export; importing adds chats and returns how many; archiving hides them from `listChats()` | the Data Controls page |
 | `listArchivedChats()` / `unarchiveChat(id)` / `unarchiveAllChats()` / `deleteChat(id)` | archived chats newest first; unarchiving returns a chat to `listChats()`; deleting removes it for good | the Archived Chats page |
 | `listMemories()` / `addMemory(draft)` / `updateMemory(id, draft)` / `deleteMemory(id)` / `clearMemories()` | the person's memories (`Memory`: content, type `user` or `context`, optional path, updated time), most recently changed first | the Personalization page |
-| `getChat(id)` | `Chat` with its `messages`, or `undefined` | the conversation screen (`/c/[id]`) |
-| `ask(chatId, question, signal?)` | an async stream of `StreamEvent`s, ending at the sign-off request (or `done`, `stopped`, `error`) | the composer and the live answer |
-| `decide(chatId, outcome, by, signal?)` | the rest of the run: `decision`, `receipt`, `done` | the sign-off panel |
+| `getChat(id)` | `Chat` with its `messages`, or `undefined`; a response carries its `runId`, and its text, events and `finished` are its run's as far as it has got | the conversation screen (`/c/[id]`) |
+| `ask(chatId, question)` | starts a run and returns its id; the question and its answer stay with the chat | the composer |
+| `getRun(id)` | the `Run` as it stands (id, chat, question, numbered events, finished), or `undefined` | every run screen; the run view (`/runs/[runId]`) |
+| `getEvidence(id)` | an `Evidence`: name, the `<Document kind>` it was read as, its pages (image and size), the reader's model, and its `Observation`s (number in reading order, page, box as fractions of the page, label, value, unit, the units of its parameter's dimension, confidence, who verified it and when, and what was read once corrected), or `undefined` | evidence review (`/evidence/[evidenceId]`) |
+| `verifyObservation(evidenceId, observationId)` | the `Observation`, accepted as read by the signed-in person now; an earlier record stays. Refused for an unknown evidence or observation | evidence review's Verify |
+| `getAssessment(runId)` | an `Assessment`: the pack the rules came from (name, version, hash) and each `RuleVerdict` (rule id and type, parameter, the value and unit it used and the observation it came from, the limits, the verdict, the clause, the disposition, and the rule as written), its `Calculation`s (inputs with units, each step as written, the output, the workbook they are in) and its `AuthorityResult` (the value judged, the matrix row that matched, its clause and the role it requires), or `undefined` when no rules applied | the assessment (`/runs/[runId]/assessment`) |
+| `correctObservation(evidenceId, observationId, value, unit?)` | the `Observation` with the corrected value and unit, what was read kept in `read`, and who corrected it and when in `verified`. Refused for an observation already verified; an empty value, a non-number where the parameter has units, or a unit outside its dimension is a `FieldError` naming the field | evidence review's Correct |
+| `followRun(id, after, signal?)` | the run's events after `after`, then each new one, until the run ends; rejects for a run that doesn't exist; see [Runs](#runs) | the live answer, through `watchRun` |
+| `cancelRun(id)` | ends a live run with `stopped` | the composer's Stop; the run view's Cancel |
+| `decide(runId, outcome, reason?)` | records the signed-in person's decision on a run waiting for sign-off, which then goes on to `decision`, `receipt` and `done`; a reason with `withheld` returns the work, and a blank reason is refused; rejects for any other run | the sign-off panel, in the chat and on the sign-off page |
 
-The `AbortSignal` stops a stream. The person's Stop button and leaving the chat both abort.
+The person's Stop button cancels the run. Leaving the chat aborts the follow only: the run carries on.
 
 ## Session
 
@@ -97,21 +104,31 @@ The `AbortSignal` stops a stream. The person's Stop button and leaving the chat 
 
 ## Messages
 
-A `Message` is a user message or a response. A response carries its run's `events` and `finished`. Everything the answer shows (the stage rail, the status line, tools, sources, sign-off and receipt) is derived from the events, so a reloaded chat looks the same as a live one. A direct reply (no agent chain) carries `direct`: its status line, the model and the time.
+A `Message` is a user message or a response. A response carries its `runId`, its run's numbered `events` and `finished`. Everything the answer shows (the stage rail, the status line, tools, sources, sign-off and receipt) is derived from the events, so a reloaded chat looks the same as a live one. A direct reply (no agent chain) carries `direct`: its status line, the model and the time.
+
+## Runs
+
+A run has an id and keeps every event in order, each numbered by `seq` from 1 (a `RunEvent`, ADR-0035 §3), so the chat and every run screen read the same run.
+
+- **Following.** `followRun(id, after)` gives the events after `after`, then each new one as it happens. It stays open while the run waits for sign-off, and ends when the run ends (`done`, `stopped` or `error`) or the signal aborts.
+- **A dropped connection.** A follow that ends before the run did lost its connection. `watchRun(source, id, after, { signal, retryMs, onreconnecting })` in [`runs.ts`](../../apps/web/src/lib/data/runs.ts) waits a second and follows again after the last `seq` it saw, so nothing is missed or repeated. It calls `onreconnecting(true)` when the follow drops and `onreconnecting(false)` when it follows again, so the status line can say so.
+- **Opening a run again.** A chat keeps the questions asked in it: opening it again shows each answer as far as its run has got, and the chat follows a live one after its last event. The run view does the same with `getRun`.
+- **Who decided** is the signed-in person; a screen never names them.
+- **The fake's runs** play at real pace whether anyone follows them or not. A question about rounding plays a Challenger FAIL and a replan; about the server being down, an error at the Analyst; about the connection dropping, a run whose first follow drops just after the Analyst starts. The stored chats' runs are `run-demo` and `run-0142`. `run-0142` cites evidence the fake has, `ev-0142-2`: two pages with five observations, two of them read unsure. The first arrives verified, and a verification or correction lasts until the page reloads. Ratio, Duration and Temperature list their units (`%`; `ms`, `s`, `min`, `h`; `°C`, `°F`, `K`). `run-0142` has an assessment over that evidence in neutral rules (PASS, REVIEW and NO DATA among its verdicts, two calculations and an authority result); `run-demo` has none.
 
 ## Stream events
 
-Events arrive in order. `at` is the server's time in milliseconds.
+Events arrive in order, each with its run's `seq`. `at` is the server's time in milliseconds.
 
 | `type` | Carries | Shown as |
 | --- | --- | --- |
 | `status` | `stage` (one of the six roles, or `replan`), `description`, optional `done` | the stage rail and the live status line |
 | `delta` | a piece of the answer's markdown | the answer text, streamed |
 | `tool` | a `ToolCall`: id, name, input, output, state (`running`, `done`, `failed`); a repeated id updates the call | the tool-call row |
-| `source` | a `Source`: citation number, title, passage | the `[n]` citations and the sources list |
+| `source` | a `Source`: citation number, title, passage, and the `evidenceId` it was read from when there is one | the `[n]` citations and the sources list; the run view links evidence to its review |
 | `sign-off` | the checks for the person to review, each with a verdict and the citation numbers it rests on (`cites`), and on a later try a `revision` (try number, objections, removed and added lines) | the sign-off panel and its changes view; the receipt's revision card |
-| `decision` | `released` or `withheld`, and who decided | the Sign-off node and the panel's result |
-| `receipt` | fingerprint, model, seconds, source count, who signed, external calls observed, and `folds` (titled markdown: full provenance and each agent's own output) | the receipt labels, then the folds; the execution timeline fold is built from the status events |
+| `decision` | `released` or `withheld`, who decided, and for a return the `reason` | the Sign-off node (noting `returned` for a return), the run view's Sign-off stage and, for a return, a line under the answer |
+| `receipt` | fingerprint, model, `seconds` (the agents' working time, as the status line sums it), source count, who signed, external calls observed, `folds` (titled markdown: full provenance and each agent's own output), and the record: `classification`, `pack` (name, version, hash), `routing` (each role's model), `skills` (with version hashes), the `ledger` position and the `deliverables`, each a `FileInfo` (name, kind, size, hash, classification and state) | the receipt labels, then the folds and the details panel's Receipt tab; the execution timeline fold is built from the status events |
 | `done`, `stopped`, `error` | error: the server's `message` and optional plain-language `advice` | the end of the run; an error shows the run error card, which reads the cause from those two fields |
 
 ## The six roles
@@ -122,6 +139,16 @@ Events arrive in order. `at` is the server's time in milliseconds.
 - A Challenger description containing "fail" or "pass" sets its verdict.
 - `done` after the Sign-off stage with no decision means released.
 
+`stageDetails` in the same file gives the run view what each rail stage did: its status lines with the time since the run started and the try they belong to (each `replan` starts the next try, and its own line goes to the stage that sent the work back), the tool calls and sources found while it worked, with the Reader's in the Analyst's stage, and the text it drafted.
+
+## Known limits for runs from the server
+
+The fake's runs are simple enough that these hold today; a server's runs will need each settled.
+
+- **Answer text joins every try's deltas.** The chat's answer, the run view's text, `stageDetails`' Author text and the fake's `getChat` all append every `delta`. That is right only because the fake's first try streams no deltas. A server that streams both drafts needs a rule, such as starting over at each `replan` or keeping only the deltas after the last one.
+- **Sources are listed once per stage, not once per run.** The run view gathers each stage's sources, so two stages reporting the same citation number would list it twice.
+- **A refused cancel isn't handled.** The run view's Cancel and the chat's Stop don't expect `cancelRun` to reject. The fake never does; a server can.
+
 ## Planned
 
-The generated API client (WP-UI-05), server-sent or WebSocket transport, reconnection with resume from the last event, and paging through the chat list are all planned. Only the session calls are on the server so far.
+The generated API client and the WebSocket (the rest of WP-UI-05, after the server's run endpoints in WP-RT-01) and paging through the chat list are planned. Following a run and resuming after the last event work against the fake source today ([WP-UI-05, part 1](frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event)). Only the session calls are on the server so far.

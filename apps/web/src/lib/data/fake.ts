@@ -2,6 +2,7 @@
 // a scripted answer replayed with realistic pacing. Nothing leaves the browser. The content is
 // sector-neutral (rules R2 to R6, ids like CASE-0142).
 import type {
+  Assessment,
   Receipt,
   Chat,
   ChatSummary,
@@ -31,11 +32,18 @@ import type {
   Usage,
   UsageDay,
   Memory,
+  Evidence,
+  Message,
+  Run,
+  RunEvent,
   StreamEvent,
   User,
   WorkspaceItem,
   WorkspaceModel,
 } from './types';
+import { FieldError } from './errors';
+import { ends, sleep } from './runs';
+import { deriveRun } from './stages';
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 
@@ -107,6 +115,7 @@ function script(): Step[] {
           index: 2,
           title: 'CASE-0142 second batch report',
           passage: 'Measured ratio: 82.5 %.',
+          evidenceId: 'ev-0142-2',
         },
       },
     },
@@ -244,6 +253,107 @@ function failing(): Step[] {
   ];
 }
 
+/** The second batch report as read: two pages drawn as images, with five observations. */
+const PAGE = [
+  '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" font-family="sans-serif">',
+  '<rect width="600" height="800" fill="white"/>',
+  '<text x="60" y="90" font-size="26">CASE-0142 · Second batch report</text>',
+  '<line x1="60" y1="115" x2="540" y2="115" stroke="black"/>',
+  '<text x="60" y="200" font-size="28">Batch</text><text x="200" y="200" font-size="28">Second</text>',
+  '<text x="60" y="260" font-size="28">Ratio</text><text x="200" y="260" font-size="28">82.5 %</text>',
+  '<text x="60" y="320" font-size="28">Duration</text><text x="200" y="320" font-size="28">42 s</text>',
+  '</svg>',
+].join('');
+
+/** Its second page, with longer labels, so the values sit further right. */
+const PAGE_2 = [
+  '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" font-family="sans-serif">',
+  '<rect width="600" height="800" fill="white"/>',
+  '<text x="60" y="90" font-size="26">CASE-0142 · Second batch report, page 2</text>',
+  '<line x1="60" y1="115" x2="540" y2="115" stroke="black"/>',
+  '<text x="60" y="200" font-size="28">Temperature</text><text x="270" y="200" font-size="28">21 °C</text>',
+  '<text x="60" y="260" font-size="28">Checked on</text><text x="270" y="260" font-size="28">8 Oct 2026</text>',
+  '</svg>',
+].join('');
+
+const box = (top: number, left = 190, width = 150) => ({
+  x: left / 600,
+  y: top / 800,
+  width: width / 600,
+  height: 44 / 800,
+});
+
+const EVIDENCE: Evidence[] = [
+  {
+    id: 'ev-0142-2',
+    name: 'CASE-0142 second batch report',
+    kind: 'Batch report',
+    pages: [PAGE, PAGE_2].map((svg) => ({
+      image: `data:image/svg+xml,${encodeURIComponent(svg)}`,
+      width: 600,
+      height: 800,
+    })),
+    reader: 'qwen/qwen3-8b',
+    observations: [
+      {
+        id: 'ob-1',
+        index: 1,
+        page: 1,
+        box: box(170),
+        label: 'Batch',
+        value: 'Second',
+        confidence: 1,
+        verified: { by: 'Asha Rao', at: '2026-10-08T08:20:00.000Z' },
+      },
+      {
+        id: 'ob-2',
+        index: 2,
+        page: 1,
+        box: box(230),
+        label: 'Ratio',
+        value: '82.5',
+        unit: '%',
+        units: ['%'],
+        confidence: 0.86,
+      },
+      {
+        id: 'ob-3',
+        index: 3,
+        page: 1,
+        box: box(290),
+        label: 'Duration',
+        value: '42',
+        unit: 's',
+        units: ['ms', 's', 'min', 'h'],
+        confidence: 1,
+      },
+      {
+        id: 'ob-4',
+        index: 4,
+        page: 2,
+        box: box(170, 260, 170),
+        label: 'Temperature',
+        value: '21',
+        unit: '°C',
+        units: ['°C', '°F', 'K'],
+        confidence: 0.74,
+      },
+      {
+        id: 'ob-5',
+        index: 5,
+        page: 2,
+        box: box(230, 260, 170),
+        label: 'Checked on',
+        value: '8 Oct 2026',
+        confidence: 1,
+      },
+    ],
+  },
+];
+
+/** Where the dropping run's connection is lost, once: just after the Analyst starts (event 7). */
+const DROP_AFTER = 7;
+
 type Folds = NonNullable<Receipt['folds']>;
 
 const FOLDS: Folds = [
@@ -313,9 +423,133 @@ function demo(): Step[] {
   ];
 }
 
-function closing(outcome: 'released' | 'withheld', by: string, folds = FOLDS, sources = 2): Step[] {
+/** The receipt's sealed record: neutral stand-ins for the pack, the classification and the ledger. */
+const PACK = {
+  name: 'Core',
+  version: '1.0.0',
+  hash: '3f9a21c07be4d8152c6a0d9e4b7f13a8c5e2d6f9a1b4c7e0d3f6a9b2c5e8d1f4',
+};
+/** The stored run's assessment over its evidence, in the fixtures' neutral rules. */
+const ASSESSMENTS: Assessment[] = [
+  {
+    runId: 'run-0142',
+    pack: PACK,
+    verdicts: [
+      {
+        rule: 'R1',
+        type: 'band',
+        parameter: 'Ratio',
+        value: '82.5',
+        unit: '%',
+        observation: { evidenceId: 'ev-0142-2', index: 2 },
+        limits: '80 to 90 %',
+        verdict: 'PASS',
+        clause: '1.1',
+        disposition: 'ACCEPT',
+        definition: [
+          'Below 80 %: FAIL, clause 1.2, REJECT',
+          '80 to 90 %: PASS, clause 1.1, ACCEPT',
+          'Above 90 %: REVIEW, clause 1.3, RECHECK',
+        ],
+      },
+      {
+        rule: 'R2',
+        type: 'band',
+        parameter: 'Duration',
+        value: '42',
+        unit: 's',
+        observation: { evidenceId: 'ev-0142-2', index: 3 },
+        limits: 'Up to 40 s, 5 s tolerance',
+        verdict: 'REVIEW',
+        clause: '2.2',
+        disposition: 'RECHECK',
+        definition: [
+          'Up to 40 s: PASS, clause 2.1, ACCEPT',
+          'Up to 45 s: REVIEW, clause 2.2, RECHECK',
+          'Otherwise: FAIL, clause 2.3, REJECT',
+        ],
+      },
+      {
+        rule: 'R3',
+        type: 'expression',
+        parameter: 'Temperature',
+        value: '21',
+        unit: '°C',
+        observation: { evidenceId: 'ev-0142-2', index: 4 },
+        limits: '15 to 25 °C',
+        verdict: 'PASS',
+        clause: '3.1',
+        definition: [
+          'value >= 15 °C and value <= 25 °C',
+          'True: PASS, clause 3.1',
+          'False: FAIL, clause 3.1',
+        ],
+      },
+      {
+        rule: 'R4',
+        type: 'date',
+        parameter: 'Checked on',
+        value: '8 Oct 2026',
+        observation: { evidenceId: 'ev-0142-2', index: 5 },
+        limits: 'On or before the run date',
+        verdict: 'PASS',
+        clause: '4.1',
+        definition: ['On or before the run date: PASS, clause 4.1', 'Otherwise: FAIL, clause 4.1'],
+      },
+      {
+        rule: 'R5',
+        type: 'presence',
+        parameter: 'Signature',
+        verdict: 'NO DATA',
+        clause: '5.1',
+        definition: ['Present: PASS, clause 5.1', 'Absent: FAIL, clause 5.1', 'Not read: NO DATA'],
+      },
+    ],
+    calculations: [
+      {
+        name: 'Margin to the upper limit',
+        inputs: [
+          { name: 'Ratio', value: '82.5', unit: '%' },
+          { name: 'Upper limit', value: '90', unit: '%' },
+        ],
+        steps: ['margin = upper limit − ratio', 'margin = 90 % − 82.5 %', 'margin = 7.5 %'],
+        output: { value: '7.5', unit: '%' },
+      },
+      {
+        name: 'Duration in minutes',
+        inputs: [{ name: 'Duration', value: '42', unit: 's' }],
+        steps: ['minutes = duration ÷ 60 s/min', 'minutes = 42 s ÷ 60 s/min', 'minutes = 0.7 min'],
+        output: { value: '0.7', unit: 'min' },
+      },
+    ],
+    authority: {
+      rule: 'R6',
+      parameter: 'Batch size',
+      value: '1,200',
+      unit: 'units',
+      row: 'Up to 10,000 units: Approver',
+      clause: '6.2',
+      role: 'Approver',
+    },
+  },
+];
+
+const ROUTING: NonNullable<Receipt['routing']> = [
+  { role: 'planner', model: 'qwen/qwen3-8b' },
+  { role: 'reader', model: 'qwen/qwen3-8b' },
+  { role: 'analyst', model: 'qwen/qwen3-8b' },
+  { role: 'author', model: 'qwen/qwen3-8b' },
+  { role: 'challenger', model: 'qwen/qwen3-1.7b' },
+];
+
+/** The decision, the receipt and the end, after a run's `seconds` of the agents' work. */
+function closing(
+  outcome: 'released' | 'withheld',
+  by: string,
+  { seconds, folds = FOLDS, sources = 2, reason }: Closing,
+): Step[] {
   return [
-    { after: 300, event: { type: 'decision', outcome, by } },
+    { after: 300, event: { type: 'decision', outcome, by, ...(reason ? { reason } : {}) } },
     {
       after: 200,
       event: {
@@ -323,11 +557,26 @@ function closing(outcome: 'released' | 'withheld', by: string, folds = FOLDS, so
         receipt: {
           fingerprint: '0604685d984d94b44870bea051662d5c981671e220f8073eae5ab3c26543b5f7',
           model: 'qwen/qwen3-8b',
-          seconds: 9.4,
+          seconds,
           sources,
           signedBy: by,
           externalCalls: 0,
           folds,
+          classification: 'Internal',
+          pack: PACK,
+          routing: ROUTING,
+          skills: [],
+          ledger: 1042,
+          deliverables: [
+            {
+              name: 'CASE-0142 answer.docx',
+              kind: 'docx',
+              size: 18_874,
+              hash: '9c2e5b8f1a4d7c0e3b6f9a2d5c8e1b4f7a0d3c6e9b2f5a8d1c4e7b0a3d6f9c2e',
+              classification: 'Internal',
+              state: 'ready',
+            },
+          ],
         },
       },
     },
@@ -335,9 +584,19 @@ function closing(outcome: 'released' | 'withheld', by: string, folds = FOLDS, so
   ];
 }
 
-/** A finished, released run stored with a chat, as a reloaded chat would come back. */
+interface Closing {
+  seconds: number;
+  folds?: Folds;
+  sources?: number;
+  reason?: string;
+}
+
+/** The agents' working time, in seconds, as the status line and the receipt both give it. */
+const working = (events: StreamEvent[]) => deriveRun(events, true, 0).workingMs / 1000;
+
+/** A finished, released run (`run-<key>`) stored with a chat, as a reloaded chat comes back. */
 function storedRun(
-  id: string,
+  key: string,
   question: string,
   at: Date,
   run = script(),
@@ -345,16 +604,29 @@ function storedRun(
   sources = 2,
 ) {
   let time = at.getTime();
-  const events: StreamEvent[] = [...run, ...closing('released', 'Asha Rao', folds, sources)].map(
-    (step) => {
+  const stamp = (steps: Step[]) =>
+    steps.map((step): StreamEvent => {
       time += step.after;
       return { ...step.event, at: time };
-    },
-  );
+    });
+  const played = stamp(run);
+  const seconds = working(played);
+  const events: RunEvent[] = [
+    ...played,
+    ...stamp(closing('released', 'Asha Rao', { seconds, folds, sources })),
+  ].map((event, index) => ({ ...event, seq: index + 1 }));
   const text = events.flatMap((event) => (event.type === 'delta' ? [event.text] : [])).join('');
   return [
-    { id: `${id}-q`, role: 'user' as const, text: question, at },
-    { id: `${id}-a`, role: 'response' as const, text, at, events, finished: true },
+    { id: `m-${key}-q`, role: 'user' as const, text: question, at },
+    {
+      id: `m-${key}-a`,
+      role: 'response' as const,
+      text,
+      at,
+      runId: `run-${key}`,
+      events,
+      finished: true,
+    },
   ];
 }
 
@@ -365,7 +637,7 @@ const CHATS: Chat[] = [
     updated: hoursAgo(1),
     outcome: 'released',
     messages: storedRun(
-      'm-demo',
+      'demo',
       'Is R2 · Ratio within the limit for CASE-0142? Check both batches.',
       hoursAgo(1),
       demo(),
@@ -378,7 +650,7 @@ const CHATS: Chat[] = [
     title: 'Is R2 · Ratio within the limit for CASE-0142?',
     updated: hoursAgo(2),
     outcome: 'released',
-    messages: storedRun('m-0142', 'Is R2 · Ratio within the limit for CASE-0142?', hoursAgo(2)),
+    messages: storedRun('0142', 'Is R2 · Ratio within the limit for CASE-0142?', hoursAgo(2)),
   },
   {
     id: 'c-0143',
@@ -426,24 +698,6 @@ const CHATS: Chat[] = [
     messages: [],
   },
 ];
-
-const sleep = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (!ms || signal?.aborted) return resolve();
-    const timer = setTimeout(resolve, ms);
-    signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
-  });
-
-async function* replay(steps: Step[], pace: number, signal?: AbortSignal) {
-  let at = Date.now();
-  for (const step of steps) {
-    await sleep(step.after * pace, signal);
-    if (signal?.aborted) return;
-    at += step.after;
-    const event: StreamEvent = { ...step.event, at };
-    yield event;
-  }
-}
 
 /** `pace` scales every wait: 1 is real time, 0 replays at once (tests). */
 // Stand-ins sized like the capture account's workspace on the running app (3 base models, 3
@@ -640,6 +894,70 @@ export function createFakeSource({
   // This source's own copy, so bulk changes stay with it.
   let chats: Chat[] = [...CHATS];
   const archived = new Set<string>();
+  // The run store, as the server keeps it (ADR-0035 §3): the stored chats' finished runs, then
+  // each run asked here. A run plays on whether anyone follows it or not.
+  type Kept = Run & {
+    wake: (() => void)[];
+    stop: AbortController;
+    decided?: boolean;
+    drop?: number;
+  };
+  const runs = new Map<string, Kept>();
+  const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
+  // This source's own copy of the evidence, so a verification lasts until the page reloads.
+  const evidence = structuredClone(EVIDENCE);
+  const observation = (evidenceId: string, observationId: string) => {
+    const found = evidence
+      .find((one) => one.id === evidenceId)
+      ?.observations.find((one) => one.id === observationId);
+    if (!found) throw new Error('That observation was not found.');
+    return found;
+  };
+  for (const chat of CHATS)
+    chat.messages.forEach((message, index) => {
+      if (message.runId && message.events)
+        runs.set(
+          message.runId,
+          keep({
+            id: message.runId,
+            chatId: chat.id,
+            question: chat.messages[index - 1]?.text ?? '',
+            events: message.events,
+            finished: true,
+          }),
+        );
+    });
+  const append = (run: Kept, event: Unstamped) => {
+    run.events.push({ ...event, at: Date.now(), seq: run.events.length + 1 });
+    if (ends(event)) run.finished = true;
+    for (const wake of run.wake.splice(0)) wake();
+  };
+  // Plays steps at this source's pace; cancelling stops it between steps.
+  const play = async (run: Kept, steps: Step[]) => {
+    for (const step of steps) {
+      await sleep(step.after * pace, run.stop.signal);
+      if (run.finished) return;
+      append(run, step.event);
+    }
+  };
+  // An answer as far as its run has got: the events so far, their text, and whether it ended.
+  const answered = (message: Message): Message => {
+    const run = message.runId ? runs.get(message.runId) : undefined;
+    if (!run) return message;
+    const events = [...run.events];
+    const text = events.flatMap((event) => (event.type === 'delta' ? [event.text] : [])).join('');
+    return { ...message, text, events, finished: run.finished };
+  };
+  // Settles at the run's next event, or when the signal aborts.
+  const changed = (run: Kept, signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      run.wake.push(done);
+      signal?.addEventListener('abort', done, { once: true });
+    });
   // Each change is a tick later than the last, so newest-first order holds within one millisecond.
   let clock = 0;
   const stamp = () => new Date((clock = Math.max(clock + 1, Date.now())));
@@ -1107,7 +1425,8 @@ export function createFakeSource({
         .map(({ id, title, updated, outcome }) => ({ id, title, updated, outcome }));
     },
     async getChat(id) {
-      return chats.find((chat) => chat.id === id);
+      const chat = chats.find((one) => one.id === id);
+      return chat && { ...chat, messages: chat.messages.map(answered) };
     },
     async listUsers() {
       const self: AdminUser[] = user ? [{ ...user, created: joined, lastActive: new Date() }] : [];
@@ -1567,16 +1886,98 @@ export function createFakeSource({
       chats = [];
       archived.clear();
     },
-    ask(_chatId, question, signal) {
-      // A question about the server being down replays a run that stops at the Analyst, so the
+    async ask(chatId, question) {
+      const run = keep({ id: crypto.randomUUID(), chatId, question, events: [], finished: false });
+      runs.set(run.id, run);
+      // The question and its answer stay with the chat; getChat fills the answer in from the run.
+      const at = new Date();
+      const asked: Message[] = [
+        { id: `m-${run.id}-q`, role: 'user', text: question, at },
+        { id: `m-${run.id}-a`, role: 'response', text: '', at, runId: run.id },
+      ];
+      chats = chats.map((chat) =>
+        chat.id === chatId ? { ...chat, messages: [...chat.messages, ...asked] } : chat,
+      );
+      // A question about the connection dropping loses it once, so resuming can be seen.
+      if (/drop/i.test(question)) run.drop = DROP_AFTER;
+      // A question about the server being down plays a run that stops at the Analyst, so the
       // run error card can be seen without a backend.
-      if (/server down/i.test(question)) return replay(failing(), pace, signal);
-      // A question about rounding replays a run the Challenger sends back once.
-      if (/rounded/i.test(question)) return replay(replanned(), pace, signal);
-      return replay(script(), pace, signal);
+      if (/server down/i.test(question)) void play(run, failing());
+      // A question about rounding plays a run the Challenger sends back once.
+      else if (/rounded/i.test(question)) void play(run, replanned());
+      else void play(run, script());
+      return run.id;
     },
-    decide(_chatId, outcome, by, signal) {
-      return replay(closing(outcome, by), pace, signal);
+    async getAssessment(runId) {
+      const found = ASSESSMENTS.find((one) => one.runId === runId);
+      return found && structuredClone(found);
+    },
+    async getEvidence(id) {
+      const found = evidence.find((one) => one.id === id);
+      return found && structuredClone(found);
+    },
+    async verifyObservation(evidenceId, observationId) {
+      const found = observation(evidenceId, observationId);
+      found.verified ??= { by: user?.name ?? 'Asha Rao', at: new Date().toISOString() };
+      return structuredClone(found);
+    },
+    async correctObservation(evidenceId, observationId, value, unit) {
+      const found = observation(evidenceId, observationId);
+      if (found.verified) throw new Error('This observation is already verified.');
+      const entered = value.trim();
+      if (!entered) throw new FieldError('value', 'Enter the right value.');
+      // A value with units is a number, in one of its dimension's units.
+      if (found.units && !/^-?\d+(\.\d+)?$/.test(entered))
+        throw new FieldError('value', 'Enter a number.');
+      if (found.units ? !unit || !found.units.includes(unit) : unit)
+        throw new FieldError(
+          'unit',
+          found.units ? `Use one of ${found.units.join(', ')}.` : 'This value takes no unit.',
+        );
+      found.read = { value: found.value, unit: found.unit };
+      found.value = entered;
+      found.unit = unit;
+      found.verified = { by: user?.name ?? 'Asha Rao', at: new Date().toISOString() };
+      return structuredClone(found);
+    },
+    async getRun(id) {
+      const run = runs.get(id);
+      if (!run) return undefined;
+      const { chatId, question, events, finished } = run;
+      return { id, chatId, question, events: [...events], finished };
+    },
+    async *followRun(id, after, signal) {
+      const run = runs.get(id);
+      if (!run) throw new Error('No such run.');
+      let next = Math.max(0, after);
+      while (!signal?.aborted) {
+        const event = run.events[next];
+        if (event) {
+          next += 1;
+          yield event;
+          if (run.drop === event.seq) {
+            run.drop = undefined;
+            return;
+          }
+        } else if (run.finished) return;
+        else await changed(run, signal);
+      }
+    },
+    async cancelRun(id) {
+      const run = runs.get(id);
+      if (!run || run.finished) return;
+      run.stop.abort();
+      append(run, { type: 'stopped' });
+    },
+    async decide(runId, outcome, reason) {
+      const run = runs.get(runId);
+      if (!run || run.finished || run.decided || run.events.at(-1)?.type !== 'sign-off')
+        throw new Error('This run is not waiting for sign-off.');
+      if (reason !== undefined && !reason.trim()) throw new Error('A return needs a reason.');
+      run.decided = true;
+      const why = outcome === 'withheld' ? reason?.trim() : undefined;
+      const seconds = working(run.events);
+      void play(run, closing(outcome, user?.name ?? 'Asha Rao', { seconds, reason: why }));
     },
   };
 }

@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-17
+updated: 2026-11-30
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -83,8 +83,9 @@ just web-dev                                   # the web app on http://localhost
 1. **The screen inventory** (ADR-0035's follow-up): every screen the pitch demo and Phase 1 need, which becomes the frontend's work packages.
 2. **WP-F-09:** design tokens, base components and the app shell, with the `/ui` route that shows every component in every state (ADR-0035 §13).
 3. **Sign-in, session and sign-out** against slice 1: the first screens with a real backend ([WP-UI-06, part 1](#wp-ui-06-part-1-sign-in-session-and-sign-out-against-the-server)).
-4. **WP-UI-01:** chat, cases and the run view with the stage rail. Runs, cases and live events come in later backend slices; until then, MSW fixtures. Propose each endpoint's shape in a PR to this page, so the backend builds what the screens need.
-5. **WP-UI-02** sign-off panel, **WP-UI-03** receipt and provenance, **WP-UI-04** Sovereignty page.
+4. **Runs in the fake source:** ids, numbered events and following from the last event, so every run screen reads one run ([WP-UI-05, part 1](#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event)).
+5. **WP-UI-01:** chat, cases and the run view with the stage rail ([part 1, the run view](#wp-ui-01-part-1-the-run-view)). Runs, cases and live events come in later backend slices; until then, the fake source ([web data contract](web-data-contract.md)). Propose each endpoint's shape in a PR to this page, so the backend builds what the screens need.
+6. **WP-UI-02** sign-off panel ([part 1, the sign-off page](#wp-ui-02-part-1-the-sign-off-page)), **WP-UI-03** receipt and provenance ([part 1, the full receipt](#wp-ui-03-part-1-the-full-receipt); [part 2, file cards](#wp-ui-03-part-2-deliverables-as-file-cards); [part 3, the audit sheet](#wp-ui-03-part-3-the-audit-sheet)), **WP-UI-04** Sovereignty page.
 
 ### WP-UI-06, part 1: sign-in, session and sign-out against the server
 
@@ -116,7 +117,7 @@ just web-dev                                   # the web app on http://localhost
   4. the session is the person on 200, and `undefined` on 401 or `unreachable`; it asks with a load function's own `fetch` when given one;
   5. sign-out sends the CSRF cookie's value; 204 and 401 resolve; `csrf_failed` and `unreachable` reject;
   6. `chooseSource`: demo is fake throughout, dev signs in through the server and keeps the fake rest, production is refused.
-- Playwright (`e2e/sign-in.spec.ts`), through the dev server against `fource-server`, started with `uv run fource-server migrate` and `serve` on a throwaway SQLite database:
+- Playwright (`e2e/sign-in.spec.ts`), through the dev server against `fource-server`, started with `uv run fource-server migrate` and `serve` on a throwaway SQLite database. A `beforeAll` hook loads the app once first: the dev server compiles it on the first page it serves, which takes the Windows CI runner longer than an assertion's 5 s.
   7. a wrong password shows the server's message, keeps the email and clears the password;
   8. the right password opens the app, a reload stays signed in, and signing out returns to sign-in, where a reload stays;
   9. five wrong passwords lock the account, and the sixth attempt says when to try again.
@@ -136,6 +137,474 @@ just web-dev                                   # the web app on http://localhost
 **Reviewer:** R3.
 
 **Size:** one pull request.
+
+### WP-UI-05, part 1: runs in the fake source, followed from the last event
+
+**Built, in draft PR 6** ([log](../log/2026/11/2026-11-25-wp-wp-ui-05-run-contract.md)). The first part of [WP-UI-05](web-screens.md#proposed-work-packages), in the master plan's §12 template. The generated client and the live-event transport wait for the server's run endpoints (WP-RT-01). Until then the fake source is the stand-in, with no MSW ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)).
+
+**Goal:** a run has an id and numbered events. A screen can read it as it stands and follow it from the last event it saw, so the chat, the run view, the sign-off page, the receipt and the audit sheet all show the same run (ADR-0035 §3).
+
+**Interface:**
+
+- `src/lib/data/types.ts`: `Run` (id, chat, question, events, finished) and `RunEvent`, a `StreamEvent` with its `seq`, counted from 1 in each run. A response `Message` carries its `runId`.
+- `DataSource`: `ask(chatId, question)` starts a run and returns its id; `getRun(id)`; `followRun(id, after, signal?)`; `cancelRun(id)`; `decide(runId, outcome)`.
+- `src/lib/data/runs.ts`: `watchRun(source, id, after, signal?)` follows a run to its end and, when the connection drops, follows again after the last event it saw.
+- Proposed endpoints for WP-RT-01: `POST /api/chats/{chat_id}/runs` with the question, answering the run's id; `GET /api/runs/{run_id}`; `POST /api/runs/{run_id}/cancel`; `POST /api/runs/{run_id}/decision` with the outcome; and the run's events on the one WebSocket as `{run, seq, ...}`, from a given `after`.
+
+**Inputs and outputs:**
+
+- `followRun` yields the events after `after`, then each new one as it happens, and ends when the run ends (`done`, `stopped` or `error`) or the signal aborts. It stays open while the run waits for sign-off. It rejects for a run that doesn't exist, and a negative `after` starts at the first event.
+- A follow can end before the run does: the connection dropped. Following again after the last `seq` seen gives the rest, with no gap and no repeat.
+- `cancelRun` ends a live run with `stopped`. Aborting a follow only stops listening; the run carries on.
+- `decide` records the decision as the signed-in person's, so a screen never names who decided. Followers then get `decision`, `receipt` and `done`.
+- The fake's scripted runs play at real pace: the full chain to sign-off; a Challenger FAIL and a replan (a question about rounding); an error at the Analyst (a question about the server being down); a connection that drops once at the Analyst (a question about the connection dropping). The stored chats' runs are `run-demo` and `run-0142`.
+- The chat (`/c/[id]`) follows its run: Stop cancels it, leaving the chat stops following, and a dropped connection resumes after a second.
+
+**Acceptance tests:**
+
+- Vitest (`fake.test.ts`, `runs.test.ts`):
+  1. a run streams through the chain in time order to sign-off, its events numbered 1, 2, 3 and on, with no gap;
+  2. after `decide`, a follower gets `decision`, `receipt` and `done` with the signed-in person's name, and `getRun` shows the run finished;
+  3. following after `seq` n gives exactly the events after n;
+  4. `cancelRun` ends a live run with `stopped`, and nothing comes after it;
+  5. aborting a follow stops it, and the run carries on to sign-off;
+  6. the dropping run's first follow ends early, and `watchRun` carries on after the last event, with no gap and no repeat, to the end;
+  7. the stored chats' runs are found by id, finished, with their messages' events.
+- Playwright (`e2e/chat.spec.ts`, on the demo build): a question whose connection drops still reaches sign-off, and typing `approve` releases it with a receipt.
+
+**Ledger:** nothing new; the fake writes no ledger entries.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `runs.ts` and their tests), `src/routes/c/[id]/+page.svelte` and `e2e/chat.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), an amendment to ADR-0046, `state.md` and a work-log entry.
+
+**Neutrality:** no sector terms.
+
+**Out of scope:** the generated client and the WebSocket (the rest of WP-UI-05, after WP-RT-01); the run view and every other new screen (WP-UI-01 onwards); MSW; any new dependency.
+
+**Depends on:** nothing built yet on the server; WP-RT-01 for the server side.
+
+**Reviewer:** R3.
+
+**Size:** one pull request.
+
+### WP-UI-01, part 1: the run view
+
+**Built, in draft PR 8** ([log](../log/2026/11/2026-11-26-wp-wp-ui-01-run-view.md)), stacked on WP-UI-05, part 1. The run view part of [WP-UI-01](web-screens.md#proposed-work-packages), in the master plan's §12 template; cases are part 2. It runs on the fake source until the server serves runs (WP-RT-01).
+
+**Goal:** one run in full at `/runs/[runId]`: where it is, what each stage did, what was checked, and its receipt once released. It reads the same run the chat follows, by id, and follows it from the last event it has, through a dropped connection (ADR-0035 §3).
+
+**Interface:**
+
+- `src/routes/runs/[runId]/`: `+page.ts` loads the run with `getRun`; an unknown id is a 404.
+- `stageDetails(events)` in `src/lib/data/stages.ts`: what each rail stage did. That is its status lines, with the time since the run started and the try they belong to; the tool calls and sources found while it worked (the Reader's inside the Analyst's, as on the rail); and the text it drafted.
+- `watchRun(source, id, after, { signal, retryMs, onreconnecting })`: the signal and the retry wait move into an options object, which also tells the screen when a dropped connection starts and stops reconnecting.
+- `StageRail`: given `onselect`, its nodes become tabs that open a stage's detail, for any reached node, live or finished. ←/→, Home and End move between them, and Enter opens one. `onshown` reports where the rail's light rests. Without these (the chat) nothing changes.
+- `StatusLine`: `reconnecting` reads "Connection lost. Reconnecting…" on a live run; `href` adds a link to the run view.
+- `ReceiptStrip` shows its Audit button only when given `onaudit`: the run view's audit sheet comes with WP-UI-03.
+- `AnswerBody`: the answer's prose and its styles, moved out of `ResponseMessage` unchanged, so the run view shows the Author's draft as the chat shows an answer.
+- The fake keeps a question asked in a chat with it, and `getChat` gives each answer as far as its run has got. The chat opened again follows a live answer after its last event, so leaving it for the run view loses nothing (planned for WP-UI-02, brought forward because the run view's link needs it).
+- No new endpoint. The run view reads `GET /api/runs/{run_id}` and the run's events, and cancels with `POST /api/runs/{run_id}/cancel`, as proposed in [WP-UI-05, part 1](#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event).
+
+**Inputs and outputs:**
+
+- A live run shows the rail with the working node, the status line, a Cancel button and the selected stage's detail. The detail follows the rail's light, which trails a live run one hop at a time, until the person picks a stage. A finished run shows the rail as it ended; a released one adds the receipt, what was checked and the details panel, as in the chat.
+- A stage's detail shows its lines, with a second try marked as one; the Analyst's tool calls and sources (the Reader's included); the Author's draft; the Challenger's lines and the checks with their verdicts; and at Sign-off, who decided and when, or that it is waiting. A node not reached opens nothing.
+- Cancel ends the run `stopped`, in the run view and in the chat.
+- A dropped connection: the status line says "Connection lost. Reconnecting…" until the follow resumes, in the run view and in the chat. No event is missed or repeated.
+- Each answer in the chat that has a run links to its run view, and the chat opened again shows the question asked there and follows its answer on.
+- A run that stopped with an error shows the run error card, without a retry: retrying belongs to the chat.
+
+**Acceptance tests:**
+
+- Vitest:
+  1. `stageDetails`: the normal run gives the Planner its line, the Analyst the Reader's search with its tool call and both sources, the Author the answer's text and the Challenger its two lines. The replanned run marks the second try's Analyst, Author and Challenger lines as try 2, and gives the Challenger the replan line;
+  2. `watchRun` calls `onreconnecting(true)` when a follow ends early and `onreconnecting(false)` when it follows again, once each for the dropping run, and never for a run whose connection holds;
+  3. `StageRail` with `onselect` draws tabs, the selected one `aria-selected`; a click selects; ←/→ move across the reached nodes and Enter selects; a node not reached is disabled; `onshown` reports where the light rests, trailing a live run;
+  4. `StatusLine` with `reconnecting` replaces the live line and announces it; with `runId` it links to the run view;
+  5. the fake keeps a question asked in a chat with it, its answer as far as the run has got, and another source keeps its own chats;
+  6. `ReceiptStrip` without `onaudit` has no Audit button.
+- Playwright (`e2e/run-view.spec.ts`, on the demo build):
+  7. the stored run `run-0142` shows the rail released and the receipt; the Analyst's tab shows the search and the sources; → then Enter opens the Author's draft;
+  8. a question asked in the chat links to its run view, which follows the run live; Cancel stops it, and the chat opened again shows it stopped;
+  9. an unknown run id is not found.
+
+**Ledger:** nothing new; the fake writes no ledger entries.
+
+**Files:** `src/routes/runs/[runId]/`, `src/lib/data/` (`stages.ts`, `runs.ts`, `fake.ts` and their tests), `src/lib/ui/components/` (`StageRail.svelte`, `StatusLine.svelte`, `AnswerBody.svelte`, `ResponseMessage.svelte`, `ReceiptStrip.svelte` and their tests), `src/routes/c/[id]/+page.svelte` and `e2e/run-view.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Neutrality:** no sector terms; fixture values stay neutral.
+
+**Out of scope:**
+
+- the sign-off page and Return with a reason (WP-UI-02);
+- the full receipt, file cards, the audit sheet and the classification banner (WP-UI-03);
+- the assessment and evidence review (WP-UI-08, WP-UI-07);
+- cases (part 2);
+- the routing table, budgets spent and "could not check", which the run record doesn't carry yet;
+- the shell's connection banner, which waits for the one shared connection (the rest of WP-UI-05).
+
+**Depends on:** WP-UI-05, part 1 (draft PR 6).
+
+**Reviewer:** R3.
+
+**Size:** one pull request.
+
+### WP-UI-02, part 1: the sign-off page
+
+**Built, in draft PR 9** ([log](../log/2026/11/2026-11-26-wp-wp-ui-02-sign-off-page.md)), stacked on WP-UI-01, part 1. The first part of [WP-UI-02](web-screens.md#proposed-work-packages), in the master plan's §12 template; Return with a reason is part 2. The frontend owner decided on 2026-11-25 that sign-off stays in the chat and gets this page too, both reading one run.
+
+**Goal:** a named person decides at `/runs/[runId]/sign-off` whether a run's work is released. The page is the run view with the sign-off panel docked, on the same run as the chat, so a decision taken in either shows in both.
+
+**Interface:**
+
+- `/runs/[runId]/sign-off` is its own route, whose page renders the run view's page with `signOff` set, so both addresses are one page on one run and only the second docks the panel. (An optional route segment would do the same in one folder, but the repository's folder rule allows plain `[param]` folders only.)
+- The panel is the chat's `SignOffPanel`, open only while the run waits at the gate. `decide(runId, outcome)` records the decision. If the source refuses it, because someone decided first, the page says nothing was released.
+- While the run waits, the run view's Sign-off stage links to this page.
+- No new endpoint: the decision is `POST /api/runs/{run_id}/decision`, as proposed in [WP-UI-05, part 1](#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event).
+
+**Inputs and outputs:**
+
+- At the gate the panel shows the draft, the checks, the sources and the typed-word release, as in the chat. `approve` releases and Withhold withholds; the run then goes on to its decision, receipt and end on the page, and the chat shows the same.
+- Before the gate the page is the live run view, with a line saying the panel opens at the gate. After the decision it is the decided run view with its receipt.
+- A decision the source refuses: "Nothing was released:" and the reason, and the run view stays as the source has it.
+
+**Acceptance tests:**
+
+- Vitest: nothing new; the page is made of components that already have tests.
+- Playwright (`e2e/sign-off.spec.ts`, on the demo build): a question asked in the chat, opened at its sign-off page, waits for the gate, then `approve` releases it there and the chat shows it released; a decided run's sign-off page has no panel.
+
+**Ledger:** nothing new; the fake writes no ledger entries.
+
+**Files:** `src/routes/runs/[runId]/` (the run view, with the docked panel), `src/routes/runs/[runId]/sign-off/` and `e2e/sign-off.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Neutrality:** no sector terms.
+
+**Out of scope:** Return with a reason (part 2); the receipt in full and the audit sheet (WP-UI-03); the maker-checker, two-person and authority states (WP-UI-10); the classification and risk tier in the panel, which the run record doesn't carry yet.
+
+**Depends on:** WP-UI-01, part 1 (draft PR 8).
+
+**Reviewer:** R3.
+
+**Size:** one pull request, under ~400 changed lines.
+
+### WP-UI-02, part 2: Return with a reason
+
+**Built, in draft PR 10** ([log](../log/2026/11/2026-11-26-wp-wp-ui-02-return-with-reason.md)), stacked on part 1. web-screens.md gives the sign-off panel a Return that sends the work back with a reason; the frontend owner asked for it in the chat's panel too (2026-11-25).
+
+**Goal:** the person at the gate can return the work with a reason instead of releasing it, from the sign-off page or the chat, and the reason stays with the run.
+
+**Interface:**
+
+- `decide(runId, outcome, reason?)`: a reason goes with `withheld` and makes it a return; a blank reason is refused. The `decision` event carries the `reason`.
+- `SignOffPanel`: Return opens a reason field in place of the typed word, with Cancel; Return it is enabled only once a reason is written. Withhold stays, for keeping the work back without a reason.
+- The rail's Sign-off node notes `returned`, with the withheld dash, which is the design system's returned glyph. The run view's Sign-off stage says who returned it, when and why, and the chat shows the reason under the answer.
+- No new endpoint: the reason goes in `POST /api/runs/{run_id}/decision` with the outcome.
+
+**Inputs and outputs:**
+
+- Return, a reason, Return it: the run is decided withheld with that reason, nothing is released, and it ends without a receipt, as a withheld run does.
+- Cancel, or Escape in the reason field, goes back to the typed word with nothing decided.
+
+**Acceptance tests:**
+
+- Vitest:
+  1. the fake records the reason with a return and refuses a blank one;
+  2. `deriveRun` notes `returned` for a withheld decision with a reason, and `withheld` without one;
+  3. the panel's Return asks for a reason, sends it with `withheld`, stays disabled while the reason is blank, and Cancel goes back.
+- Playwright (`e2e/return.spec.ts`, on the demo build): a run returned from the chat's panel shows the reason under the answer and in its run view's Sign-off stage.
+
+**Ledger:** nothing new; the fake writes no ledger entries. The server records the decision with its reason (WP-LG-01, `approval.decision`).
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `stages.ts` and their tests), `src/lib/ui/components/` (`SignOffPanel.svelte`, `ResponseMessage.svelte`, `signoff.test.ts`), `src/routes/c/[id]/+page.svelte`, `src/routes/runs/[runId]/+page.svelte` and `e2e/return.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Neutrality:** no sector terms.
+
+**Out of scope:** a returned run going back to the agents for another try; for now a return ends the run, and asking again is a new question. Also out of scope: the receipt in full and the audit sheet (WP-UI-03).
+
+**Depends on:** WP-UI-02, part 1 (draft PR 9).
+
+**Reviewer:** R3.
+
+**Size:** one pull request, under ~400 changed lines.
+
+### WP-UI-03, part 1: the full receipt
+
+**Built, in draft PR 11** ([log](../log/2026/11/2026-11-26-wp-wp-ui-03-receipt.md)), stacked on WP-UI-02, part 2. The first part of [WP-UI-03](web-screens.md#proposed-work-packages); deliverables as file cards are part 2, and the audit sheet part 3.
+
+**Goal:** a released run's receipt gives the whole sealed record, where people already look: the details panel under the answer in the chat and at the end of the run view.
+
+**Interface:**
+
+- `Receipt` gains the record's other facts: the `classification` in the pack's words, the `pack` (name, version and hash), the `routing` table (each role's model), the `skills` used with their version hashes, and the `ledger` position.
+- `DetailsPanel` gains a Receipt tab, last, given the `receipt` and the `decision`. It shows the fingerprint short with Show all and Copy, who decided and when with the time zone, the classification, pack, models, skills ("None used" when none), external connections, ledger entry and working time. A run with no receipt has no tab, and the record never changes after release.
+- The working time is the run's own: the fake sets `seconds` from the run's stages, so the receipt and the status line agree. The fake's record is neutral: classification Internal, pack Core 1.0.0, no skills, ledger entry 1042.
+- No new endpoint: these come with the run's `receipt` event.
+
+**Acceptance tests:**
+
+- Vitest: the fake's receipt carries the record and the run's working time; the Receipt tab shows the short fingerprint, the whole one on Show all, who decided, the pack, the models and the ledger entry.
+- Playwright (`e2e/run-view.spec.ts`): the stored run's Receipt tab, in the run view and the chat, gives the pack, the ledger entry and the whole fingerprint.
+
+**Ledger:** nothing new; the fake writes no ledger entries.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts` and its test), `src/lib/ui/components/` (`DetailsPanel.svelte`, `ReceiptStrip.svelte`, `ResponseMessage.svelte`, `signoff.test.ts`), `src/routes/runs/[runId]/+page.svelte` and `e2e/run-view.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Neutrality:** no sector terms; the pack and classification are neutral stand-ins.
+
+**Out of scope:** deliverables as file cards (part 2); the audit sheet (part 3); the QR code and evidence-pack export (M2); the compact sovereignty view beyond the egress count (WP-UI-04).
+
+**Depends on:** WP-UI-02, part 2 (draft PR 10).
+
+**Reviewer:** R3.
+
+**Size:** one pull request, under ~400 changed lines.
+
+### WP-UI-03, part 2: deliverables as file cards
+
+**Built, in draft PR 12** ([log](../log/2026/11/2026-11-27-wp-wp-ui-03-file-cards.md)), stacked on part 1. The file card web-screens.md defines, used first for a released run's deliverables.
+
+**Goal:** the documents a released run produced show as file cards under its receipt, in the chat and at the end of the run view.
+
+**Interface:**
+
+- `FileInfo` in `types.ts`: a file's name, kind (`docx`, `xlsx`, `pptx`…), size in bytes, SHA-256, classification and state (`uploading`, `scanning`, `parsing`, `ready`, `failed`). `Receipt.deliverables` lists the run's files.
+- `FileCard`: the kind's Phosphor file icon and a neutral type tag, the name, the size (as the knowledge pages write it), the hash prefix and the classification; a file not yet ready says its state. `ReceiptStrip` shows the deliverables' cards, so both pages get them.
+- No new endpoint: the files come with the run's `receipt` event. Opening or downloading one waits for files from the server.
+
+**Acceptance tests:**
+
+- Vitest: the fake's receipt lists a ready `docx`; `FileCard` shows the tag, name, size, hash prefix and classification, and the state of a file not yet ready.
+- Playwright (`e2e/run-view.spec.ts`): the stored run's deliverable card shows in the run view and the chat.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the file name uses the fixtures' neutral case id.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/` (`FileCard.svelte` and its test, `ReceiptStrip.svelte`) and `e2e/run-view.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** opening and downloading files, upload progress, and attachments in the composer (WP-UI-09); revision cards per deliverable version; the audit sheet (part 3).
+
+**Depends on:** WP-UI-03, part 1 (draft PR 11). **Reviewer:** R3. **Size:** one pull request, under ~400 changed lines.
+
+### WP-UI-03, part 3: the audit sheet
+
+**Built, in draft PR 13** ([log](../log/2026/11/2026-11-27-wp-wp-ui-03-audit-sheet.md)), stacked on part 2. The audit sheet web-screens.md defines at `/runs/[runId]/audit`, following the design system's print rules.
+
+**Goal:** a decided run as a printed A4 record, from the run view's Audit button, so paper and screen agree.
+
+**Interface:**
+
+- `src/routes/runs/[runId]/audit/`: `+page.ts` loads the run (an unknown id is a 404); `+page.svelte` is the sheet. On screen it is a print preview with one Print button; in print only the sheet shows, black on white with 1 px rules.
+- The sheet: the header (the 4CE mark, the classification banner and "Audit sheet"), the question, the static rail, the approval block (who, when with the time zone, the fingerprint in groups of four), the review shown (the released text and each check's verdict with the sources it cites), the record (pack with its hash in groups of four, models, external connections, ledger entry) and the footer (printed when and by whom, and the ledger entry). A run not yet decided says so and links to its run view.
+- Hashes print whole in groups of four with the format module's `formatHashFull` (and short with `formatHashShort`). The Receipt tab now uses them too, and gives the pack hash Show all and Copy like the fingerprint.
+- The run view's receipt gets its Audit button back, opening the sheet; the chat's still opens its audit record.
+
+**Acceptance tests:**
+
+- Vitest: the Receipt tab shows the fingerprint and the pack hash whole, in groups of four, on their Show all buttons.
+- Playwright (`e2e/audit.spec.ts`): the stored run's audit sheet, opened from its run view, has the banner, the approver, the grouped fingerprint and the checks, and one Print button; a run not yet decided says so.
+
+**Ledger:** nothing new; printing writes no entry yet. **Neutrality:** no sector terms.
+
+**Files:** `src/routes/runs/[runId]/audit/`, `src/routes/runs/[runId]/+page.svelte`, `src/lib/ui/components/DetailsPanel.svelte` and `signoff.test.ts`, and `e2e/audit.spec.ts` and `e2e/run-view.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the QR code in the footer (M2, after the QR step is approved); the organisation's own mark (the 4CE mark stands in); the chat's audit record dialog, which stays as it is.
+
+**Depends on:** WP-UI-03, part 2 (draft PR 12). **Reviewer:** R3. **Size:** one pull request, under ~400 changed lines.
+
+### WP-UI-07, part 1: evidence review
+
+**Built, in draft PR 14** ([log](../log/2026/11/2026-11-27-wp-wp-ui-07-evidence-review.md)), stacked on WP-UI-03, part 3. The first part of [WP-UI-07](web-screens.md#proposed-work-packages). Step 3 of the plan goes in six pull requests: evidence review in four parts (part 2: pages, zoom and pan; part 3: Verify; part 4: Correct), then the assessment in two (WP-UI-08).
+
+**Goal:** check what the Reader read from a piece of evidence against the page itself, at `/evidence/[evidenceId]`.
+
+**Interface:**
+
+- `Evidence` and `Observation` in `types.ts`: an evidence item's name, the `<Document kind>` it was read as, its pages (image and size), the reader's model, and its observations. Each observation has a number in reading order, its page, a box as fractions of the page, a label, a value and unit, and a confidence. `getEvidence(id)` gives one, and a `Source` can name the `evidenceId` it was read from.
+- The evidence viewer: the page image with numbered boxes, and the observation list in step with them. Selecting a box selects its row and the reverse. An observation read with less than full confidence shows the dashed `observation-unsure` glyph and "check". `?box=` opens with that box selected.
+- The run view's Analyst stage links each source that has evidence to its review.
+- Proposed endpoint for the backend: `GET /api/evidence/{evidence_id}`.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives the stored run's evidence with its observations; the viewer keeps box and row selection in step, and marks an unsure observation.
+- Playwright (`e2e/evidence.spec.ts`): from the stored run's Analyst stage to the evidence review; `?box=` opens with its box selected.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the page and its values use the fixtures' neutral case, rule and units.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/EvidenceViewer.svelte` and its test, `src/routes/evidence/[evidenceId]/`, `src/routes/runs/[runId]/+page.svelte` and `e2e/evidence.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** zoom and pan, page navigation (part 2); Verify and Correct (parts 3 and 4); the Reader's live reading; capture on tablets.
+
+**Depends on:** WP-UI-03, part 3 (draft PR 13). **Reviewer:** R3. **Size:** one pull request, 533 changed lines, accepted in review.
+
+### WP-UI-07, part 2: pages, zoom and pan
+
+**Built, in draft PR 15** ([log](../log/2026/11/2026-11-27-wp-wp-ui-07-pages-and-zoom.md)), stacked on WP-UI-07, part 1. The rest of evidence review goes in three pull requests, each planned under about 400 changed lines: this one, then Verify (part 3), then Correct (part 4).
+
+**Goal:** move between a piece of evidence's pages and read one closely, at `/evidence/[evidenceId]`.
+
+**Interface:**
+
+- Page navigation: Previous page and Next page around "Page n of m", when the evidence has more than one page. The list shows that page's observations, so boxes and rows stay in step.
+- `?page=` opens a page. `?box=` opens its box's page, with the box selected.
+- Zoom, from 100 % (the page fits) to 400 %, with Zoom out and Zoom in by pointer or keyboard. The point at the centre stays there.
+- Pan when zoomed: the page scrolls in its frame, by wheel, trackpad, touch or scrollbar, and by keyboard with the arrow keys once the page or a box has focus. The page is a region named for its page and zoom ("Page 2 of 2, zoom 200%"). With nothing focusable in it, current Chrome and Firefox let it take focus, so a page with nothing read still pans there; Safari doesn't.
+- The fake's stored run reads a second page.
+
+**Acceptance tests:**
+
+- Vitest: the fake's evidence has two pages; the viewer moves between pages with the list following, opens on the page asked for or the page of `?box=`, zooms from 100 % to 400 % and back, and names the page as a region for its page and zoom.
+- Playwright (`e2e/evidence.spec.ts`): `?page=2` opens the second page and `?box=4` the page its box is on; zoomed in by keyboard, the arrow keys pan the page.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the second page uses the fixtures' neutral case and units.
+
+**Files:** `src/lib/data/fake.ts` and `fake.test.ts`, `src/lib/ui/components/EvidenceViewer.svelte` and its test, `src/routes/evidence/[evidenceId]/` and `e2e/evidence.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** Verify and Correct (parts 3 and 4); zoom by wheel or pinch beyond the browser's own; dragging the page to pan with a mouse; keeping the address in step with the page shown.
+
+**Depends on:** WP-UI-07, part 1 (draft PR 14). **Reviewer:** R3. **Size:** one pull request, planned at about 340 changed lines.
+
+### WP-UI-07, part 3: Verify
+
+**Built, in draft PR 16** ([log](../log/2026/11/2026-11-27-wp-wp-ui-07-verify.md)), stacked on WP-UI-07, part 2. Planned under about 400 changed lines; Correct follows in part 4.
+
+**Goal:** accept an observation as read, and see who verified each one and when, at `/evidence/[evidenceId]`.
+
+**Interface:**
+
+- `Observation.verified` in `types.ts`: who verified it and when. `verifyObservation(evidenceId, observationId)` records the signed-in person and the time and gives the observation back. Verifying again keeps the first record; an unknown evidence or observation is refused.
+- The fake keeps its evidence per source, so a verification lasts until the page reloads. The stored run's first observation arrives verified.
+- Evidence review: each row not yet verified has Verify, and a verified row says "Verified by" the person and the date and time, with the `check` glyph. A verified observation is settled: "check" goes and its box is drawn solid, while its confidence stays. After a verify the page loads the evidence again; a refusal shows as an error toast.
+- Proposed endpoint for the backend: `POST /api/evidence/{evidence_id}/observations/{observation_id}/verify`, giving the observation and writing the `observation.verified` ledger entry (WP-LG-01).
+
+**Acceptance tests:**
+
+- Vitest: the fake records who verified and when, keeps the first record, and refuses an unknown observation; the viewer offers Verify only on an observation not yet verified and only when given a way to verify, and says who verified one and when.
+- Playwright (`e2e/evidence.spec.ts`): Verify on the stored run's evidence says who verified it, still shown after moving to another page and back.
+
+**Ledger:** the backend writes `observation.verified`; the fake writes nothing. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/EvidenceViewer.svelte` and its test, `src/routes/evidence/[evidenceId]/+page.svelte` and `e2e/evidence.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** Correct (part 4); sealing an observation a released assessment used (with the assessment, WP-UI-08); who may verify (the Author and the Reviewer), which the server decides.
+
+**Depends on:** WP-UI-07, part 2 (draft PR 15). **Reviewer:** R3. **Size:** one pull request, planned at about 280 changed lines.
+
+### WP-UI-07, part 4: Correct
+
+**Built** on `wp/WP-UI-07-correct`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-07-correct.md)), stacked on WP-UI-07, part 3. Planned under about 400 changed lines; the last of evidence review's four parts.
+
+**Goal:** enter the right value and unit for an observation read wrongly, keeping what was read, at `/evidence/[evidenceId]`.
+
+**Interface:**
+
+- In `types.ts`: an observation's `units`, the units of its parameter's dimension (none for a value without a unit), and `read`, what the Reader read, kept once someone corrects it; its `value` and `unit` are then the corrected ones, which rules use. `correctObservation(evidenceId, observationId, value, unit)` records the signed-in person and the time in `verified`, like Verify.
+- A refused correction throws a `FieldError` naming its field (`value` or `unit`): an empty value, a value that isn't a number where the parameter has units, or a unit outside the parameter's dimension. Correcting an observation already verified is refused.
+- Evidence review: beside Verify, Correct opens a form under the row, filled with what was read: the value, and the unit from the parameter's units. A refusal shows on its field. A corrected row shows the corrected value and says who corrected it and when, and what was read.
+- Proposed endpoint for the backend: `POST /api/evidence/{evidence_id}/observations/{observation_id}/correct` with `{value, unit}`, giving the observation, or 422 with the field and the reason; it writes the `observation.verified` ledger entry (WP-LG-01).
+
+**Acceptance tests:**
+
+- Vitest: the fake keeps what was read and records the correction and who made it; it refuses an empty value, a non-number for a quantity, a unit outside the dimension and an observation already verified. The viewer's Correct opens with what was read, sends what was entered, shows a refusal on its field, and shows a corrected observation with what was read.
+- Playwright (`e2e/evidence.spec.ts`): correcting the stored run's Duration shows the new value, who corrected it, and what was read.
+
+**Ledger:** the backend writes `observation.verified`; the fake writes nothing. **Neutrality:** no sector terms; units are the fixtures' neutral ones.
+
+**Files:** `src/lib/data/` (`types.ts`, `errors.ts`, `index.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/EvidenceViewer.svelte` and its test, `src/routes/evidence/[evidenceId]/+page.svelte` and `e2e/evidence.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** converting between units (a correction keeps the unit entered); sealing (with the assessment, WP-UI-08); who may correct, which the server decides.
+
+**Depends on:** WP-UI-07, part 3 (draft PR 16). **Reviewer:** R3. **Size:** one pull request, planned at about 380 changed lines.
+
+### WP-UI-08, part 1: the assessment's verdicts
+
+**Built** on `wp/WP-UI-08-assessment-verdicts`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-08-assessment-verdicts.md)), stacked on WP-UI-07, part 4; the owner asked for no pull requests for now (2026-11-30). The first part of [WP-UI-08](web-screens.md#proposed-work-packages); calculations and the authority result follow in part 2.
+
+**Goal:** show how the rules decided a run, verdict by verdict, at `/runs/[runId]/assessment`. The model never issues a verdict (§4.6); this page shows the Rule Engine's.
+
+**Interface:**
+
+- `Assessment` and `RuleVerdict` in `types.ts`: the pack the rules came from (name, version, hash), and per rule its id, type, parameter, the value it used with its unit and the observation it came from, the limits as written, the verdict, the clause and the disposition, and the rule's definition as lines for expanding the row. `getAssessment(runId)` gives a run's assessment, or none when no rules applied (an `ask` or `chat` run).
+- `/runs/[runId]/assessment`: the verdicts as a compact table with the verdict's `StatusMark`; a value links to its evidence box (`/evidence/[evidenceId]?box=`); a row expands inline to show the rule's bands or expression. A run with no rules applied says so, with its task type.
+- The run view's Analyst stage links to the assessment.
+- The fake's stored run has an assessment over its evidence, in the fixtures' neutral pack.
+- Proposed endpoint for the backend: `GET /api/runs/{run_id}/assessment`.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives the stored run's assessment and none for a run without rules; the page shows each verdict with its value, limits, clause and pack, expands a row to its rule, and says when no rules applied.
+- Playwright (`e2e/assessment.spec.ts`): from the stored run's Analyst stage to its assessment, and from a verdict's value to its evidence box.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the fixtures' neutral pack, rules and units.
+
+**Out of scope:** calculations and the authority result (part 2); verdicts arriving live; sealing after release; a value refused for a wrong dimension.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/runs/[runId]/assessment/` (`+page.ts`, `+page.svelte` and its test), `src/routes/runs/[runId]/+page.svelte` and `e2e/assessment.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Depends on:** WP-UI-07, part 4 (`wp/WP-UI-07-correct`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### Fix: ids in in-app links
+
+**Built** on `fix/WP-UI-07-id-links`, with no pull request ([log](../log/2026/11/2026-11-30-fix-wp-ui-07-id-links.md)), stacked on WP-UI-08, part 1. Found in the review of draft PR 14; the owner approved the fix (2026-11-30).
+
+**Problem:** `Link` put its path through SvelteKit's `resolve()`, which reads a path as a route id. An id shaped like a route group, `(draft)`, was dropped, so the link went to the wrong page, and one holding `[y]` threw while the page rendered. No link encoded its id, so a `?`, `#` or `%` in one broke it too.
+
+**Fix:** `appHref` puts only the base path in front of a path (what `resolve('/')` gives), and every link built from an id encodes it with `encodeURIComponent`: the run view's four and its Audit button, the audit sheet's two, the assessment's two, the status line's and the sidebar's.
+
+**Tests:** `app-href.test.ts` keeps `(draft)` and `x[y]z`; `status-line.test.ts` and `assessment.test.ts` encode odd ids in their links. Each failed before the fix.
+
+**Not changed:** the replica's links built with `resolve('/x/[id]', …)` keep `(x)` and `[x]` but don't encode `?`, `#` or `%`.
+
+### WP-UI-08, part 2: calculations and the authority result
+
+**Built** on `wp/WP-UI-08-assessment-calculations`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-08-assessment-calculations.md)), stacked on the fix for ids in links (after WP-UI-08, part 1); the owner asked for no pull requests for now (2026-11-30). The last part of the plan's step 3.
+
+**Goal:** show every calculation step with its units, and the authority result, on the assessment at `/runs/[runId]/assessment`.
+
+**Interface:**
+
+- In `types.ts`, an `Assessment` gains `calculations`, each with its inputs (name, value, unit), its steps as written, its output with its unit, and the workbook deliverable it is in, and `authority`, the value judged, the matrix row that matched, its clause and the `<Gate role>` it requires.
+- The assessment shows the calculations under the verdicts, one block each: the inputs, the steps in order, the output and the workbook's name. The authority result is a block of its own: the value, the row that matched, the clause and the role.
+- The fake's stored run has two calculations and an authority result.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives the stored run's calculations and authority result; the page shows each calculation's inputs, steps and output with units, and the authority result with its row, clause and role.
+- Playwright (`e2e/assessment.spec.ts`): the stored run's assessment shows its calculations and authority result.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; neutral quantities and roles.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/runs/[runId]/assessment/` (`+page.svelte` and its test) and `e2e/assessment.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Also:** after Cancel or a saved correction in evidence review, focus returns to that observation's row (review of WP-UI-07, part 4).
+
+**Out of scope:** opening the workbook (deliverables can't be opened yet); NO DATA blocking release in tier 3 (no tiers in the fake); the loading, error, live and decided states.
+
+**Depends on:** WP-UI-08, part 1 (`wp/WP-UI-08-assessment-verdicts`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
 
 ## When `apps/web` lands on `4ce-core`
 
