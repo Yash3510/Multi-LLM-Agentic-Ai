@@ -69,11 +69,37 @@ export interface RuleVerdict {
   definition: string[];
 }
 
-/** How the rules decided a run: the pack they came from, and each rule's verdict. */
+/** A calculation the rules ran: its inputs, each step as written, and its output, with units. */
+export interface Calculation {
+  name: string;
+  inputs: { name: string; value: string; unit?: string }[];
+  /** Each step as written, in order. */
+  steps: string[];
+  output: { value: string; unit?: string };
+  /** The name of the workbook deliverable it is in. */
+  workbook?: string;
+}
+
+/** The authority rule's result: the value judged, the matrix row that matched, who must decide. */
+export interface AuthorityResult {
+  rule: string;
+  parameter: string;
+  value: string;
+  unit?: string;
+  /** The matrix row that matched, as written. */
+  row: string;
+  clause: string;
+  /** The `<Gate role>` the result requires. */
+  role: string;
+}
+
+/** How the rules decided a run: the pack, each rule's verdict, the calculations and authority. */
 export interface Assessment {
   runId: string;
   pack: { name: string; version: string; hash: string };
   verdicts: RuleVerdict[];
+  calculations?: Calculation[];
+  authority?: AuthorityResult;
 }
 
 /** A piece of evidence as read: its pages and what was read off them. */

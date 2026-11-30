@@ -505,6 +505,32 @@ const ASSESSMENTS: Assessment[] = [
         definition: ['Present: PASS, clause 5.1', 'Absent: FAIL, clause 5.1', 'Not read: NO DATA'],
       },
     ],
+    calculations: [
+      {
+        name: 'Margin to the upper limit',
+        inputs: [
+          { name: 'Ratio', value: '82.5', unit: '%' },
+          { name: 'Upper limit', value: '90', unit: '%' },
+        ],
+        steps: ['margin = upper limit − ratio', 'margin = 90 % − 82.5 %', 'margin = 7.5 %'],
+        output: { value: '7.5', unit: '%' },
+      },
+      {
+        name: 'Duration in minutes',
+        inputs: [{ name: 'Duration', value: '42', unit: 's' }],
+        steps: ['minutes = duration ÷ 60 s/min', 'minutes = 42 s ÷ 60 s/min', 'minutes = 0.7 min'],
+        output: { value: '0.7', unit: 'min' },
+      },
+    ],
+    authority: {
+      rule: 'R6',
+      parameter: 'Batch size',
+      value: '1,200',
+      unit: 'units',
+      row: 'Up to 10,000 units: Approver',
+      clause: '6.2',
+      role: 'Approver',
+    },
   },
 ];
 

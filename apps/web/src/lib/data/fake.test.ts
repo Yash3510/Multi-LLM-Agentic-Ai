@@ -205,6 +205,26 @@ describe('fake source', () => {
     expect(await source.getAssessment('run-demo')).toBeUndefined();
   });
 
+  it("gives the stored run's calculations, with units, and its authority result", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const assessment = await source.getAssessment('run-0142');
+    expect(assessment?.calculations?.map((one) => [one.name, one.output])).toEqual([
+      ['Margin to the upper limit', { value: '7.5', unit: '%' }],
+      ['Duration in minutes', { value: '0.7', unit: 'min' }],
+    ]);
+    expect(assessment?.calculations?.[1]?.steps).toEqual([
+      'minutes = duration ÷ 60 s/min',
+      'minutes = 42 s ÷ 60 s/min',
+      'minutes = 0.7 min',
+    ]);
+    expect(assessment?.authority).toMatchObject({
+      rule: 'R6',
+      row: 'Up to 10,000 units: Approver',
+      clause: '6.2',
+      role: 'Approver',
+    });
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>
