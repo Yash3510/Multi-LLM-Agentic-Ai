@@ -577,6 +577,35 @@ just web-dev                                   # the web app on http://localhost
 
 **Not changed:** the replica's links built with `resolve('/x/[id]', …)` keep `(x)` and `[x]` but don't encode `?`, `#` or `%`.
 
+### WP-UI-08, part 2: calculations and the authority result
+
+**In progress** on `wp/WP-UI-08-assessment-calculations`, stacked on the fix for ids in links (after WP-UI-08, part 1), with no pull request for now (the owner asked for none, 2026-11-30). The last part of the plan's step 3.
+
+**Goal:** show every calculation step with its units, and the authority result, on the assessment at `/runs/[runId]/assessment`.
+
+**Interface:**
+
+- In `types.ts`, an `Assessment` gains `calculations`, each with its inputs (name, value, unit), its steps as written, its output with its unit, and the workbook deliverable it is in, and `authority`, the value judged, the matrix row that matched, its clause and the `<Gate role>` it requires.
+- The assessment shows the calculations under the verdicts, one block each: the inputs, the steps in order, the output and the workbook's name. The authority result is a block of its own: the value, the row that matched, the clause and the role.
+- The fake's stored run has two calculations and an authority result.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives the stored run's calculations and authority result; the page shows each calculation's inputs, steps and output with units, and the authority result with its row, clause and role.
+- Playwright (`e2e/assessment.spec.ts`): the stored run's assessment shows its calculations and authority result.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; neutral quantities and roles.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/runs/[runId]/assessment/` (`+page.svelte` and its test) and `e2e/assessment.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Also:** after Cancel or a saved correction in evidence review, focus returns to that observation's row (review of WP-UI-07, part 4).
+
+**Out of scope:** opening the workbook (deliverables can't be opened yet); NO DATA blocking release in tier 3 (no tiers in the fake); the loading, error, live and decided states.
+
+**Depends on:** WP-UI-08, part 1 (`wp/WP-UI-08-assessment-verdicts`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
