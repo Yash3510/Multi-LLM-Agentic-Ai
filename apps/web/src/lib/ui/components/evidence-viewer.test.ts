@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import { FieldError } from '$lib/data';
 import { formatDateTime } from '$lib/ui/format';
 import EvidenceViewer from './EvidenceViewer.svelte';
 
@@ -122,6 +123,45 @@ describe('EvidenceViewer', () => {
     expect(getByRole('button', { name: 'Box 2: Ratio, 82.5 %' }).hasAttribute('data-unsure')).toBe(
       false,
     );
+  });
+
+  it('opens Correct with what was read, and sends what was entered', async () => {
+    const [batch, ratio] = evidence.observations;
+    const read = { ...evidence, observations: [batch, { ...ratio, units: ['%', '‰'] }] };
+    const oncorrect = vi.fn();
+    const { getByRole, queryByRole } = render(EvidenceViewer, {
+      props: { evidence: read, oncorrect },
+    });
+    await fireEvent.click(getByRole('button', { name: 'Correct 2: Ratio' }));
+    const value = getByRole('textbox', { name: 'Value' });
+    expect(value).toHaveProperty('value', '82.5');
+    await fireEvent.input(value, { target: { value: '85' } });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    expect(oncorrect).toHaveBeenCalledWith(read.observations[1], '85', '%');
+    expect(queryByRole('textbox', { name: 'Value' })).toBeNull();
+  });
+
+  it('shows a refused correction on its field', async () => {
+    const oncorrect = vi.fn().mockRejectedValue(new FieldError('value', 'Enter a number.'));
+    const { getByRole, findByText } = render(EvidenceViewer, { props: { evidence, oncorrect } });
+    await fireEvent.click(getByRole('button', { name: 'Correct 2: Ratio' }));
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    expect(await findByText('Enter a number.')).toBeTruthy();
+    expect(getByRole('textbox', { name: 'Value' }).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('says who corrected an observation and what was read', () => {
+    const [batch, ratio] = evidence.observations;
+    const at = '2026-11-30T09:00:00.000Z';
+    const corrected = {
+      value: '85',
+      read: { value: '82.5', unit: '%' },
+      verified: { by: 'Asha Rao', at },
+    };
+    const read = { ...evidence, observations: [batch, { ...ratio, ...corrected }] };
+    const { getByRole, getByText } = render(EvidenceViewer, { props: { evidence: read } });
+    expect(getByText(`Corrected by Asha Rao, ${formatDateTime(at)} (read as 82.5 %)`)).toBeTruthy();
+    expect(getByRole('button', { name: 'Box 2: Ratio, 85 %' })).toBeTruthy();
   });
 
   it('offers no Verify without a way to verify', () => {

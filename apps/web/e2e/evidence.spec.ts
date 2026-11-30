@@ -64,3 +64,16 @@ test('Verify says who verified an observation, still shown on another page and b
   await expect(verified).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Verify 2: Ratio' })).toHaveCount(0);
 });
+
+test('Correct shows a refusal on its field, then keeps what was read', async ({ page }) => {
+  await page.goto('/evidence/ev-0142-2');
+  await page.getByRole('button', { name: 'Correct 3: Duration' }).click();
+  const value = page.getByRole('textbox', { name: 'Value' });
+  await value.fill('soon');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Enter a number.')).toBeVisible();
+  await value.fill('45');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/^Corrected by Asha Rao, .+ \(read as 42 s\)$/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Box 3: Duration, 45 s' })).toBeVisible();
+});

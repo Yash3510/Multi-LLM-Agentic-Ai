@@ -21,6 +21,12 @@
       toast(error instanceof Error ? error.message : String(error), 'error');
     }
   }
+
+  // Corrected, the evidence loads again; a refusal goes back to the form, which shows it.
+  async function correct(one: Observation, value: string, unit?: string) {
+    await source.correctObservation(data.evidence.id, one.id, value, unit);
+    await invalidateAll();
+  }
 </script>
 
 <svelte:head><title>{`${data.evidence.name} / ${m.app_name()}`}</title></svelte:head>
@@ -35,7 +41,13 @@
     <h1 class="sr-only">Evidence: {data.evidence.name}</h1>
     <p class="meta">Read as {data.evidence.kind} by <code>{data.evidence.reader}</code></p>
     {#key data.evidence.id}
-      <EvidenceViewer evidence={data.evidence} page={data.page} box={data.box} onverify={verify} />
+      <EvidenceViewer
+        evidence={data.evidence}
+        page={data.page}
+        box={data.box}
+        onverify={verify}
+        oncorrect={correct}
+      />
     {/key}
   </div>
 </div>

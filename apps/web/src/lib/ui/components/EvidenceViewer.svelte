@@ -3,14 +3,18 @@
   // observation list in step with them. Selecting a box selects its row and the reverse; what was
   // read with less than full confidence is drawn dashed and asks for a check. The list follows the
   // page shown. Zoomed in, the frame scrolls, so panning is the browser's own: wheel, trackpad,
-  // touch and scrollbars, and the arrow keys once the page or a box has focus. Given `onverify`,
-  // each observation not yet verified can be accepted as read; a verified one says who and when.
+  // touch and scrollbars, and the arrow keys once the page or a box has focus. Given `onverify`
+  // and `oncorrect`, an observation not yet verified can be accepted as read or corrected; a
+  // verified one says who verified it and when, and a corrected one what was read.
   import { tick, untrack } from 'svelte';
-  import type { Evidence, Observation } from '$lib/data';
+  import { FieldError, type Evidence, type Observation } from '$lib/data';
   import { formatDateTime } from '$lib/ui/format';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import Button from './Button.svelte';
+  import Field from './Field.svelte';
   import IconButton from './IconButton.svelte';
+  import Select from './Select.svelte';
+  import TextInput from './TextInput.svelte';
 
   type Props = {
     evidence: Evidence;
@@ -18,11 +22,40 @@
     page?: number;
     /** The observation number to open with selected, on its page (the address's `?box=`). */
     box?: number;
-    /** Accepts an observation as read; without it, the list is read-only. */
+    /** Accepts an observation as read; without it and `oncorrect`, the list is read-only. */
     onverify?: (observation: Observation) => Promise<void> | void;
+    /** Corrects an observation; a `FieldError` it throws shows on that field. */
+    oncorrect?: (observation: Observation, value: string, unit?: string) => Promise<void> | void;
   };
 
-  let { evidence, page: asked, box, onverify }: Props = $props();
+  let { evidence, page: asked, box, onverify, oncorrect }: Props = $props();
+
+  // The observation being corrected, what is entered, and refusals by field.
+  let correcting = $state<string>();
+  let draft = $state({ value: '', unit: '' });
+  let refused = $state<Record<string, string>>({});
+  let saving = $state(false);
+  let valueInput = $state<HTMLInputElement | null>(null);
+  $effect(() => valueInput?.focus());
+
+  function startCorrecting(one: Observation) {
+    correcting = one.id;
+    draft = { value: one.value, unit: one.unit ?? '' };
+    refused = {};
+  }
+
+  async function save(one: Observation) {
+    saving = true;
+    try {
+      await oncorrect?.(one, draft.value, draft.unit || undefined);
+      correcting = undefined;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      refused = { [error instanceof FieldError ? error.field : 'form']: message };
+    } finally {
+      saving = false;
+    }
+  }
 
   let verifying = $state<string>();
   async function verify(one: Observation) {
@@ -66,7 +99,8 @@
   }
 
   const percent = (fraction: number) => `${(fraction * 100).toFixed(2)}%`;
-  const reading = (one: Observation) => [one.value, one.unit].filter(Boolean).join(' ');
+  const reading = (one: { value: string; unit?: string }) =>
+    [one.value, one.unit].filter(Boolean).join(' ');
   // Read unsure and not yet verified: dashed, and asking for a check. Verified, it is settled.
   const unsure = (one: Observation) => one.confidence < 1 && !one.verified;
 </script>
@@ -156,21 +190,59 @@
             <span class="check"><Icon name="observation-unsure" size={14} />check</span>
           {/if}
         </button>
-        {#if one.verified}
+        {#if correcting === one.id}
+          <form
+            class="after correct"
+            onsubmit={(event) => {
+              event.preventDefault();
+              void save(one);
+            }}
+          >
+            <Field label="Value" error={refused.value}>
+              <TextInput bind:value={draft.value} bind:ref={valueInput} />
+            </Field>
+            {#if one.units?.length}
+              <Field label="Unit" error={refused.unit}>
+                <Select
+                  bind:value={draft.unit}
+                  options={one.units.map((unit) => ({ value: unit, label: unit }))}
+                />
+              </Field>
+            {/if}
+            {#if refused.form}<p class="refused" role="alert">{refused.form}</p>{/if}
+            <span class="actions">
+              <Button type="submit" variant="primary" size="small" loading={saving}>Save</Button>
+              <Button variant="quiet" size="small" onclick={() => (correcting = undefined)}
+                >Cancel</Button
+              >
+            </span>
+          </form>
+        {:else if one.verified}
           <p class="after verified">
-            <Icon name="check" size={14} />Verified by {one.verified.by}, {formatDateTime(
-              one.verified.at,
-            )}
+            <Icon name="check" size={14} />{one.read ? 'Corrected' : 'Verified'} by {one.verified
+              .by}, {formatDateTime(one.verified.at)}{one.read
+              ? ` (read as ${reading(one.read)})`
+              : ''}
           </p>
-        {:else if onverify}
+        {:else if onverify || oncorrect}
           <div class="after">
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label={`Verify ${one.index}: ${one.label}`}
-              loading={verifying === one.id}
-              onclick={() => verify(one)}>Verify</Button
-            >
+            {#if onverify}
+              <Button
+                variant="secondary"
+                size="small"
+                aria-label={`Verify ${one.index}: ${one.label}`}
+                loading={verifying === one.id}
+                onclick={() => verify(one)}>Verify</Button
+              >
+            {/if}
+            {#if oncorrect}
+              <Button
+                variant="secondary"
+                size="small"
+                aria-label={`Correct ${one.index}: ${one.label}`}
+                onclick={() => startCorrecting(one)}>Correct</Button
+              >
+            {/if}
           </div>
         {/if}
       </li>
@@ -331,6 +403,23 @@
 
   .verified {
     color: var(--color-ink-3);
+    font-size: var(--text-small);
+  }
+
+  /* The correction form stacks its fields under the row, its actions last. */
+  .correct {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-2);
+  }
+
+  .actions {
+    display: flex;
+    gap: var(--spacing-1);
+  }
+
+  .refused {
+    color: var(--color-stop);
     font-size: var(--text-small);
   }
 
