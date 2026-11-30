@@ -102,6 +102,28 @@ export interface Assessment {
   authority?: AuthorityResult;
 }
 
+/** A case in the list: its subject's identifier and type, the pack, and where it stands. */
+export interface CaseSummary {
+  id: string;
+  /** The subject's identifier, as the pack names it. */
+  identifier: string;
+  /** The subject's type, from the pack. */
+  type: string;
+  pack: { name: string; version: string };
+  /** The latest verdict over its evidence, once rules have run. */
+  verdict?: RuleVerdict['verdict'];
+  /** A run on it is waiting for sign-off. */
+  awaiting: boolean;
+  /** Its last activity (an ISO time). */
+  activity: string;
+}
+
+/** The cases, newest activity first, and the pack's word for their subject. */
+export interface CaseList {
+  subject: { one: string; many: string };
+  cases: CaseSummary[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -896,6 +918,8 @@ export interface DataSource {
   getRun(id: string): Promise<Run | undefined>;
   /** A piece of evidence with its pages and observations, or undefined. */
   getEvidence(id: string): Promise<Evidence | undefined>;
+  /** The cases, newest activity first, with the pack's word for their subject. */
+  listCases(): Promise<CaseList>;
   /** A run's assessment, or undefined when no rules applied to it. */
   getAssessment(runId: string): Promise<Assessment | undefined>;
   /** Accepts an observation as read, recording who and when; an earlier record stays. */

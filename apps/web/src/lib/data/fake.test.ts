@@ -225,6 +225,21 @@ describe('fake source', () => {
     });
   });
 
+  it("lists its cases, newest activity first, in the pack's word for them", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const list = await source.listCases();
+    expect(list.subject).toEqual({ one: 'Case', many: 'Cases' });
+    expect(list.cases.map((one) => [one.identifier, one.verdict, one.awaiting])).toEqual([
+      ['CASE-0143', undefined, true],
+      ['CASE-0142', 'REVIEW', false],
+      ['CASE-0141', 'PASS', false],
+    ]);
+    expect(list.cases[1]).toMatchObject({
+      type: 'Batch',
+      pack: { name: 'Core', version: '1.0.0' },
+    });
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>

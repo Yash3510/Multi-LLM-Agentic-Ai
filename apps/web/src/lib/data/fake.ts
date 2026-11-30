@@ -3,6 +3,7 @@
 // sector-neutral (rules R2 to R6, ids like CASE-0142).
 import type {
   Assessment,
+  CaseList,
   Receipt,
   Chat,
   ChatSummary,
@@ -533,6 +534,39 @@ const ASSESSMENTS: Assessment[] = [
     },
   },
 ];
+
+/** The cases, among them the stored run's, in the pack's word "Case". */
+const CASES: CaseList = {
+  subject: { one: 'Case', many: 'Cases' },
+  cases: [
+    {
+      id: 'case-0143',
+      identifier: 'CASE-0143',
+      type: 'Batch',
+      pack: { name: PACK.name, version: PACK.version },
+      awaiting: true,
+      activity: '2026-10-09T05:10:00.000Z',
+    },
+    {
+      id: 'case-0142',
+      identifier: 'CASE-0142',
+      type: 'Batch',
+      pack: { name: PACK.name, version: PACK.version },
+      verdict: 'REVIEW',
+      awaiting: false,
+      activity: '2026-10-08T08:35:00.000Z',
+    },
+    {
+      id: 'case-0141',
+      identifier: 'CASE-0141',
+      type: 'Batch',
+      pack: { name: PACK.name, version: PACK.version },
+      verdict: 'PASS',
+      awaiting: false,
+      activity: '2026-10-02T11:00:00.000Z',
+    },
+  ],
+};
 
 const ROUTING: NonNullable<Receipt['routing']> = [
   { role: 'planner', model: 'qwen/qwen3-8b' },
@@ -1907,6 +1941,9 @@ export function createFakeSource({
       else if (/rounded/i.test(question)) void play(run, replanned());
       else void play(run, script());
       return run.id;
+    },
+    async listCases() {
+      return structuredClone(CASES);
     },
     async getAssessment(runId) {
       const found = ASSESSMENTS.find((one) => one.runId === runId);
