@@ -219,10 +219,11 @@
           </form>
         {:else if one.verified}
           <p class="after verified">
-            <Icon name="check" size={14} />{one.read ? 'Corrected' : 'Verified'} by {one.verified
-              .by}, {formatDateTime(one.verified.at)}{one.read
-              ? ` (read as ${reading(one.read)})`
-              : ''}
+            <span class="mark"><Icon name="check" size={14} /></span><span
+              >{one.read ? 'Corrected' : 'Verified'} by {one.verified.by}, {formatDateTime(
+                one.verified.at,
+              )}{one.read ? ` (read as ${reading(one.read)})` : ''}</span
+            >
           </p>
         {:else if onverify || oncorrect}
           <div class="after">
@@ -402,8 +403,16 @@
   }
 
   .verified {
+    align-items: flex-start;
     color: var(--color-ink-3);
     font-size: var(--text-small);
+  }
+
+  /* The glyph sits on the first line when the line wraps, as a field's error icon does. */
+  .mark {
+    display: inline-flex;
+    align-items: center;
+    block-size: 1lh;
   }
 
   /* The correction form stacks its fields under the row, its actions last. */
