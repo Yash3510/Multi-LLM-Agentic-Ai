@@ -37,10 +37,14 @@ export interface Observation {
   label: string;
   value: string;
   unit?: string;
+  /** The units of its parameter's dimension, which a correction must use; none without a unit. */
+  units?: string[];
   /** How sure the Reader was, from 0 to 1; below 1 the screen asks for a check. */
   confidence: number;
-  /** Who accepted it as read, and when (an ISO time); absent until someone verifies it. */
+  /** Who verified it, as read or corrected, and when (an ISO time); absent until someone does. */
   verified?: { by: string; at: string };
+  /** What the Reader read, kept once someone corrects it; `value` and `unit` are the correction. */
+  read?: { value: string; unit?: string };
 }
 
 /** A piece of evidence as read: its pages and what was read off them. */
@@ -839,6 +843,13 @@ export interface DataSource {
   getEvidence(id: string): Promise<Evidence | undefined>;
   /** Accepts an observation as read, recording who and when; an earlier record stays. */
   verifyObservation(evidenceId: string, observationId: string): Promise<Observation>;
+  /** Corrects an observation not yet verified, keeping what was read; refusals are `FieldError`s. */
+  correctObservation(
+    evidenceId: string,
+    observationId: string,
+    value: string,
+    unit?: string,
+  ): Promise<Observation>;
   /**
    * The run's events after `after`, then each new one as it happens, until the run ends or the
    * signal aborts. Ending before the run does means the connection dropped (see `watchRun`).

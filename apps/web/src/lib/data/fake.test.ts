@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
 import type { RunEvent } from './types';
@@ -181,6 +182,31 @@ describe('fake source', () => {
     expect(after?.observations[1]?.verified).toEqual(verified.verified);
     await expect(source.verifyObservation('ev-0142-2', 'nope')).rejects.toThrow();
     await expect(source.verifyObservation('nope', 'ob-1')).rejects.toThrow();
+  });
+
+  it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const refusal = (id: string, value: string, unit?: string) =>
+      source.correctObservation('ev-0142-2', id, value, unit).catch((error: unknown) => error);
+    expect(await refusal('ob-3', ' ', 's')).toBeInstanceOf(FieldError);
+    expect(await refusal('ob-3', ' ', 's')).toMatchObject({ field: 'value' });
+    expect(await refusal('ob-3', 'soon', 's')).toMatchObject({ field: 'value' });
+    expect(await refusal('ob-3', '45', 'kg')).toMatchObject({ field: 'unit' });
+    expect(await refusal('ob-5', '9 Oct 2026', 's')).toMatchObject({ field: 'unit' });
+    const corrected = await source.correctObservation('ev-0142-2', 'ob-3', '45', 's');
+    expect(corrected).toMatchObject({
+      value: '45',
+      unit: 's',
+      units: ['ms', 's', 'min', 'h'],
+      read: { value: '42', unit: 's' },
+      verified: { by: 'Asha Rao' },
+    });
+    expect((await source.getEvidence('ev-0142-2'))?.observations[2]).toEqual(corrected);
+    await expect(source.correctObservation('ev-0142-2', 'ob-3', '46', 's')).rejects.toThrow();
+    expect(await source.correctObservation('ev-0142-2', 'ob-5', '9 Oct 2026')).toMatchObject({
+      value: '9 Oct 2026',
+      read: { value: '8 Oct 2026' },
+    });
   });
 
   it("gives the receipt the sealed record and the run's own working time", async () => {

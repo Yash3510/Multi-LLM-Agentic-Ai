@@ -40,6 +40,7 @@ import type {
   WorkspaceItem,
   WorkspaceModel,
 } from './types';
+import { FieldError } from './errors';
 import { ends, sleep } from './runs';
 import { deriveRun } from './stages';
 
@@ -311,6 +312,7 @@ const EVIDENCE: Evidence[] = [
         label: 'Ratio',
         value: '82.5',
         unit: '%',
+        units: ['%'],
         confidence: 0.86,
       },
       {
@@ -321,6 +323,7 @@ const EVIDENCE: Evidence[] = [
         label: 'Duration',
         value: '42',
         unit: 's',
+        units: ['ms', 's', 'min', 'h'],
         confidence: 1,
       },
       {
@@ -331,6 +334,7 @@ const EVIDENCE: Evidence[] = [
         label: 'Temperature',
         value: '21',
         unit: '°C',
+        units: ['°C', '°F', 'K'],
         confidence: 0.74,
       },
       {
@@ -796,6 +800,13 @@ export function createFakeSource({
   const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
   // This source's own copy of the evidence, so a verification lasts until the page reloads.
   const evidence = structuredClone(EVIDENCE);
+  const observation = (evidenceId: string, observationId: string) => {
+    const found = evidence
+      .find((one) => one.id === evidenceId)
+      ?.observations.find((one) => one.id === observationId);
+    if (!found) throw new Error('That observation was not found.');
+    return found;
+  };
   for (const chat of CHATS)
     chat.messages.forEach((message, index) => {
       if (message.runId && message.events)
@@ -1796,11 +1807,27 @@ export function createFakeSource({
       return found && structuredClone(found);
     },
     async verifyObservation(evidenceId, observationId) {
-      const found = evidence
-        .find((one) => one.id === evidenceId)
-        ?.observations.find((one) => one.id === observationId);
-      if (!found) throw new Error('That observation was not found.');
+      const found = observation(evidenceId, observationId);
       found.verified ??= { by: user?.name ?? 'Asha Rao', at: new Date().toISOString() };
+      return structuredClone(found);
+    },
+    async correctObservation(evidenceId, observationId, value, unit) {
+      const found = observation(evidenceId, observationId);
+      if (found.verified) throw new Error('This observation is already verified.');
+      const entered = value.trim();
+      if (!entered) throw new FieldError('value', 'Enter the right value.');
+      // A value with units is a number, in one of its dimension's units.
+      if (found.units && !/^-?\d+(\.\d+)?$/.test(entered))
+        throw new FieldError('value', 'Enter a number.');
+      if (found.units ? !unit || !found.units.includes(unit) : unit)
+        throw new FieldError(
+          'unit',
+          found.units ? `Use one of ${found.units.join(', ')}.` : 'This value takes no unit.',
+        );
+      found.read = { value: found.value, unit: found.unit };
+      found.value = entered;
+      found.unit = unit;
+      found.verified = { by: user?.name ?? 'Asha Rao', at: new Date().toISOString() };
       return structuredClone(found);
     },
     async getRun(id) {
