@@ -4,6 +4,7 @@
   import { m } from '$lib/i18n/generated/messages.js';
   import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
+  import Link from '$lib/ui/components/Link.svelte';
   import SegmentedControl from '$lib/ui/components/SegmentedControl.svelte';
   import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
@@ -53,7 +54,9 @@
           <tbody>
             {#each cases as one (one.id)}
               <tr>
-                <th scope="row">{one.identifier}</th>
+                <th scope="row"
+                  ><Link href={`/cases/${encodeURIComponent(one.id)}`}>{one.identifier}</Link></th
+                >
                 <td>{one.type}</td>
                 <td><code>{one.pack.name}@{one.pack.version}</code></td>
                 <td>

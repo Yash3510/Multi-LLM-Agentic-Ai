@@ -44,6 +44,7 @@ describe('the case list', () => {
     const waiting = getByRole('row', { name: /^CASE-0143/ });
     expect(waiting.textContent).toContain('Awaiting');
     expect(waiting.textContent).toContain('None yet');
+    expect(getByRole('link', { name: 'CASE-0142' }).getAttribute('href')).toBe('/cases/c-2');
   });
 
   it('narrows to the cases awaiting sign-off', async () => {
