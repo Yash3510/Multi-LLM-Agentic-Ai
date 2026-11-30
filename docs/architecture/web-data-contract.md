@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-27
+updated: 2026-11-30
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -47,8 +47,9 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `getChat(id)` | `Chat` with its `messages`, or `undefined`; a response carries its `runId`, and its text, events and `finished` are its run's as far as it has got | the conversation screen (`/c/[id]`) |
 | `ask(chatId, question)` | starts a run and returns its id; the question and its answer stay with the chat | the composer |
 | `getRun(id)` | the `Run` as it stands (id, chat, question, numbered events, finished), or `undefined` | every run screen; the run view (`/runs/[runId]`) |
-| `getEvidence(id)` | an `Evidence`: name, the `<Document kind>` it was read as, its pages (image and size), the reader's model, and its `Observation`s (number in reading order, page, box as fractions of the page, label, value, unit, confidence, and who verified it and when), or `undefined` | evidence review (`/evidence/[evidenceId]`) |
+| `getEvidence(id)` | an `Evidence`: name, the `<Document kind>` it was read as, its pages (image and size), the reader's model, and its `Observation`s (number in reading order, page, box as fractions of the page, label, value, unit, the units of its parameter's dimension, confidence, who verified it and when, and what was read once corrected), or `undefined` | evidence review (`/evidence/[evidenceId]`) |
 | `verifyObservation(evidenceId, observationId)` | the `Observation`, accepted as read by the signed-in person now; an earlier record stays. Refused for an unknown evidence or observation | evidence review's Verify |
+| `correctObservation(evidenceId, observationId, value, unit?)` | the `Observation` with the corrected value and unit, what was read kept in `read`, and who corrected it and when in `verified`. Refused for an observation already verified; an empty value, a non-number where the parameter has units, or a unit outside its dimension is a `FieldError` naming the field | evidence review's Correct |
 | `followRun(id, after, signal?)` | the run's events after `after`, then each new one, until the run ends; rejects for a run that doesn't exist; see [Runs](#runs) | the live answer, through `watchRun` |
 | `cancelRun(id)` | ends a live run with `stopped` | the composer's Stop; the run view's Cancel |
 | `decide(runId, outcome, reason?)` | records the signed-in person's decision on a run waiting for sign-off, which then goes on to `decision`, `receipt` and `done`; a reason with `withheld` returns the work, and a blank reason is refused; rejects for any other run | the sign-off panel, in the chat and on the sign-off page |
@@ -112,7 +113,7 @@ A run has an id and keeps every event in order, each numbered by `seq` from 1 (a
 - **A dropped connection.** A follow that ends before the run did lost its connection. `watchRun(source, id, after, { signal, retryMs, onreconnecting })` in [`runs.ts`](../../apps/web/src/lib/data/runs.ts) waits a second and follows again after the last `seq` it saw, so nothing is missed or repeated. It calls `onreconnecting(true)` when the follow drops and `onreconnecting(false)` when it follows again, so the status line can say so.
 - **Opening a run again.** A chat keeps the questions asked in it: opening it again shows each answer as far as its run has got, and the chat follows a live one after its last event. The run view does the same with `getRun`.
 - **Who decided** is the signed-in person; a screen never names them.
-- **The fake's runs** play at real pace whether anyone follows them or not. A question about rounding plays a Challenger FAIL and a replan; about the server being down, an error at the Analyst; about the connection dropping, a run whose first follow drops just after the Analyst starts. The stored chats' runs are `run-demo` and `run-0142`. `run-0142` cites evidence the fake has, `ev-0142-2`: two pages with five observations, two of them read unsure. The first arrives verified, and a verification lasts until the page reloads.
+- **The fake's runs** play at real pace whether anyone follows them or not. A question about rounding plays a Challenger FAIL and a replan; about the server being down, an error at the Analyst; about the connection dropping, a run whose first follow drops just after the Analyst starts. The stored chats' runs are `run-demo` and `run-0142`. `run-0142` cites evidence the fake has, `ev-0142-2`: two pages with five observations, two of them read unsure. The first arrives verified, and a verification or correction lasts until the page reloads. Ratio, Duration and Temperature list their units (`%`; `ms`, `s`, `min`, `h`; `°C`, `°F`, `K`).
 
 ## Stream events
 

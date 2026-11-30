@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-27
+updated: 2026-11-30
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -322,7 +322,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the render failed or the reading failed ("could not read", with the `unverified` glyph); a correction refused for a wrong unit, shown on the field.
   - live: the Reader still reading; observations appear one at a time, numbered in reading order.
   - decided: an observation used by a released assessment is sealed: read-only, with who verified it.
-- **Built so far** ([WP-UI-07, part 1](frontend.md#wp-ui-07-part-1-evidence-review), [part 2](frontend.md#wp-ui-07-part-2-pages-zoom-and-pan) and [part 3](frontend.md#wp-ui-07-part-3-verify)), on the fake source: the page with numbered boxes and the list in step, "check" on what was read unsure, reached from the run view's Analyst stage; page navigation with `?page=` and `?box=`; zoom from 100 % to 400 %, panned by scrolling or by keyboard; Verify, with who verified each observation and when. Not yet: Correct (part 4), and the empty, loading, error, live and decided states.
+- **Built so far** ([WP-UI-07, part 1](frontend.md#wp-ui-07-part-1-evidence-review), [part 2](frontend.md#wp-ui-07-part-2-pages-zoom-and-pan), [part 3](frontend.md#wp-ui-07-part-3-verify) and [part 4](frontend.md#wp-ui-07-part-4-correct)), on the fake source: the page with numbered boxes and the list in step, "check" on what was read unsure, reached from the run view's Analyst stage; page navigation with `?page=` and `?box=`; zoom from 100 % to 400 %, panned by scrolling or by keyboard; Verify, with who verified each observation and when; Correct, with a refusal shown on its field and what was read kept. Not yet: the empty, loading, live and decided states, and the render or reading failing.
 - **Milestone:** M1 (today's reading flow, §7.8, must reach parity). **Demo step:** 2 (the handwritten photo becomes boxed observations), 3 (two documents read). **Tablet:** yes, for review and capturing evidence.
 
 ## Rules and assessments
