@@ -233,6 +233,9 @@
             <Link href={`/evidence/${one.evidenceId}`}>Review what was read from {one.title}</Link>
           </p>
         {/each}
+        {#if shown === 'analyst'}
+          <p><Link href={`/runs/${data.run.id}/assessment`}>Open the assessment</Link></p>
+        {/if}
         {#if shown === 'author' && detail.text}
           <AnswerBody
             html={renderMarkdown(detail.text, sources)}
