@@ -579,7 +579,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-08, part 2: calculations and the authority result
 
-**In progress** on `wp/WP-UI-08-assessment-calculations`, stacked on the fix for ids in links (after WP-UI-08, part 1), with no pull request for now (the owner asked for none, 2026-11-30). The last part of the plan's step 3.
+**Built** on `wp/WP-UI-08-assessment-calculations`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-08-assessment-calculations.md)), stacked on the fix for ids in links (after WP-UI-08, part 1); the owner asked for no pull requests for now (2026-11-30). The last part of the plan's step 3.
 
 **Goal:** show every calculation step with its units, and the authority result, on the assessment at `/runs/[runId]/assessment`.
 

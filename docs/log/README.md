@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-11-30 | [apps/web: the assessment's calculations and authority result](2026/11/2026-11-30-wp-wp-ui-08-assessment-calculations.md) | WP-UI-08 (part 2) |
 | 2026-11-30 | [apps/web: in-app links keep an id as it is](2026/11/2026-11-30-fix-wp-ui-07-id-links.md) | WP-UI-07 (fix) |
 | 2026-11-30 | [apps/web: the assessment's verdicts](2026/11/2026-11-30-wp-wp-ui-08-assessment-verdicts.md) | WP-UI-08 (part 1) |
 | 2026-11-30 | [apps/web: Correct in evidence review](2026/11/2026-11-30-wp-wp-ui-07-correct.md) | WP-UI-07 (part 4) |
