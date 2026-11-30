@@ -92,4 +92,13 @@ describe('StatusLine in the chat', () => {
     });
     expect(getByRole('link', { name: 'View run' }).getAttribute('href')).toBe('/runs/run-1');
   });
+
+  it('encodes an odd run id in its link', () => {
+    const { getByRole } = render(StatusLine, {
+      props: { events: run, finished: false, runId: 'run 1?#' },
+    });
+    expect(getByRole('link', { name: 'View run' }).getAttribute('href')).toBe(
+      '/runs/run%201%3F%23',
+    );
+  });
 });

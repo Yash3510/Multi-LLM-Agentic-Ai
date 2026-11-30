@@ -175,7 +175,9 @@
 
   <div class="page">
     <h1 class="sr-only">{data.signOff ? 'Sign-off' : 'Run'}: {data.run.question}</h1>
-    <p class="back"><Link href={`/c/${data.run.chatId}`}>Open the conversation</Link></p>
+    <p class="back">
+      <Link href={`/c/${encodeURIComponent(data.run.chatId)}`}>Open the conversation</Link>
+    </p>
 
     <StageRail
       {events}
@@ -228,13 +230,21 @@
         {/if}
         {#if detail.calls.length}<ToolGroup calls={detail.calls} />{/if}
         {#if detail.sources.length}<SourcesBar sources={detail.sources} onopen={cite} />{/if}
-        {#each detail.sources.filter((one) => one.evidenceId) as one (one.index)}
-          <p>
-            <Link href={`/evidence/${one.evidenceId}`}>Review what was read from {one.title}</Link>
-          </p>
+        {#each detail.sources as one (one.index)}
+          {#if one.evidenceId}
+            <p>
+              <Link href={`/evidence/${encodeURIComponent(one.evidenceId)}`}
+                >Review what was read from {one.title}</Link
+              >
+            </p>
+          {/if}
         {/each}
         {#if shown === 'analyst'}
-          <p><Link href={`/runs/${data.run.id}/assessment`}>Open the assessment</Link></p>
+          <p>
+            <Link href={`/runs/${encodeURIComponent(data.run.id)}/assessment`}
+              >Open the assessment</Link
+            >
+          </p>
         {/if}
         {#if shown === 'author' && detail.text}
           <AnswerBody
@@ -269,7 +279,9 @@
             <p>
               Nothing is released until a person approves it.
               {#if !data.signOff}
-                <Link href={`/runs/${data.run.id}/sign-off`}>Review and decide</Link>
+                <Link href={`/runs/${encodeURIComponent(data.run.id)}/sign-off`}
+                  >Review and decide</Link
+                >
               {/if}
             </p>
           {/if}
@@ -284,7 +296,8 @@
         releasedAt={new Date(decision.at)}
         cited={sources.filter((item) => text.includes(`[${item.index}]`)).map((item) => item.title)}
         revision={request?.revision}
-        onaudit={() => goto(resolve('/runs/[runId]/audit', { runId: data.run.id }))}
+        onaudit={() =>
+          goto(resolve('/runs/[runId]/audit', { runId: encodeURIComponent(data.run.id) }))}
       />
       <DetailsPanel
         folds={receipt.folds}

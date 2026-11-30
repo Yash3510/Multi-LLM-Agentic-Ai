@@ -44,7 +44,7 @@
 <div class="preview">
   {#if decision}
     <div class="bar">
-      <Link href={`/runs/${data.run.id}`}>Back to the run</Link>
+      <Link href={`/runs/${encodeURIComponent(data.run.id)}`}>Back to the run</Link>
       <Button variant="secondary" size="small" onclick={() => window.print()}>Print</Button>
     </div>
     <article class="sheet" aria-label="Audit sheet">
@@ -113,7 +113,7 @@
   {:else}
     <p class="empty">
       This run hasn't been decided yet, so it has no audit sheet.
-      <Link href={`/runs/${data.run.id}`}>Open the run</Link>
+      <Link href={`/runs/${encodeURIComponent(data.run.id)}`}>Open the run</Link>
     </p>
   {/if}
 </div>

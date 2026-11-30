@@ -67,6 +67,26 @@ describe('the assessment', () => {
     expect(getByText('Below 80 %: FAIL, clause 1.2')).toBeTruthy();
   });
 
+  it('encodes odd ids in its links, so each opens what it names', () => {
+    const [ratio] = assessment.verdicts;
+    const odd = {
+      ...assessment,
+      verdicts: [{ ...ratio, observation: { evidenceId: '(draft) #1', index: 2 } }],
+    };
+    const { getByRole } = render(Page, {
+      props: {
+        data: { run: { ...run, id: 'run [y]?' }, assessment: odd, user: undefined, chats: [] },
+        params: { runId: 'run [y]?' },
+      },
+    });
+    expect(getByRole('link', { name: 'Back to the run' }).getAttribute('href')).toBe(
+      '/runs/run%20%5By%5D%3F',
+    );
+    expect(getByRole('link', { name: '82.5 %' }).getAttribute('href')).toBe(
+      '/evidence/(draft)%20%231?box=2',
+    );
+  });
+
   it('says when no rules applied to the run, and links back to it', () => {
     const { getByText, getByRole, queryByRole } = page(undefined);
     expect(getByText('No rules applied to this run.')).toBeTruthy();

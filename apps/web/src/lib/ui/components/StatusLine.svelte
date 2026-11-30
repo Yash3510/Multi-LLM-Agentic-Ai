@@ -135,7 +135,7 @@
           {/key}
         {/if}
       </button>
-      {#if runId}<Link href={`/runs/${runId}`}>View run</Link>{/if}
+      {#if runId}<Link href={`/runs/${encodeURIComponent(runId)}`}>View run</Link>{/if}
     </div>
     <span class="sr-only" aria-live="polite"
       >{reconnecting && !finished ? RECONNECTING : plain(latest.description)}</span

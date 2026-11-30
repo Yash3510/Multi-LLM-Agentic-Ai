@@ -34,7 +34,9 @@
   </TopBar>
   <div class="page">
     <h1 class="sr-only">Assessment: {data.run.question}</h1>
-    <p class="meta"><Link href={`/runs/${data.run.id}`}>Back to the run</Link></p>
+    <p class="meta">
+      <Link href={`/runs/${encodeURIComponent(data.run.id)}`}>Back to the run</Link>
+    </p>
     {#if data.assessment}
       {@const pack = data.assessment.pack}
       <p class="meta">
@@ -63,7 +65,7 @@
                 <td>
                   {#if one.observation}
                     <Link
-                      href={`/evidence/${one.observation.evidenceId}?box=${one.observation.index}`}
+                      href={`/evidence/${encodeURIComponent(one.observation.evidenceId)}?box=${one.observation.index}`}
                       >{reading(one)}</Link
                     >
                   {:else if one.value}{reading(one)}{:else}<span class="quiet">Not read</span>{/if}
