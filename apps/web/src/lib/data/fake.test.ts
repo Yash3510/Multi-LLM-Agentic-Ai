@@ -305,6 +305,24 @@ describe('fake source', () => {
     expect(Number.isNaN(Date.parse(state.sampledAt ?? ''))).toBe(false);
   });
 
+  it('lists its packs, activates a ready one with its ledger entry, and refuses an untrusted one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const packs = await source.listPacks();
+    expect(packs.map((one) => [one.id, one.active])).toEqual([
+      ['core', true],
+      ['batch-checks', false],
+      ['document-checks', false],
+      ['dimension-checks', false],
+    ]);
+    const done = await source.setPackActive('batch-checks', true);
+    expect(done.pack.active).toBe(true);
+    expect(done.ledger).toBe(1043);
+    expect((await source.listPacks())[1]?.active).toBe(true);
+    await expect(source.setPackActive('document-checks', true)).rejects.toThrow(/approver/);
+    await expect(source.setPackActive('dimension-checks', true)).rejects.toThrow(/T3/);
+    await expect(source.setPackActive('nope', true)).rejects.toThrow();
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>

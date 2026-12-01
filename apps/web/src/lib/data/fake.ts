@@ -3,6 +3,7 @@
 // sector-neutral (rules R2 to R7, ids like CASE-0142).
 import type {
   Assessment,
+  Pack,
   Case,
   CaseList,
   Receipt,
@@ -670,6 +671,54 @@ const CASE_DETAIL: Record<
   },
 };
 
+/** The installed packs: Core active, one ready, one without its approver, one failing a test. */
+const PACKS: Pack[] = [
+  {
+    id: 'core',
+    title: 'Core',
+    kind: 'cross-sector',
+    version: PACK.version,
+    tier: 1,
+    signatures: { author: '4CE', approver: 'Asha Rao' },
+    tests: { passed: 24, failed: [] },
+    active: true,
+    dependencies: [],
+  },
+  {
+    id: 'batch-checks',
+    title: 'Batch checks',
+    kind: 'sector',
+    version: '0.3.0',
+    tier: 2,
+    signatures: { author: 'Example Labs', approver: 'Asha Rao' },
+    tests: { passed: 18, failed: [] },
+    active: false,
+    dependencies: ['core'],
+  },
+  {
+    id: 'document-checks',
+    title: 'Document checks',
+    kind: 'sector',
+    version: '0.1.0',
+    tier: 2,
+    signatures: { author: 'Example Labs' },
+    tests: { passed: 9, failed: [] },
+    active: false,
+    dependencies: ['core'],
+  },
+  {
+    id: 'dimension-checks',
+    title: 'Dimension checks',
+    kind: 'cross-sector',
+    version: '0.2.1',
+    tier: 3,
+    signatures: { author: 'Example Labs', approver: 'Asha Rao' },
+    tests: { passed: 11, failed: ['T3 · a limit with no unit'] },
+    active: false,
+    dependencies: ['core'],
+  },
+];
+
 const ROUTING: NonNullable<Receipt['routing']> = [
   { role: 'planner', model: 'qwen/qwen3-8b' },
   { role: 'reader', model: 'qwen/qwen3-8b' },
@@ -1031,6 +1080,9 @@ export function createFakeSource({
   };
   const runs = new Map<string, Kept>();
   const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
+  // This source's own packs, and the last ledger entry written (the stored run's is 1042).
+  const packs = structuredClone(PACKS);
+  let lastEntry = 1042;
   // This source's own copy of the evidence, so a verification lasts until the page reloads.
   const evidence = structuredClone(EVIDENCE);
   const observation = (evidenceId: string, observationId: string) => {
@@ -2034,6 +2086,27 @@ export function createFakeSource({
       else if (/rounded/i.test(question)) void play(run, replanned());
       else void play(run, script());
       return run.id;
+    },
+    async listPacks() {
+      return structuredClone(packs);
+    },
+    async setPackActive(id, active) {
+      const found = packs.find((one) => one.id === id);
+      if (!found) throw new Error('That pack is not installed.');
+      if (active) {
+        if (!found.signatures.approver)
+          throw new Error(`${found.title} has no approver's signature, so it can't be trusted.`);
+        if (found.tests.failed.length)
+          throw new Error(`${found.title} fails its test ${found.tests.failed.join(', ')}.`);
+        const missing = found.dependencies.filter(
+          (needed) => !packs.some((one) => one.id === needed && one.active),
+        );
+        if (missing.length)
+          throw new Error(`${found.title} needs ${missing.join(', ')} active first.`);
+      }
+      found.active = active;
+      lastEntry += 1;
+      return { pack: structuredClone(found), ledger: lastEntry };
     },
     async getSovereignty() {
       // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.

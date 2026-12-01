@@ -185,6 +185,23 @@ export interface Sovereignty {
   connectors: { name: string; destinations: string[] }[];
 }
 
+/** An installed pack: what it is, whether it can be trusted, and whether it is active. */
+export interface Pack {
+  id: string;
+  title: string;
+  kind: 'sector' | 'cross-sector';
+  version: string;
+  /** The risk tier its rules run at. */
+  tier: 1 | 2 | 3;
+  /** Who signed it as its author, and as its approver. */
+  signatures: { author?: string; approver?: string };
+  /** Its tests: how many passed, and the names of any failing. */
+  tests: { passed: number; failed: string[] };
+  active: boolean;
+  /** The ids of the packs it needs. */
+  dependencies: string[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -983,6 +1000,13 @@ export interface DataSource {
   listCases(): Promise<CaseList>;
   /** What the egress monitor, the canary and the surface audit say now. */
   getSovereignty(): Promise<Sovereignty>;
+  /** The installed packs. */
+  listPacks(): Promise<Pack[]>;
+  /**
+   * Activates or deactivates a pack, giving it back with the ledger entry written. Activating one
+   * without its approver's signature, with a failing test or a missing dependency is refused.
+   */
+  setPackActive(id: string, active: boolean): Promise<{ pack: Pack; ledger: number }>;
   /** A case with its history, or undefined. */
   getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */
