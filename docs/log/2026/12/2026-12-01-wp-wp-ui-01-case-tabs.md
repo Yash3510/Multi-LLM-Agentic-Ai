@@ -44,6 +44,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-01-case-pag
 - `case.test.ts`, both tabs with their links and cards: failed (no Observations tab), then 7 passed.
 - `e2e/cases.spec.ts`, from the Observations tab to an evidence box: failed against the page before this change, then with the evidence tests 18 passed on desktop and tablet.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `931d4e8`, in a separate checkout set up as a fresh clone is (`uv sync --all-packages --locked`, `npm ci`):
+
+- `lint`: 244 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-01-case-page`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1495 files, 0 errors, 0 warnings. `web-test`: 99 files, 625 tests; tools 16 tests. `web-e2e`: 50 passed.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
