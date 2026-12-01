@@ -8,6 +8,7 @@
   import { m } from '$lib/i18n/generated/messages.js';
   import Button from '$lib/ui/components/Button.svelte';
   import ConfirmDialog from '$lib/ui/components/ConfirmDialog.svelte';
+  import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import Icon from '$lib/ui/icons/Icon.svelte';
@@ -80,7 +81,11 @@
           {#each packs as one (one.id)}
             <tr>
               <th scope="row"
-                ><span class="name"><Icon name="pack" size={16} />{one.title}</span></th
+                ><span class="name"
+                  ><Icon name="pack" size={16} /><Link href={`/packs/${encodeURIComponent(one.id)}`}
+                    >{one.title}</Link
+                  ></span
+                ></th
               >
               <td>{KINDS[one.kind]}</td>
               <td><code>{one.version}</code></td>

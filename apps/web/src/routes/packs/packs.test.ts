@@ -54,6 +54,11 @@ describe('the pack registry', () => {
       expect(checks.textContent).toContain(part);
   });
 
+  it("opens each pack's detail from its title", () => {
+    const { getByRole } = page(admin);
+    expect(getByRole('link', { name: 'Batch checks' }).getAttribute('href')).toBe('/packs/checks');
+  });
+
   it('asks before activating, naming the ledger entry, then shows a refusal with its reason', async () => {
     const refusal = "Batch checks has no approver's signature, so it can't be trusted.";
     vi.spyOn(data, 'setPackActive').mockRejectedValue(new Error(refusal));
