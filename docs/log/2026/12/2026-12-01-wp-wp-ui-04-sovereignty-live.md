@@ -48,6 +48,13 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-04-sovereig
 - `signoff.test.ts`, the receipt's count opening the Sovereignty page: failed, then 12 passed. The UI's and routes' unit tests together: 94 files, 525 passed.
 - `e2e/pitch-demo.spec.ts`, step 1: failed against the home page before this change (no pill), then with the sovereignty, cases, run view and sign-off tests 22 passed on desktop and tablet.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), on `8e2c505`, in a separate checkout set up as a fresh clone is:
+
+- `lint`: 246 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-04-sovereignty`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1506 files, 0 errors, 0 warnings. `web-test`: 102 files, 632 tests; tools 16 tests.
+- `web-e2e`: the first run had 53 passed and one timeout, `icons.spec.ts` waiting 30 s for `/ui`'s network to go quiet while the machine was busy with other work. Run again alone on the same commit: 54 passed.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
