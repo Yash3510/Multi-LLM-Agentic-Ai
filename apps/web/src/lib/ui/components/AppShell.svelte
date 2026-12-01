@@ -45,6 +45,7 @@
     // The pack names its subject; "Cases" is the stand-in pack's word until the switcher (M2).
     { href: '/cases', label: 'Cases', icon: 'subject' },
     { href: '/sovereignty', label: 'Sovereignty', icon: 'sovereignty' },
+    { href: '/packs', label: 'Packs', icon: 'pack' },
     { href: '/notes', label: 'Notes', icon: 'note' },
     ...(channelsOn
       ? [{ href: '/channels', label: 'Channels', icon: 'chats-circle' } as Destination]
