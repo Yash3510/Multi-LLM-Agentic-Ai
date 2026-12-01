@@ -745,6 +745,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-04, part 1 (`wp/WP-UI-04-sovereignty`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
 
+### WP-UI-13, part 1: the pack registry
+
+**In progress** on `wp/WP-UI-13-pack-registry`, stacked on WP-UI-04, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Step 10 of the build order, the first of M2; step 9, knowledge, waits, as the owner decided (2026-11-25). The switcher (part 2) and the pack detail (part 3) follow.
+
+**Goal:** the installed packs, whether each can be trusted, and which are active, at `/packs`.
+
+**Interface:**
+
+- `Pack` in `types.ts`: id, title, kind (sector or cross-sector), version, risk tier, its signatures (author and approver), its tests (passed, and the names of any failing), whether it is active, and the packs it depends on. `listPacks()` gives them; `setPackActive(id, active)` switches one and gives back the pack and the ledger entry it wrote (`pack.activate` or `pack.deactivate`). Activating a pack without its approver's signature, with a failing test or with a missing dependency is refused, saying why (§7.1).
+- `/packs`: the packs as a table at default density (the `pack` glyph and title, kind, version, risk tier, signatures, tests, active, dependencies). Activate and Deactivate ask for confirmation first, naming the ledger entry they write, and a refusal shows as an error with its reason. They show to an Admin only; the server decides in the end.
+- The shell gets a Packs destination.
+- The fake has four packs: Core, active; one ready to activate; one without its approver's signature; one with a failing test.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists its packs, activates one and gives the ledger entry, and refuses the unsigned and the failing ones with their reasons; the page shows each column, confirms before activating, and shows a refusal.
+- Playwright (`e2e/packs.spec.ts`): the shell's Packs opens the registry, and activating the ready pack asks, then shows it active with its ledger entry.
+
+**Ledger:** the backend writes `pack.activate` and `pack.deactivate`; the fake numbers them after the stored run's entry. **Neutrality:** no sector terms; the packs' names are neutral.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/packs/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/packs.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the switcher (part 2); the pack detail (part 3); installing or upgrading a pack (later); tests running live on activation.
+
+**Depends on:** WP-UI-04, part 2 (`wp/WP-UI-04-sovereignty-live`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
