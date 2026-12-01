@@ -801,6 +801,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-13, part 1 (`wp/WP-UI-13-pack-registry`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
 
+### WP-UI-13, part 3: the pack detail
+
+**In progress** on `wp/WP-UI-13-pack-detail`, stacked on WP-UI-13, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 10.
+
+**Goal:** what one pack contains and proves, at `/packs/[packId]`.
+
+**Interface:**
+
+- `PackDetail` in `types.ts`: a `Pack` with its locales, minimum profile and hash, its rules (id, parameter, limits, clause, effective date, last fired), its calculators (name, inputs, output), its named tests with their results, and its versions (version, hash, signers, ledger position). `getPack(id)` gives one, or none.
+- `/packs/[packId]`: a header with the title, version, risk tier, locales and minimum profile; tabs for Rules (a compact table with `pack@version` and the hash), Vocabulary, Calculators, Tests (a failing test named) and Versions. A tab with nothing in it says so.
+- The registry's pack titles open their detail.
+- The fake's Core detail is built from what it already holds: the stored run's rules and calculations, and its pack hash.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives Core's detail with its rules, calculators, tests and versions, and none for an unknown id; the page shows the header and each tab, and an empty tab says so.
+- Playwright (`e2e/packs.spec.ts`): from the registry to Core's detail, and its Versions tab.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/packs/` (`+page.svelte`, `[packId]/` with its page and test) and `e2e/packs.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** installing or upgrading a pack (later); tests running live; Pack Studio's editing (step 13).
+
+**Depends on:** WP-UI-13, part 2 (`wp/WP-UI-13-pack-switcher`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
