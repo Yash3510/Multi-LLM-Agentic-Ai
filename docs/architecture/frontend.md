@@ -689,6 +689,35 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-01, part 3 (`wp/WP-UI-01-case-page`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
 
+### WP-UI-04, part 1: the Sovereignty page
+
+**In progress** on `wp/WP-UI-04-sovereignty`, stacked on WP-UI-01, part 4, with no pull request for now (the owner asked for none, 2026-11-30). Step 8 of the build order; the compact sovereignty view on receipts, the live count and the pitch demo's first step follow in part 2.
+
+**Goal:** show that nothing is leaving the building, at `/sovereignty`.
+
+**Interface:**
+
+- `Sovereignty` in `types.ts`: the external connections counted (none given when the egress monitor isn't running) and when it last sampled; the canary's last result and time; the surface audit, each surface with its verdict, and when it ran; whether outbound traffic is denied by default; and any connector or web broker switched on, with where it may reach. `getSovereignty()` gives it.
+- `/sovereignty`: the sovereignty view, large: the count with the `sovereignty` glyph (`globe-simple-x`), the canary's result and the last sample's time; the surface audit as a list with each verdict's `StatusMark`; the default-deny state; connectors switched on, in amber with their destinations. A monitor that isn't running says "could not check", never zero.
+- The shell gets a Sovereignty destination, and the egress indicator links to the page.
+- The icon registry follows the design system: `sovereignty` is `globe-simple-x`, and `subject` is `cube-focus` (`cube` is banned).
+- The fake: no external connections, the canary blocked, every surface passing, default deny on, no connectors.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives its sovereignty; the page shows the count, the canary, the audit and the firewall, says "could not check" without a count, and shows a connector in amber.
+- Playwright (`e2e/sovereignty.spec.ts`): the shell's Sovereignty opens the page, with no external connections and the canary blocked.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/sovereignty/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte`, `EgressIndicator.svelte`, `src/lib/ui/icons/registry.json` and `e2e/sovereignty.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the compact view on receipts, the live count and polling, Admin's re-running of the canary and the audit, and the pitch demo's first step (part 2); the loading state.
+
+**Depends on:** WP-UI-01, part 4 (`wp/WP-UI-01-case-tabs`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
