@@ -662,6 +662,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-01, part 2 (`wp/WP-UI-01-cases`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### WP-UI-01, part 4: the case's observations and deliverables
+
+**In progress** on `wp/WP-UI-01-case-tabs`, stacked on WP-UI-01, part 3, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 7 (cases).
+
+**Goal:** the case page's Observations and Deliverables tabs, at `/cases/[caseId]`.
+
+**Interface:**
+
+- A `Case` gains its `observations`, each with the evidence and box it was read from, the parameter, the value and unit, and the rule that judged it with its verdict, and its `deliverables`, as file cards (`FileInfo`).
+- Observations: a compact table (parameter, value and unit linking to its evidence box, rule applied, verdict). Deliverables: the run's deliverables as file cards.
+- The fake's `CASE-0142` joins its evidence's observations with the stored run's verdicts, and takes its deliverables from the stored run's receipt, so neither is written twice.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives `CASE-0142`'s observations with their rules and verdicts, and its deliverables; the page shows both tabs with their links and cards.
+- Playwright (`e2e/cases.spec.ts`): from `CASE-0142`'s Observations tab to an evidence box.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/cases/[caseId]/` (`+page.svelte` and its test) and `e2e/cases.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** revision cards with each version's diff (one version per deliverable in the fake); opening a deliverable; "Add evidence".
+
+**Depends on:** WP-UI-01, part 3 (`wp/WP-UI-01-case-page`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
