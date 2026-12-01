@@ -1,12 +1,14 @@
 <script lang="ts">
   // The case page (web-screens.md, /cases/[caseId]; WP-UI-01, part 3): a subject's history in one
   // place. The header names it, the history says what happened when, and the tabs hold its
-  // evidence and its runs, each opening where it lives.
+  // evidence, what was read and how it was judged, its runs and its deliverables.
   import type { CaseEvent } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
+  import FileCard from '$lib/ui/components/FileCard.svelte';
   import Link from '$lib/ui/components/Link.svelte';
+  import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
   import Tabs from '$lib/ui/components/Tabs.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import { formatDateTime } from '$lib/ui/format';
@@ -18,6 +20,8 @@
   const found = $derived(data.case);
   let tab = $state('evidence');
   const OUTCOMES = { released: 'Released', withheld: 'Withheld' };
+  const reading = (one: { value: string; unit?: string }) =>
+    [one.value, one.unit].filter(Boolean).join(' ');
   const opens = (event: CaseEvent) =>
     event.runId
       ? (`/runs/${encodeURIComponent(event.runId)}` as const)
@@ -68,7 +72,9 @@
       bind:value={tab}
       tabs={[
         { value: 'evidence', label: 'Evidence', count: found.evidence.length },
+        { value: 'observations', label: 'Observations', count: found.observations.length },
         { value: 'runs', label: 'Runs', count: found.runs.length },
+        { value: 'deliverables', label: 'Deliverables', count: found.deliverables.length },
       ]}
     >
       {#snippet panel(item)}
@@ -90,6 +96,54 @@
               title="No evidence yet"
               detail="Evidence added to this case shows here, with what was read from it."
             />
+          {/if}
+        {:else if item.value === 'observations'}
+          {#if found.observations.length}
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Parameter</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Rule</th>
+                    <th scope="col">Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each found.observations as one (`${one.evidenceId} ${one.index}`)}
+                    <tr>
+                      <th scope="row">{one.parameter}</th>
+                      <td>
+                        <Link
+                          href={`/evidence/${encodeURIComponent(one.evidenceId)}?box=${one.index}`}
+                          >{reading(one)}</Link
+                        >
+                      </td>
+                      <td>
+                        {#if one.rule}<code>{one.rule}</code>{:else}<span class="quiet"
+                            >No rule</span
+                          >{/if}
+                      </td>
+                      <td
+                        >{#if one.verdict}<StatusMark
+                            verdict={RULE_VERDICTS[one.verdict]}
+                          />{/if}</td
+                      >
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {:else}
+            <p class="quiet">Nothing has been read on this case yet.</p>
+          {/if}
+        {:else if item.value === 'deliverables'}
+          {#if found.deliverables.length}
+            <ul class="cards">
+              {#each found.deliverables as file, index (index)}<li><FileCard {file} /></li>{/each}
+            </ul>
+          {:else}
+            <p class="quiet">No deliverables yet.</p>
           {/if}
         {:else if found.runs.length}
           <ul class="items">
@@ -188,5 +242,38 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .scroll {
+    overflow-x: auto;
+  }
+
+  /* Observations as a compact table (design system: 28 px rows, small type). */
+  table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-small);
+  }
+
+  th,
+  td {
+    block-size: 28px;
+    padding: var(--spacing-1) var(--spacing-2);
+    border-block-end: 1px solid var(--color-line-1);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  thead th {
+    color: var(--color-ink-3);
+  }
+
+  .cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 </style>

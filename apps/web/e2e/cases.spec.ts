@@ -27,3 +27,17 @@ test('a case opens from the list, and its Runs tab opens the run view', async ({
     .click();
   await expect(page).toHaveURL(/\/runs\/run-0142$/);
 });
+
+test("a case's Observations tab opens the evidence box an observation was read from", async ({
+  page,
+}) => {
+  await page.goto('/cases/case-0142');
+  await page.getByRole('tab', { name: /^Observations/ }).click();
+  await expect(page.getByRole('row', { name: /^Duration/ })).toContainText('Review');
+  await page.getByRole('tabpanel').getByRole('link', { name: '42 s' }).click();
+  await expect(page).toHaveURL(/\/evidence\/ev-0142-2\?box=3$/);
+  await expect(page.getByRole('button', { name: 'Box 3: Duration, 42 s' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});

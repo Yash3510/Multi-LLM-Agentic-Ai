@@ -67,6 +67,38 @@ describe('the case page', () => {
     expect(getByText(/^Released · /)).toBeTruthy();
   });
 
+  it('lists observations with their rule and verdict, each opening its box, and deliverables as file cards', async () => {
+    const withMore: Case = {
+      ...found,
+      observations: [
+        {
+          evidenceId: 'ev 1',
+          index: 2,
+          parameter: 'Ratio',
+          value: '82.5',
+          unit: '%',
+          rule: 'R2',
+          verdict: 'PASS',
+        },
+        { evidenceId: 'ev 1', index: 1, parameter: 'Batch', value: 'Second' },
+      ],
+      deliverables: [
+        { name: 'CASE-0142 answer.docx', kind: 'docx', size: 18874, hash: 'abc', state: 'ready' },
+      ],
+    };
+    const { getByRole, getByText } = page(withMore);
+    await fireEvent.click(getByRole('tab', { name: /^Observations/ }));
+    const ratio = getByRole('row', { name: /^Ratio/ });
+    expect(ratio.textContent).toContain('R2');
+    expect(ratio.textContent).toContain('Pass');
+    expect(getByRole('link', { name: '82.5 %' }).getAttribute('href')).toBe(
+      '/evidence/ev%201?box=2',
+    );
+    expect(getByRole('row', { name: /^Batch/ }).textContent).toContain('No rule');
+    await fireEvent.click(getByRole('tab', { name: /^Deliverables/ }));
+    expect(getByText('CASE-0142 answer.docx')).toBeTruthy();
+  });
+
   it('says when a case has no evidence yet', () => {
     const { getByText } = page({ ...found, timeline: [], evidence: [], runs: [] });
     expect(getByText('No evidence yet')).toBeTruthy();
