@@ -553,6 +553,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: a pack refused because it is unsigned or a test fails (§7.1), with which test; a dependency missing.
   - live: tests running on activation.
   - decided: active packs; each activation is in the ledger.
+- **Built so far** ([WP-UI-13, part 1](frontend.md#wp-ui-13-part-1-the-pack-registry)), on the fake source: the packs as a table (the `pack` glyph and title, kind, version, risk tier, signatures, tests, active, what each needs); an Admin's Activate and Deactivate after a question naming the ledger entry, with the entry written or the refusal's reason shown; the shell's Packs destination. Not yet: the empty, loading and live states (tests running on activation).
 - **Milestone:** M2 (§11.2 puts the full registry page in Phase 3; the M2 version lists and activates only, see the open questions). **Demo step:** 3. **Tablet:** no.
 
 ### Pack switcher (in the shell)

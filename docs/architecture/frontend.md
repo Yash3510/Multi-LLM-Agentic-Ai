@@ -747,7 +747,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-13, part 1: the pack registry
 
-**In progress** on `wp/WP-UI-13-pack-registry`, stacked on WP-UI-04, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Step 10 of the build order, the first of M2; step 9, knowledge, waits, as the owner decided (2026-11-25). The switcher (part 2) and the pack detail (part 3) follow.
+**Built** on `wp/WP-UI-13-pack-registry`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-13-pack-registry.md)), stacked on WP-UI-04, part 2; the owner asked for no pull requests for now (2026-11-30). Step 10 of the build order, the first of M2; step 9, knowledge, waits, as the owner decided (2026-11-25). The switcher (part 2) and the pack detail (part 3) follow.
 
 **Goal:** the installed packs, whether each can be trusted, and which are active, at `/packs`.
 
