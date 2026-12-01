@@ -7,7 +7,7 @@
   import { ends, watchRun } from '$lib/data/runs';
   import { m } from '$lib/i18n/generated/messages.js';
   import Composer from '$lib/ui/components/Composer.svelte';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import IconButton from '$lib/ui/components/IconButton.svelte';
   import ResponseMessage from '$lib/ui/components/ResponseMessage.svelte';
   import SignOffPanel from '$lib/ui/components/SignOffPanel.svelte';
@@ -133,7 +133,7 @@
 <div class="chat">
   <TopBar title={chat?.title} onchatactions={() => {}}>
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
       <IconButton icon="controls" label={m.shell_controls()} />
     {/snippet}
   </TopBar>

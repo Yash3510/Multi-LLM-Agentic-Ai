@@ -1,6 +1,6 @@
 import { render } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
-import type { Sovereignty } from '$lib/data';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { data, type Sovereignty } from '$lib/data';
 import { formatDateTime } from '$lib/ui/format';
 import Page from './+page.svelte';
 
@@ -20,6 +20,17 @@ const page = (shown: Sovereignty) =>
   render(Page, { props: { data: { sovereignty: shown, user: undefined, chats: [] }, params: {} } });
 
 describe('the Sovereignty page', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('follows the live count as new samples arrive', async () => {
+    vi.spyOn(data, 'getSovereignty').mockResolvedValue({ ...state, external: 2 });
+    const { getByRole, findByText } = page(state);
+    expect(getByRole('region', { name: 'Sovereignty view' }).textContent).toContain(
+      '0 external connections',
+    );
+    expect(await findByText('2 external connections')).toBeTruthy();
+  });
+
   it('shows the count, the canary, the last sample, the surface audit and the firewall', () => {
     const { getByRole, getByText } = page(state);
     const view = getByRole('region', { name: 'Sovereignty view' });

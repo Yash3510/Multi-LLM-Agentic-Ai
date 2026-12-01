@@ -3,7 +3,7 @@
   // run, verdict by verdict, with every calculation step and the authority result. The Rule Engine
   // decides; the model never issues a verdict.
   import { m } from '$lib/i18n/generated/messages.js';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import IconButton from '$lib/ui/components/IconButton.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
@@ -24,7 +24,7 @@
 <div class="assessment">
   <TopBar title="Assessment">
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
   <div class="page">

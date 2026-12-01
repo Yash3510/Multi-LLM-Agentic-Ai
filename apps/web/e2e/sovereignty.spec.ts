@@ -6,7 +6,7 @@ test("the shell's Sovereignty opens the page: no external connections, the canar
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Sovereignty' }).click();
+  await page.getByRole('link', { name: 'Sovereignty', exact: true }).click();
   await expect(page).toHaveURL(/\/sovereignty$/);
   const view = page.getByRole('region', { name: 'Sovereignty view' });
   await expect(view).toContainText('0 external connections');

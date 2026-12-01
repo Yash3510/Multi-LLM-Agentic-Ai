@@ -4,7 +4,7 @@
   // evidence, what was read and how it was judged, its runs and its deliverables.
   import type { CaseEvent } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
   import FileCard from '$lib/ui/components/FileCard.svelte';
   import Link from '$lib/ui/components/Link.svelte';
@@ -35,7 +35,7 @@
 <div class="case">
   <TopBar title={found.identifier}>
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
   <div class="page">

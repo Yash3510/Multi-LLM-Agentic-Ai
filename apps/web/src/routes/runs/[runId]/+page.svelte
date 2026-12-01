@@ -23,7 +23,7 @@
   import Button from '$lib/ui/components/Button.svelte';
   import CitationDialog from '$lib/ui/components/CitationDialog.svelte';
   import DetailsPanel from '$lib/ui/components/DetailsPanel.svelte';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import InlineAlert from '$lib/ui/components/InlineAlert.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import ReceiptStrip from '$lib/ui/components/ReceiptStrip.svelte';
@@ -169,7 +169,7 @@
 <div class="run-view">
   <TopBar title={data.run.question}>
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
 

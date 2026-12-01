@@ -3,16 +3,25 @@
   // the building. A monitor that isn't running says it could not check, never zero; anything
   // switched on that could reach out shows in amber with where it may reach.
   import { m } from '$lib/i18n/generated/messages.js';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import { formatDateTime } from '$lib/ui/format';
+  import { live, watchSovereignty } from '$lib/ui/sovereignty.svelte';
   import Icon from '$lib/ui/icons/Icon.svelte';
+  import { untrack } from 'svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
-  const facts = $derived(data.sovereignty);
+  // The page starts from what it loaded, then takes each answer the live store gets after it
+  // opened; an answer already in the store when it opened may be older than the load.
+  let facts = $state(untrack(() => data.sovereignty));
+  const before = untrack(() => live.facts);
+  $effect(() => watchSovereignty());
+  $effect(() => {
+    if (live.facts && live.facts !== before) facts = live.facts;
+  });
 </script>
 
 <svelte:head><title>{`Sovereignty / ${m.app_name()}`}</title></svelte:head>
@@ -20,7 +29,7 @@
 <div class="sovereignty">
   <TopBar title="Sovereignty">
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
   <div class="page">

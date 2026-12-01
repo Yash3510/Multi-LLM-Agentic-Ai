@@ -2,7 +2,7 @@
   // The case list (web-screens.md, /cases; WP-UI-01, part 2): find a subject and its case. The
   // pack names its subject, so the page says "Cases" only because the pack does.
   import { m } from '$lib/i18n/generated/messages.js';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import SegmentedControl from '$lib/ui/components/SegmentedControl.svelte';
@@ -25,7 +25,7 @@
 <div class="cases">
   <TopBar title={subject.many}>
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
   <div class="page">

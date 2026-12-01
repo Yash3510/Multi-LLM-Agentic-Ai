@@ -6,7 +6,7 @@
   import { m } from '$lib/i18n/generated/messages.js';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import Composer from '$lib/ui/components/Composer.svelte';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import IconButton from '$lib/ui/components/IconButton.svelte';
   import Logomark from '$lib/ui/components/Logomark.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
@@ -38,7 +38,7 @@
   {#snippet end()}
     <IconButton icon="temporary-chat" label={m.shell_temporary_chat()} />
     <!-- Shows once the egress API answers a poll (own-4ce look S2). -->
-    <EgressIndicator />
+    <LiveEgress />
     <IconButton icon="controls" label={m.shell_controls()} />
   {/snippet}
 </TopBar>
