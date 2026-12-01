@@ -23,7 +23,7 @@ tags: [4ce, log, frontend]
 
 ## Why
 
-Step 4 of the plan's build order (web-screens.md, `/cases`: "find a `<Subject>` and its case"). The first of step 4's two parts. The owner asked for no pull requests for now (2026-11-30), so this branch has none.
+Step 7 of the build order (web-screens.md, `/cases`: "find a `<Subject>` and its case"). The first of its parts. The owner asked for no pull requests for now (2026-11-30), so this branch has none.
 
 ## Files
 

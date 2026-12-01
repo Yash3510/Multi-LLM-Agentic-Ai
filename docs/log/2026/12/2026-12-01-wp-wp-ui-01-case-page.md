@@ -25,7 +25,7 @@ tags: [4ce, log, frontend]
 
 ## Why
 
-Step 4 of the plan's build order (web-screens.md, `/cases/[caseId]`: "a `<Subject>`'s history in one place"). Building the timeline showed that the fake named R2 two ways and dated the case away from its own run. The owner asked for no pull requests for now (2026-11-30), so this branch has none.
+Step 7 of the build order (web-screens.md, `/cases/[caseId]`: "a `<Subject>`'s history in one place"). Building the timeline showed that the fake named R2 two ways and dated the case away from its own run. The owner asked for no pull requests for now (2026-11-30), so this branch has none.
 
 ## Files
 

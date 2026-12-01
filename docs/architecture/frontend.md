@@ -608,7 +608,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-01, part 2: the case list
 
-**Built** on `wp/WP-UI-01-cases`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-01-cases.md)), stacked on WP-UI-08, part 2; the owner asked for no pull requests for now (2026-11-30). Step 4 of the plan, in two parts: the case list, then the case page (part 3).
+**Built** on `wp/WP-UI-01-cases`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-01-cases.md)), stacked on WP-UI-08, part 2; the owner asked for no pull requests for now (2026-11-30). Step 7 of the build order (cases), in parts: the case list, then the case page (part 3).
 
 **Goal:** find a `<Subject>` and its case at `/cases`.
 
