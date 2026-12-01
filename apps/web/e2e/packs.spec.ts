@@ -15,3 +15,21 @@ test("the shell's Packs opens the registry, and activating the ready pack asks f
   await expect(page.getByText(/^Batch checks is active: ledger entry 1043/)).toBeVisible();
   await expect(page.getByRole('row', { name: /^Batch checks/ })).toContainText('Active');
 });
+
+test("choosing an activated pack in the switcher turns the shell's Cases into its word", async ({
+  page,
+}) => {
+  await page.goto('/packs');
+  await page.getByRole('button', { name: 'Activate Batch checks' }).click();
+  await page.getByRole('button', { name: 'Activate', exact: true }).click();
+  await expect(page.getByText(/^Batch checks is active/)).toBeVisible();
+  // The switcher sits in the open sidebar.
+  await page.getByRole('button', { name: 'Open Sidebar' }).click();
+  await page.getByRole('button', { name: 'Core · tier 1' }).click();
+  await page.getByRole('menuitemradio', { name: 'Batch checks · tier 2' }).click();
+  const batches = page.getByRole('link', { name: 'Batches', exact: true });
+  await expect(batches).toBeVisible();
+  await batches.click();
+  await expect(page).toHaveURL(/\/cases$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Batches' })).toBeAttached();
+});
