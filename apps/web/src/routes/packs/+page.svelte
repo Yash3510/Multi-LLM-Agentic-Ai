@@ -11,6 +11,7 @@
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import Icon from '$lib/ui/icons/Icon.svelte';
+  import { loadWorkingPack } from '$lib/ui/working-pack.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -28,6 +29,8 @@
     try {
       const done = await source.setPackActive(ask.pack.id, ask.active);
       packs = packs.map((one) => (one.id === done.pack.id ? done.pack : one));
+      // The switcher lists the active packs, so it asks again.
+      void loadWorkingPack();
       const entry = ask.active ? 'pack.activate' : 'pack.deactivate';
       const state = done.pack.active ? 'active' : 'not active';
       outcome = {

@@ -19,6 +19,9 @@
   import UserMenu from './UserMenu.svelte';
   import { provideOpenSettings } from '$lib/ui/settings-context';
   import { toast } from '$lib/ui/toast.svelte';
+  import { DURATION, fade } from '$lib/ui/motion.svelte';
+  import { working } from '$lib/ui/working-pack.svelte';
+  import PackSwitcher from './PackSwitcher.svelte';
 
   let {
     children,
@@ -42,8 +45,8 @@
   void source.getAdminSettings('general').then((values) => (features = values));
   const channelsOn = $derived(features.ENABLE_CHANNELS === true);
   const DESTINATIONS: Destination[] = $derived([
-    // The pack names its subject; "Cases" is the stand-in pack's word until the switcher (M2).
-    { href: '/cases', label: 'Cases', icon: 'subject' },
+    // The pack names its subject: the destination takes the working pack's word.
+    { href: '/cases', label: working.pack?.vocabulary.subject.many ?? 'Cases', icon: 'subject' },
     { href: '/sovereignty', label: 'Sovereignty', icon: 'sovereignty' },
     { href: '/packs', label: 'Packs', icon: 'pack' },
     { href: '/notes', label: 'Notes', icon: 'note' },
@@ -111,6 +114,7 @@
       menuOpen = true;
     }}
   >
+    <PackSwitcher />
     <div class="section">
       <span class="section-label">Folders</span>
       <button type="button" class="section-action" aria-label="New Folder" title="New Folder">
@@ -164,7 +168,12 @@
     </div>
   </Sidebar>
   <main id="main" class="main">
-    {@render children()}
+    <!-- One crossfade when the working pack changes, so its words swap in place. -->
+    {#key working.swaps}
+      <div class="swap" in:fade={{ duration: DURATION.slow }}>
+        {@render children()}
+      </div>
+    {/key}
   </main>
 </div>
 
@@ -220,6 +229,13 @@
     flex-direction: column;
     min-inline-size: 0;
     overflow-y: auto;
+  }
+
+  .swap {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-block-size: 0;
   }
 
   /* Section headers (layout look §4.1): 24 px rows, 12 px muted labels, 28 px actions. */
