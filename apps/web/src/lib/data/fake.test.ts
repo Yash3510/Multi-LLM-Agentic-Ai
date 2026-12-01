@@ -335,6 +335,26 @@ describe('fake source', () => {
     expect((await source.listCases()).subject).toEqual({ one: 'Batch', many: 'Batches' });
   });
 
+  it("gives Core's detail: the stored run's rules, its calculators, tests and versions", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const core = await source.getPack('core');
+    expect(core).toMatchObject({ title: 'Core', locales: ['en', 'hi'], profile: 'Small' });
+    expect(core?.rules.map((one) => one.id)).toEqual(['R2', 'R3', 'R4', 'R5', 'R6']);
+    expect(core?.rules[0]).toMatchObject({
+      parameter: 'Ratio',
+      limits: 'Up to 85 %',
+      clause: '2.1',
+    });
+    expect(core?.calculators.map((one) => one.name)).toEqual([
+      'Margin to the limit',
+      'Duration in minutes',
+    ]);
+    expect(core?.versions.map((one) => one.version)).toEqual(['1.0.0', '0.9.0']);
+    expect(core?.hash).toBe(core?.versions[0]?.hash);
+    expect((await source.getPack('document-checks'))?.calculators).toEqual([]);
+    expect(await source.getPack('nope')).toBeUndefined();
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>

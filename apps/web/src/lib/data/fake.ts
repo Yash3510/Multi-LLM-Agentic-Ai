@@ -671,6 +671,15 @@ const CASE_DETAIL: Record<
   },
 };
 
+/** Each pack's hash, and Core's previous version's; Core's own is the receipt's (PACK). */
+const PACK_HASHES: Record<string, string> = {
+  core: PACK.hash,
+  previous: 'a07c3e91d25b4f86c1e0937ab45d2c8f6e19b70d34a8c52e9f1b6d03c7a4e82b',
+  'batch-checks': '5e2b9c04a7f13d68e0b4c91f2a7d36e8b5c0f9142d6a3e7b80c1f45d9a2e63b7',
+  'document-checks': 'c39d1a76e04b25f8a9c3d6e17b2f40a85d93c6e1f07b4a28c5e9d03b6f1a74e2',
+  'dimension-checks': '8f4a2d61c9e03b75a1d8f46c2e9b03a7d5f16c84e2b9a07d3c6f15e8a04b29d6',
+};
+
 /** The installed packs: Core active, one ready, one without its approver, one failing a test. */
 const PACKS: Pack[] = [
   {
@@ -2095,6 +2104,52 @@ export function createFakeSource({
     },
     async listPacks() {
       return structuredClone(packs);
+    },
+    async getPack(id) {
+      const found = packs.find((one) => one.id === id);
+      if (!found) return undefined;
+      // Core's detail is what the stored run used: its rules, its calculations and its hash.
+      const core = found.id === 'core';
+      const assessment = ASSESSMENTS[0];
+      const signers = [found.signatures.author, found.signatures.approver].filter(
+        (one): one is string => Boolean(one),
+      );
+      return structuredClone({
+        ...found,
+        locales: ['en', 'hi'],
+        profile: core ? 'Small' : 'Medium',
+        hash: PACK_HASHES[found.id] ?? PACK.hash,
+        rules: core
+          ? (assessment?.verdicts ?? []).map((one) => ({
+              id: one.rule,
+              parameter: one.parameter,
+              limits: one.limits ?? '',
+              clause: one.clause,
+              effective: '2026-10-01',
+              lastFired: hoursAgo(1.99).toISOString(),
+            }))
+          : [],
+        calculators: core
+          ? (assessment?.calculations ?? []).map((one) => ({
+              name: one.name,
+              inputs: one.inputs.map((input) => input.name),
+              output: one.output.unit ?? '',
+            }))
+          : [],
+        versions: core
+          ? [
+              { version: '1.0.0', hash: PACK.hash, signers, ledger: 1001 },
+              { version: '0.9.0', hash: PACK_HASHES.previous ?? PACK.hash, signers, ledger: 980 },
+            ]
+          : [
+              {
+                version: found.version,
+                hash: PACK_HASHES[found.id] ?? PACK.hash,
+                signers,
+                ledger: 1010,
+              },
+            ],
+      });
     },
     async setPackActive(id, active) {
       const found = packs.find((one) => one.id === id);

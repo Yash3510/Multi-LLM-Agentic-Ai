@@ -204,6 +204,26 @@ export interface Pack {
   vocabulary: { subject: { one: string; many: string } };
 }
 
+/** One pack in full: its manifest, rules, calculators and versions. */
+export interface PackDetail extends Pack {
+  locales: string[];
+  /** The smallest hardware profile it runs on. */
+  profile: string;
+  hash: string;
+  rules: {
+    id: string;
+    parameter: string;
+    limits: string;
+    clause: string;
+    /** When the rule took effect (an ISO date), and when it last decided a run. */
+    effective: string;
+    lastFired?: string;
+  }[];
+  calculators: { name: string; inputs: string[]; output: string }[];
+  /** Each signed version, newest first, with its hash, signers and ledger position. */
+  versions: { version: string; hash: string; signers: string[]; ledger: number }[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -1004,6 +1024,8 @@ export interface DataSource {
   getSovereignty(): Promise<Sovereignty>;
   /** The installed packs. */
   listPacks(): Promise<Pack[]>;
+  /** One pack in full, or undefined. */
+  getPack(id: string): Promise<PackDetail | undefined>;
   /**
    * Activates or deactivates a pack, giving it back with the ledger entry written. Activating one
    * without its approver's signature, with a failing test or a missing dependency is refused.
