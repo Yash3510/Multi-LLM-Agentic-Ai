@@ -323,6 +323,18 @@ describe('fake source', () => {
     await expect(source.setPackActive('nope', true)).rejects.toThrow();
   });
 
+  it('switches the working pack, the case list taking its word, and refuses an inactive pack', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect((await source.getWorkingPack()).id).toBe('core');
+    expect((await source.listCases()).subject).toEqual({ one: 'Case', many: 'Cases' });
+    await expect(source.setWorkingPack('batch-checks')).rejects.toThrow(/not active/);
+    await source.setPackActive('batch-checks', true);
+    const chosen = await source.setWorkingPack('batch-checks');
+    expect(chosen.vocabulary.subject).toEqual({ one: 'Batch', many: 'Batches' });
+    expect((await source.getWorkingPack()).id).toBe('batch-checks');
+    expect((await source.listCases()).subject).toEqual({ one: 'Batch', many: 'Batches' });
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>

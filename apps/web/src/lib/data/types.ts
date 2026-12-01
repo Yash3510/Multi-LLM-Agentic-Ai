@@ -200,6 +200,8 @@ export interface Pack {
   active: boolean;
   /** The ids of the packs it needs. */
   dependencies: string[];
+  /** The words its screens use, for now its word for the subject. */
+  vocabulary: { subject: { one: string; many: string } };
 }
 
 /** A piece of evidence as read: its pages and what was read off them. */
@@ -1007,6 +1009,10 @@ export interface DataSource {
    * without its approver's signature, with a failing test or a missing dependency is refused.
    */
   setPackActive(id: string, active: boolean): Promise<{ pack: Pack; ledger: number }>;
+  /** The working pack, whose words the screens use. */
+  getWorkingPack(): Promise<Pack>;
+  /** Makes an active pack the working pack; an inactive one is refused. */
+  setWorkingPack(id: string): Promise<Pack>;
   /** A case with its history, or undefined. */
   getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */

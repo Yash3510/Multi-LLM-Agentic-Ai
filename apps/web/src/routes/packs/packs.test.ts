@@ -7,6 +7,7 @@ const packs: Pack[] = [
   {
     id: 'core',
     title: 'Core',
+    vocabulary: { subject: { one: 'Case', many: 'Cases' } },
     kind: 'cross-sector',
     version: '1.0.0',
     tier: 1,
@@ -18,6 +19,7 @@ const packs: Pack[] = [
   {
     id: 'checks',
     title: 'Batch checks',
+    vocabulary: { subject: { one: 'Batch', many: 'Batches' } },
     kind: 'sector',
     version: '0.3.0',
     tier: 2,

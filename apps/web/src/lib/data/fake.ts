@@ -676,6 +676,7 @@ const PACKS: Pack[] = [
   {
     id: 'core',
     title: 'Core',
+    vocabulary: { subject: { one: 'Case', many: 'Cases' } },
     kind: 'cross-sector',
     version: PACK.version,
     tier: 1,
@@ -687,6 +688,7 @@ const PACKS: Pack[] = [
   {
     id: 'batch-checks',
     title: 'Batch checks',
+    vocabulary: { subject: { one: 'Batch', many: 'Batches' } },
     kind: 'sector',
     version: '0.3.0',
     tier: 2,
@@ -698,6 +700,7 @@ const PACKS: Pack[] = [
   {
     id: 'document-checks',
     title: 'Document checks',
+    vocabulary: { subject: { one: 'Document', many: 'Documents' } },
     kind: 'sector',
     version: '0.1.0',
     tier: 2,
@@ -709,6 +712,7 @@ const PACKS: Pack[] = [
   {
     id: 'dimension-checks',
     title: 'Dimension checks',
+    vocabulary: { subject: { one: 'Part', many: 'Parts' } },
     kind: 'cross-sector',
     version: '0.2.1',
     tier: 3,
@@ -1082,6 +1086,8 @@ export function createFakeSource({
   const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
   // This source's own packs, and the last ledger entry written (the stored run's is 1042).
   const packs = structuredClone(PACKS);
+  let workingId = 'core';
+  const workingPack = () => packs.find((one) => one.id === workingId) ?? packs[0];
   let lastEntry = 1042;
   // This source's own copy of the evidence, so a verification lasts until the page reloads.
   const evidence = structuredClone(EVIDENCE);
@@ -2108,6 +2114,18 @@ export function createFakeSource({
       lastEntry += 1;
       return { pack: structuredClone(found), ledger: lastEntry };
     },
+    async getWorkingPack() {
+      const found = workingPack();
+      if (!found) throw new Error('No pack is installed.');
+      return structuredClone(found);
+    },
+    async setWorkingPack(id) {
+      const found = packs.find((one) => one.id === id);
+      if (!found) throw new Error('That pack is not installed.');
+      if (!found.active) throw new Error(`${found.title} is not active.`);
+      workingId = id;
+      return structuredClone(found);
+    },
     async getSovereignty() {
       // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.
       return {
@@ -2126,7 +2144,11 @@ export function createFakeSource({
       };
     },
     async listCases() {
-      return structuredClone(CASES);
+      // The pack names its subject: the list takes the working pack's word.
+      return structuredClone({
+        ...CASES,
+        subject: workingPack()?.vocabulary.subject ?? CASES.subject,
+      });
     },
     async getCase(id) {
       const summary = CASES.cases.find((one) => one.id === id);
