@@ -108,6 +108,10 @@ describe('ReceiptStrip', () => {
     expect(container.querySelector('[data-label="grounded"]')?.getAttribute('title')).toBe(
       'Cited: Rule R2 · Ratio',
     );
+    // The compact sovereignty view: the count opens the Sovereignty page.
+    expect(getByRole('link', { name: /0 external calls, observed/ }).getAttribute('href')).toBe(
+      '/sovereignty',
+    );
   });
 
   it('lists every deliverable, even two files with the same content', () => {

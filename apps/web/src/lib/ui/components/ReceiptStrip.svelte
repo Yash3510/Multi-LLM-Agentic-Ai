@@ -6,6 +6,7 @@
   import { formatStageTime } from '$lib/data/stages';
   import FileCard from './FileCard.svelte';
   import RevisionCard from './RevisionCard.svelte';
+  import { resolve } from '$app/paths';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { COPY_HOLD_MS, writeClipboard } from './clipboard';
 
@@ -66,9 +67,10 @@
     {/if}
     <span class="label"><b>{formatStageTime(receipt.seconds * 1000)}</b> working</span>
     {#if receipt.externalCalls !== undefined}
-      <span class="label"
-        ><b>{receipt.externalCalls}</b>
-        {receipt.externalCalls === 1 ? 'external call' : 'external calls'}, observed</span
+      <!-- The compact sovereignty view (web-screens.md): the run's count, opening the page. -->
+      <a class="label sovereignty" href={resolve('/sovereignty')}
+        ><Icon name="sovereignty" size={14} /><b>{receipt.externalCalls}</b>
+        {receipt.externalCalls === 1 ? 'external call' : 'external calls'}, observed</a
       >
     {/if}
     <button
@@ -213,14 +215,14 @@
     border-style: dashed;
   }
 
-  :is(.fingerprint, .audit) {
+  :is(.fingerprint, .audit, .sovereignty) {
     transition:
       background-color var(--duration-interact) var(--ease-standard),
       border-color var(--duration-interact) var(--ease-standard),
       color var(--duration-interact) var(--ease-standard);
   }
 
-  .fingerprint:hover {
+  :is(.fingerprint, .sovereignty):hover {
     border-color: var(--color-line-2);
     background-color: var(--color-surface-hover);
     color: var(--color-ink-1);
@@ -241,7 +243,7 @@
     color: var(--color-white);
   }
 
-  :is(.fingerprint, .audit):focus-visible {
+  :is(.fingerprint, .audit, .sovereignty):focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);
   }
