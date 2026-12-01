@@ -718,6 +718,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-01, part 4 (`wp/WP-UI-01-case-tabs`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
 
+### WP-UI-04, part 2: sovereignty kept live, on receipts, and the pitch demo's first step
+
+**In progress** on `wp/WP-UI-04-sovereignty-live`, stacked on WP-UI-04, part 1, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 8.
+
+**Goal:** the sovereignty facts kept current wherever they show, the compact view on every receipt, and the pitch demo as a browser test, starting with its first step.
+
+**Interface:**
+
+- A live sovereignty store asks the data source every 3 seconds while anything shows it, and stops when nothing does. The Sovereignty page's count and last sample follow it, and a wrapper gives the egress pill in each top bar the live count; the pill itself stays presentational, as its caller polls.
+- The receipt strip's external-calls line is the compact sovereignty view: the `sovereignty` glyph and the count, linking to the Sovereignty page.
+- `e2e/pitch-demo.spec.ts`, the pitch demo script as a browser test (ADR-0035 §13), with its first step: the Sovereignty page shows no external connections, the canary blocked and every surface passing.
+
+**Acceptance tests:**
+
+- Vitest: the store asks on a 3-second beat while watched and stops when not; the wrapper shows the live count; the receipt strip links its count to the Sovereignty page.
+- Playwright: the pitch demo's first step; the egress pill shows 0 in a top bar.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/ui/sovereignty.svelte.ts` and its test, `src/lib/ui/components/LiveEgress.svelte` and its test, `ReceiptStrip.svelte`, the pages that show the egress pill, `src/routes/sovereignty/+page.svelte`, and `e2e/pitch-demo.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** Admin's re-running of the canary and the audit (they need the server's actions and a person's role in the session); the demo's later steps, added as their screens are built.
+
+**Depends on:** WP-UI-04, part 1 (`wp/WP-UI-04-sovereignty`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
