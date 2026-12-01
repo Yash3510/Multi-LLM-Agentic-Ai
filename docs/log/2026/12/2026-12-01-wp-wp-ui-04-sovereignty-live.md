@@ -1,0 +1,63 @@
+---
+title: "apps/web: sovereignty kept live, on receipts, and the pitch demo's first step"
+type: log
+status: implemented
+owner: R3
+updated: 2026-12-01
+date: 2026-12-01
+branch: wp/WP-UI-04-sovereignty-live
+pr: null
+work_package: WP-UI-04
+author: Pranay Munj
+areas: [apps/web]
+tags: [4ce, log, frontend]
+---
+
+# apps/web: sovereignty kept live, on receipts, and the pitch demo's first step
+
+## What changed
+
+- **A live sovereignty store** ([WP-UI-04, part 2](../../../architecture/frontend.md#wp-ui-04-part-2-sovereignty-kept-live-on-receipts-and-the-pitch-demos-first-step)) asks the data source every 3 seconds while anything watches it, and stops when nothing does.
+- **The egress pill shows the live count** in every top bar, through a wrapper (`LiveEgress`): the pill stays presentational, as its caller polls. A monitor that isn't running shows as not observed, never zero.
+- **The Sovereignty page stays current:** it starts from what it loaded and takes each newer answer.
+- **The compact sovereignty view on receipts:** the external-calls line has the `sovereignty` glyph and opens the Sovereignty page, keeping its words.
+- **The pitch demo script is a browser test** (`e2e/pitch-demo.spec.ts`, ADR-0035 §13), with its first step: from the shell to the Sovereignty page, nothing leaving.
+- **Step 7's check results** are recorded in its work-log entry, run in a separate checkout set up as a fresh clone is.
+
+## Why
+
+Step 8 of the build order (web-screens.md, `/sovereignty`: "live: the count updating as samples arrive"; the receipt's compact view; "the pitch demo test starts here with step 1"). The last part of step 8. The owner asked for no pull requests for now (2026-11-30), so this branch has none.
+
+## Files
+
+| Path | Change |
+| --- | --- |
+| `apps/web/src/lib/ui/sovereignty.svelte.ts`, `sovereignty.test.ts` | the live store |
+| `apps/web/src/lib/ui/components/LiveEgress.svelte`, `live-egress.test.ts`, and the eight pages with a top bar | the live egress pill |
+| `apps/web/src/routes/sovereignty/` (`+page.svelte`, `sovereignty.test.ts`), `e2e/sovereignty.spec.ts` | the page kept live |
+| `apps/web/src/lib/ui/components/ReceiptStrip.svelte`, `signoff.test.ts` | the compact view on receipts |
+| `apps/web/e2e/pitch-demo.spec.ts` | the pitch demo, step 1 |
+| `docs/architecture/frontend.md`, `web-screens.md`, `design-system.md`, `docs/state.md`, `docs/log/README.md`, `docs/log/2026/12/2026-12-01-wp-wp-ui-01-case-tabs.md` | the docs, and step 7's check results |
+
+## How it was verified
+
+On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-04-sovereignty` at `b4f68a6`). Tests first, each failing before its change:
+
+- `sovereignty.test.ts` (the store), asking on a 3-second beat while watched and stopping when not: failed (no store), then passed.
+- `live-egress.test.ts`, the pill with the live count: failed (no wrapper), then passed. Two of the page's tests then failed: the store's answer from an earlier test hid the page's loaded facts. The page now takes only answers newer than its opening; a test that it follows a newer count passes, with the page's 4.
+- `signoff.test.ts`, the receipt's count opening the Sovereignty page: failed, then 12 passed. The UI's and routes' unit tests together: 94 files, 525 passed.
+- `e2e/pitch-demo.spec.ts`, step 1: failed against the home page before this change (no pill), then with the sovereignty, cases, run view and sign-off tests 22 passed on desktop and tablet.
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+
+## Decisions
+
+- A wrapper feeds the pill rather than the pill polling: the pill's own comment and test have its caller poll, and one store serves the pill and the page.
+- The page ignores an answer already in the store when it opens: it may be older than the page's own load.
+- The sovereignty browser test matches the shell's destination exactly, as the pill's name now contains "Sovereignty" too.
+
+## Known limits and follow-ups
+
+- Admin can't re-run the canary or the audit yet: that needs the server's actions and the person's role in the session. It is in the plan; it waits for those.
+- No loading state yet (skeleton values before the first sample).
+- The pitch demo test has step 1; steps 2 to 6 join as their screens are built.

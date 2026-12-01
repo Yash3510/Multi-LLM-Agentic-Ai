@@ -410,7 +410,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - live: deliverables rendering after approval, each on its file card.
   - decided: the receipt is sealed and copyable; it never changes after release.
 - **Milestone:** M1; QR code and evidence-pack export at M2. **Demo step:** 2 (a signed deliverable with a QR code), 3 (the second pack's deliverable), 5 (export the evidence pack). **Tablet:** yes, for review.
-- **Built so far** ([WP-UI-03, part 1](frontend.md#wp-ui-03-part-1-the-full-receipt)), on the fake source: the whole record in the details panel's Receipt tab, in the chat and the run view. Deliverables show as file cards under the receipt ([part 2](frontend.md#wp-ui-03-part-2-deliverables-as-file-cards)). Not yet: opening or downloading them, the QR code and evidence pack (M2), and the receipt for a withheld run.
+- **Built so far** ([WP-UI-03, part 1](frontend.md#wp-ui-03-part-1-the-full-receipt)), on the fake source: the whole record in the details panel's Receipt tab, in the chat and the run view. Deliverables show as file cards under the receipt ([part 2](frontend.md#wp-ui-03-part-2-deliverables-as-file-cards)). The receipt's external-calls line is the compact sovereignty view, opening the Sovereignty page (WP-UI-04). Not yet: opening or downloading them, the QR code and evidence pack (M2), and the receipt for a withheld run.
 
 ### `/runs/[runId]/audit`: Audit sheet
 
@@ -501,7 +501,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the monitor not running ("could not check", never zero); a surface failing its audit (`stop`, named).
   - live: the count updating as samples arrive; a canary run in progress.
   - decided: the last audit's result, with its time.
-- **Built so far** ([WP-UI-04, part 1](frontend.md#wp-ui-04-part-1-the-sovereignty-page)), on the fake source: the sovereignty view, large (the count, the canary's result, the last sample's time, "Could not check" when the monitor isn't running); the surface audit with a verdict per surface; the default-deny state; connectors switched on in amber; the shell's Sovereignty destination and the egress indicator's link. Not yet: the live count, Admin's re-running of the canary and the audit, the compact view on receipts (part 2), and the loading state.
+- **Built so far** ([WP-UI-04, part 1](frontend.md#wp-ui-04-part-1-the-sovereignty-page)), on the fake source: the sovereignty view, large (the count, the canary's result, the last sample's time, "Could not check" when the monitor isn't running); the surface audit with a verdict per surface; the default-deny state; connectors switched on in amber; the shell's Sovereignty destination and the egress indicator's link. Kept live ([part 2](frontend.md#wp-ui-04-part-2-sovereignty-kept-live-on-receipts-and-the-pitch-demos-first-step)): the count and the last sample follow a 3-second sample while the page shows, and the egress pill in each top bar shows the live count. The pitch demo's browser test starts here with its first step. Not yet: Admin's re-running of the canary and the audit, and the loading state.
 - **Milestone:** M1. **Demo step:** 1. **Tablet:** no.
 
 ## Knowledge

@@ -720,7 +720,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-04, part 2: sovereignty kept live, on receipts, and the pitch demo's first step
 
-**In progress** on `wp/WP-UI-04-sovereignty-live`, stacked on WP-UI-04, part 1, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 8.
+**Built** on `wp/WP-UI-04-sovereignty-live`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-04-sovereignty-live.md)), stacked on WP-UI-04, part 1; the owner asked for no pull requests for now (2026-11-30). The last part of step 8.
 
 **Goal:** the sovereignty facts kept current wherever they show, the compact view on every receipt, and the pitch demo as a browser test, starting with its first step.
 
