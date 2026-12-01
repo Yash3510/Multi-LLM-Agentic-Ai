@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-01 | [apps/web: the Sovereignty page](2026/12/2026-12-01-wp-wp-ui-04-sovereignty.md) | WP-UI-04 (part 1) |
 | 2026-12-01 | [apps/web: the case's observations and deliverables](2026/12/2026-12-01-wp-wp-ui-01-case-tabs.md) | WP-UI-01 (part 4) |
 | 2026-12-01 | [apps/web: the case page](2026/12/2026-12-01-wp-wp-ui-01-case-page.md) | WP-UI-01 (part 3) |
 | 2026-11-30 | [apps/web: the case list](2026/11/2026-11-30-wp-wp-ui-01-cases.md) | WP-UI-01 (part 2) |

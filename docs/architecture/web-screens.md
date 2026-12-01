@@ -501,6 +501,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the monitor not running ("could not check", never zero); a surface failing its audit (`stop`, named).
   - live: the count updating as samples arrive; a canary run in progress.
   - decided: the last audit's result, with its time.
+- **Built so far** ([WP-UI-04, part 1](frontend.md#wp-ui-04-part-1-the-sovereignty-page)), on the fake source: the sovereignty view, large (the count, the canary's result, the last sample's time, "Could not check" when the monitor isn't running); the surface audit with a verdict per surface; the default-deny state; connectors switched on in amber; the shell's Sovereignty destination and the egress indicator's link. Not yet: the live count, Admin's re-running of the canary and the audit, the compact view on receipts (part 2), and the loading state.
 - **Milestone:** M1. **Demo step:** 1. **Tablet:** no.
 
 ## Knowledge
