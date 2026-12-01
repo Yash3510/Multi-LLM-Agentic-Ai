@@ -773,6 +773,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-04, part 2 (`wp/WP-UI-04-sovereignty-live`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### WP-UI-13, part 2: the pack switcher
+
+**In progress** on `wp/WP-UI-13-pack-switcher`, stacked on WP-UI-13, part 1, with no pull request for now (the owner asked for none, 2026-11-30). The pack detail follows in part 3.
+
+**Goal:** switch the working pack live, with no restart and no code change, so the labels across the screens follow the chosen pack.
+
+**Interface:**
+
+- A `Pack` gains its `vocabulary`, for now its word for the subject (one and many). `getWorkingPack()` gives the working pack and `setWorkingPack(id)` switches it, refusing a pack that isn't active. The case list's word for its subject is the working pack's.
+- A working-pack store: switching asks the data source, reloads the pages' data in the new vocabulary, and only then swaps the shell's labels, so no screen shows two vocabularies; a switch that fails leaves the previous pack.
+- The switcher, at the top of the sidebar: the working pack's title and risk tier; with more than one active pack, a menu to choose one. The shell's subject destination takes the working pack's word, and the page crossfades once on a switch (`slow`, at most 120 ms under reduced motion).
+- Activating or deactivating a pack in the registry refreshes the switcher's list.
+
+**Acceptance tests:**
+
+- Vitest: the fake switches the working pack and the case list follows its word, and refuses an inactive pack; the store reloads before it swaps; the switcher shows the title alone with one active pack and a menu with more.
+- Playwright (`e2e/packs.spec.ts`): activating Batch checks and choosing it in the switcher turns the shell's Cases into Batches, and the case list's title with it.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the packs' words are neutral.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/working-pack.svelte.ts` and its test, `src/lib/ui/components/PackSwitcher.svelte` and its test, `AppShell.svelte`, `src/routes/packs/+page.svelte` and `e2e/packs.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the rest of a pack's vocabulary (document kinds, intents) as screens come to use it; the pack detail (part 3).
+
+**Depends on:** WP-UI-13, part 1 (`wp/WP-UI-13-pack-registry`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
