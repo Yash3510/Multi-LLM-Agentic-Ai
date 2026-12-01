@@ -2035,6 +2035,23 @@ export function createFakeSource({
       else void play(run, script());
       return run.id;
     },
+    async getSovereignty() {
+      // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.
+      return {
+        external: 0,
+        sampledAt: new Date().toISOString(),
+        canary: { result: 'blocked', at: hoursAgo(0.5).toISOString() },
+        audit: [
+          { surface: "4CE's configuration", verdict: 'PASS' },
+          { surface: 'Connectors', verdict: 'PASS' },
+          { surface: 'Installed packs', verdict: 'PASS' },
+          { surface: "Bundled services' silence settings", verdict: 'PASS' },
+        ],
+        auditedAt: hoursAgo(1).toISOString(),
+        defaultDeny: true,
+        connectors: [],
+      };
+    },
     async listCases() {
       return structuredClone(CASES);
     },

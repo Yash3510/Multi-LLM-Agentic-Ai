@@ -292,6 +292,19 @@ describe('fake source', () => {
     expect((await source.getCase('case-0141'))?.observations).toEqual([]);
   });
 
+  it('reports nothing leaving: no external connections, the canary blocked, every surface passing', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const state = await source.getSovereignty();
+    expect(state).toMatchObject({
+      external: 0,
+      canary: { result: 'blocked' },
+      defaultDeny: true,
+      connectors: [],
+    });
+    expect(state.audit.map((one) => one.verdict)).toEqual(['PASS', 'PASS', 'PASS', 'PASS']);
+    expect(Number.isNaN(Date.parse(state.sampledAt ?? ''))).toBe(false);
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>

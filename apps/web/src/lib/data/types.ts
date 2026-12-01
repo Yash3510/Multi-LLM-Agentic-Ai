@@ -168,6 +168,23 @@ export interface Case {
   deliverables: FileInfo[];
 }
 
+/** What the egress monitor, the canary and the surface audit say about anything leaving. */
+export interface Sovereignty {
+  /** External connections counted; absent when the egress monitor isn't running. */
+  external?: number;
+  /** When the monitor last sampled (an ISO time). */
+  sampledAt?: string;
+  /** The canary's last run: blocked, or it reached the outside. */
+  canary: { result: 'blocked' | 'reached'; at: string };
+  /** Each surface audited, with its verdict and, when it fails, why. */
+  audit: { surface: string; verdict: 'PASS' | 'FAIL'; detail?: string }[];
+  auditedAt: string;
+  /** Outbound traffic is denied unless a rule allows it. */
+  defaultDeny: boolean;
+  /** Connectors and the web broker switched on, with where each may reach. */
+  connectors: { name: string; destinations: string[] }[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -964,6 +981,8 @@ export interface DataSource {
   getEvidence(id: string): Promise<Evidence | undefined>;
   /** The cases, newest activity first, with the pack's word for their subject. */
   listCases(): Promise<CaseList>;
+  /** What the egress monitor, the canary and the surface audit say now. */
+  getSovereignty(): Promise<Sovereignty>;
   /** A case with its history, or undefined. */
   getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */
