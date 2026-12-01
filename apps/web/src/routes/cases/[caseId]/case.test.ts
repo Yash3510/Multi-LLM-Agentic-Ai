@@ -32,6 +32,8 @@ const found: Case = {
       at: '2026-11-30T08:05:00.000Z',
     },
   ],
+  observations: [],
+  deliverables: [],
 };
 const page = (shown: Case) =>
   render(Page, {

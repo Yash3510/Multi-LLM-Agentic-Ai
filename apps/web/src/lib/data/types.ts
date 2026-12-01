@@ -136,6 +136,19 @@ export interface CaseEvent {
   evidenceId?: string;
 }
 
+/** An observation on a case: where it was read, what it says, and how a rule judged it. */
+export interface CaseObservation {
+  evidenceId: string;
+  /** Its box: the observation's number in its evidence. */
+  index: number;
+  parameter: string;
+  value: string;
+  unit?: string;
+  /** The rule that judged it and its verdict, once rules have run on it. */
+  rule?: string;
+  verdict?: RuleVerdict['verdict'];
+}
+
 /** A case: its subject and attributes, what happened on it, its evidence and its runs. */
 export interface Case {
   id: string;
@@ -149,6 +162,10 @@ export interface Case {
   /** Each piece: its name, the `<Document kind>` it was read as, its pages, observations read. */
   evidence: { id: string; name: string; kind: string; pages: number; observations: number }[];
   runs: { id: string; question: string; outcome?: 'released' | 'withheld'; at: string }[];
+  /** What was read across its evidence, with the rule and verdict on each. */
+  observations: CaseObservation[];
+  /** Its deliverables, as file cards. */
+  deliverables: FileInfo[];
 }
 
 /** A piece of evidence as read: its pages and what was read off them. */

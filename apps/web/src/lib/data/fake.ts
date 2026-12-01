@@ -35,6 +35,7 @@ import type {
   UsageDay,
   Memory,
   Evidence,
+  FileInfo,
   Message,
   Run,
   RunEvent,
@@ -432,6 +433,16 @@ const PACK = {
   version: '1.0.0',
   hash: '3f9a21c07be4d8152c6a0d9e4b7f13a8c5e2d6f9a1b4c7e0d3f6a9b2c5e8d1f4',
 };
+/** The stored run's deliverable, on its receipt and on its case. */
+const DELIVERABLE: FileInfo = {
+  name: 'CASE-0142 answer.docx',
+  kind: 'docx',
+  size: 18_874,
+  hash: '9c2e5b8f1a4d7c0e3b6f9a2d5c8e1b4f7a0d3c6e9b2f5a8d1c4e7b0a3d6f9c2e',
+  classification: 'Internal',
+  state: 'ready',
+};
+
 /** The stored run's assessment over its evidence, in the fixtures' neutral rules. */
 const ASSESSMENTS: Assessment[] = [
   {
@@ -570,7 +581,10 @@ const CASES: CaseList = {
 };
 
 /** What each case holds beyond its line in the list; CASE-0142 has the stored run and its evidence. */
-const CASE_DETAIL: Record<string, Pick<Case, 'attributes' | 'timeline' | 'evidence' | 'runs'>> = {
+const CASE_DETAIL: Record<
+  string,
+  Pick<Case, 'attributes' | 'timeline' | 'evidence' | 'runs' | 'observations' | 'deliverables'>
+> = {
   'case-0142': {
     attributes: [
       { label: 'Batch', value: 'Second' },
@@ -617,18 +631,42 @@ const CASE_DETAIL: Record<string, Pick<Case, 'attributes' | 'timeline' | 'eviden
         at: hoursAgo(2).toISOString(),
       },
     ],
+    // What was read, joined with the verdict each observation got.
+    observations: EVIDENCE.flatMap((evidence) =>
+      evidence.observations.map((one) => {
+        const judged = ASSESSMENTS[0]?.verdicts.find(
+          (verdict) =>
+            verdict.observation?.evidenceId === evidence.id &&
+            verdict.observation.index === one.index,
+        );
+        return {
+          evidenceId: evidence.id,
+          index: one.index,
+          parameter: one.label,
+          value: one.value,
+          unit: one.unit,
+          rule: judged?.rule,
+          verdict: judged?.verdict,
+        };
+      }),
+    ),
+    deliverables: [DELIVERABLE],
   },
   'case-0141': {
     attributes: [{ label: 'Batch', value: 'First' }],
     timeline: [],
     evidence: [],
     runs: [],
+    observations: [],
+    deliverables: [],
   },
   'case-0143': {
     attributes: [{ label: 'Batch', value: 'Third' }],
     timeline: [],
     evidence: [],
     runs: [],
+    observations: [],
+    deliverables: [],
   },
 };
 
@@ -665,16 +703,7 @@ function closing(
           routing: ROUTING,
           skills: [],
           ledger: 1042,
-          deliverables: [
-            {
-              name: 'CASE-0142 answer.docx',
-              kind: 'docx',
-              size: 18_874,
-              hash: '9c2e5b8f1a4d7c0e3b6f9a2d5c8e1b4f7a0d3c6e9b2f5a8d1c4e7b0a3d6f9c2e',
-              classification: 'Internal',
-              state: 'ready',
-            },
-          ],
+          deliverables: [DELIVERABLE],
         },
       },
     },

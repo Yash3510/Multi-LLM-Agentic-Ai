@@ -271,6 +271,27 @@ describe('fake source', () => {
     expect(await source.getCase('nope')).toBeUndefined();
   });
 
+  it("gives CASE-0142's observations with the rule and verdict on each, and its deliverables", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const found = await source.getCase('case-0142');
+    expect(
+      found?.observations.map((one) => [one.index, one.parameter, one.rule, one.verdict]),
+    ).toEqual([
+      [1, 'Batch', undefined, undefined],
+      [2, 'Ratio', 'R2', 'PASS'],
+      [3, 'Duration', 'R3', 'REVIEW'],
+      [4, 'Temperature', 'R4', 'PASS'],
+      [5, 'Checked on', 'R5', 'PASS'],
+    ]);
+    expect(found?.observations[1]).toMatchObject({
+      evidenceId: 'ev-0142-2',
+      value: '82.5',
+      unit: '%',
+    });
+    expect(found?.deliverables.map((one) => one.name)).toEqual(['CASE-0142 answer.docx']);
+    expect((await source.getCase('case-0141'))?.observations).toEqual([]);
+  });
+
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
     const source = createFakeSource({ pace: 0 });
     const refusal = (id: string, value: string, unit?: string) =>
