@@ -664,7 +664,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-01, part 4: the case's observations and deliverables
 
-**In progress** on `wp/WP-UI-01-case-tabs`, stacked on WP-UI-01, part 3, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 7 (cases).
+**Built** on `wp/WP-UI-01-case-tabs`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-01-case-tabs.md)), stacked on WP-UI-01, part 3; the owner asked for no pull requests for now (2026-11-30). The last part of step 7 (cases).
 
 **Goal:** the case page's Observations and Deliverables tabs, at `/cases/[caseId]`.
 

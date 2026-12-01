@@ -294,7 +294,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the case failed to load; no access to it (the no-access page).
   - live: a run on this case is in progress (its compact rail moves); evidence uploading or being read.
   - decided: released items carry the sealed icon and are read-only.
-- **Built so far** ([WP-UI-01, part 3](frontend.md#wp-ui-01-part-3-the-case-page)), on the fake source: the header with the identifier, type, pack and attributes; the history newest first with the `case-history` glyph, each entry opening its run or evidence; tabs for Evidence (each opening its review) and Runs (each opening the run view); and the empty state. Not yet: the Observations and Deliverables tabs (part 4), the classification banner, "Add evidence", compact rails, and the loading, error, live and sealed states.
+- **Built so far** ([WP-UI-01, part 3](frontend.md#wp-ui-01-part-3-the-case-page)), on the fake source: the header with the identifier, type, pack and attributes; the history newest first with the `case-history` glyph, each entry opening its run or evidence; tabs for Evidence (each opening its review), Observations (a compact table with the rule and verdict on each, each value opening its evidence box; [part 4](frontend.md#wp-ui-01-part-4-the-cases-observations-and-deliverables)), Runs (each opening the run view) and Deliverables (file cards); and the empty state. Not yet: revision cards with each version's diff, the classification banner, "Add evidence", compact rails, and the loading, error, live and sealed states.
 - **Milestone:** M1. **Demo step:** 2, 3. **Tablet:** yes, for review and capturing evidence.
 
 ### `/cases/[caseId]/trends`: Trends over a case's history (later)
