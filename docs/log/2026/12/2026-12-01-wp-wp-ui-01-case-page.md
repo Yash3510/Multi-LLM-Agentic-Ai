@@ -43,6 +43,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-01-cases` a
 - `case.test.ts`, the header, the history with its links, each tab's links, and the empty state: failed (no page); `cases.test.ts`, each identifier opening its case: failed. Then 6 passed.
 - `e2e/cases.spec.ts`, from the list to `CASE-0142` and from its Runs tab to the run view: failed against the list before this change, then with the run view's tests 12 passed on desktop and tablet; the assessment's and evidence's browser tests, 18 passed after the rules' renumbering.
 
+**Every check,** each `just check` recipe run directly (`just` isn't installed here), all exit 0, on `a00dec3`. The run paused part-way while the machine's processes were held and finished when they resumed:
+
+- `lint`: 243 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base wp/WP-UI-01-cases`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1495 files, 0 errors, 0 warnings. `web-test`: 99 files, 623 tests; tools 16 tests. `web-e2e`: 48 passed.
+
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
