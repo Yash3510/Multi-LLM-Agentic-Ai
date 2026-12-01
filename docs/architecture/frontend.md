@@ -775,7 +775,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-13, part 2: the pack switcher
 
-**In progress** on `wp/WP-UI-13-pack-switcher`, stacked on WP-UI-13, part 1, with no pull request for now (the owner asked for none, 2026-11-30). The pack detail follows in part 3.
+**Built** on `wp/WP-UI-13-pack-switcher`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-13-pack-switcher.md)), stacked on WP-UI-13, part 1; the owner asked for no pull requests for now (2026-11-30). The pack detail follows in part 3.
 
 **Goal:** switch the working pack live, with no restart and no code change, so the labels across the screens follow the chosen pack.
 

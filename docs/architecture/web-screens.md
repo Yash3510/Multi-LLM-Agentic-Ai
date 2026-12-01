@@ -564,6 +564,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Data:** active packs; the chosen pack's vocabulary per locale.
 - **Depends on:** WP-PK-02, WP-PK-04, WP-RT-02.
 - **States:** empty: one active pack (the switcher shows its title, no menu). loading: the new labels load before the swap, so no screen shows mixed vocabulary. error: the pack could not load; the previous pack stays. live: n/a. decided: n/a.
+- **Built so far** ([WP-UI-13, part 2](frontend.md#wp-ui-13-part-2-the-pack-switcher)), on the fake source: the switcher at the top of the open sidebar, with the working pack's title and risk tier, and a menu of the active packs when there are more; choosing one reloads the pages in its words before the shell's change, with one crossfade, and a failed switch keeps the previous pack. The shell's subject destination and the case list take the working pack's word. Not yet: the switcher in the collapsed rail, and the rest of a pack's words (document kinds, intents).
 - **Milestone:** M2. **Demo step:** 3. **Tablet:** yes.
 
 ### `/packs/[packId]`: Pack detail
