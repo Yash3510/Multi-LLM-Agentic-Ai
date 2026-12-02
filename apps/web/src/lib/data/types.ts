@@ -200,8 +200,12 @@ export interface Pack {
   active: boolean;
   /** The ids of the packs it needs. */
   dependencies: string[];
-  /** The words its screens use, for now its word for the subject. */
-  vocabulary: { subject: { one: string; many: string } };
+  /** The words its screens use: its word for the subject, and its names for some roles. */
+  vocabulary: {
+    subject: { one: string; many: string };
+    /** Its names for any core access roles it renames, such as its `<Gate role>` for Reviewer. */
+    roles?: Partial<Record<AccessRole, string>>;
+  };
 }
 
 /** One pack in full: its manifest, rules, calculators and versions. */

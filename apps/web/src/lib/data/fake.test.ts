@@ -1021,6 +1021,19 @@ describe('fake access roles', () => {
     expect(people.find((one) => one.id === added.id)?.roles).toEqual(['author']);
   });
 
+  it("gives the packs' names for the roles; Core keeps the core names", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const names = Object.fromEntries(
+      (await source.listPacks()).map((one) => [one.id, one.vocabulary.roles]),
+    );
+    expect(names).toEqual({
+      core: undefined,
+      'batch-checks': { reviewer: 'Release reviewer' },
+      'document-checks': { reviewer: 'Document checker' },
+      'dimension-checks': { reviewer: 'Part checker' },
+    });
+  });
+
   it('sets roles and locks with a config.change entry, and keeps the last unlocked Admin', async () => {
     const source = createFakeSource({ pace: 0 });
     const [self, other] = await source.listAccess();

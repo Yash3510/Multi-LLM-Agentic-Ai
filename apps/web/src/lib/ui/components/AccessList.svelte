@@ -1,19 +1,8 @@
-<script lang="ts">
-  // Access roles (web-screens.md, /admin/users; WP-UI-15, part 1): who holds which of the plan's
-  // access roles, and who can't sign in. Each change goes to the data source, which writes a
-  // config.change ledger entry; the entry written, or the refusal's reason, shows above the table.
-  import type { AccessRole, DataSource, UserAccess } from '$lib/data';
-  import { getLocale } from '$lib/i18n/generated/runtime.js';
-  import { formatAgo, toIntlLocale } from '$lib/ui/format';
-  import Button from './Button.svelte';
-  import Checkbox from './Checkbox.svelte';
-  import ConfirmDialog from './ConfirmDialog.svelte';
-  import Dialog from './Dialog.svelte';
+<script lang="ts" module>
+  import type { AccessRole } from '$lib/data';
 
-  let { source }: { source: DataSource } = $props();
-
-  // The plan's order (§7.3); part 2 shows each pack's own names for them.
-  const ROLES: [AccessRole, string][] = [
+  /** The plan's access roles in its order (§7.3), with their core names. */
+  export const ACCESS_ROLES: [AccessRole, string][] = [
     ['admin', 'Admin'],
     ['author', 'Author'],
     ['reviewer', 'Reviewer'],
@@ -23,6 +12,23 @@
     ['pack-approver', 'Pack Approver'],
     ['skill-approver', 'Skill Approver'],
   ];
+</script>
+
+<script lang="ts">
+  // Access roles (web-screens.md, /admin/users; WP-UI-15): who holds which of the plan's access
+  // roles, in the working pack's names for them, and who can't sign in. Each change goes to the data source, which writes a
+  // config.change ledger entry; the entry written, or the refusal's reason, shows above the table.
+  import type { DataSource, UserAccess } from '$lib/data';
+  import { getLocale } from '$lib/i18n/generated/runtime.js';
+  import { formatAgo, toIntlLocale } from '$lib/ui/format';
+  import { working } from '$lib/ui/working-pack.svelte';
+  import Button from './Button.svelte';
+  import Checkbox from './Checkbox.svelte';
+  import ConfirmDialog from './ConfirmDialog.svelte';
+  import Dialog from './Dialog.svelte';
+
+  let { source }: { source: DataSource } = $props();
+
   const locale = toIntlLocale(getLocale());
 
   let people = $state<UserAccess[]>([]);
@@ -36,9 +42,12 @@
     void source.listAccess().then((all) => (people = all));
   });
 
+  // The working pack's names for the roles; a role it doesn't rename keeps the core name.
+  const names = $derived(working.pack?.vocabulary.roles ?? {});
+  const nameOf = (role: AccessRole, label: string) => names[role] ?? label;
   const named = (roles: AccessRole[]) =>
-    ROLES.filter(([role]) => roles.includes(role))
-      .map(([, label]) => label)
+    ACCESS_ROLES.filter(([role]) => roles.includes(role))
+      .map(([role, label]) => nameOf(role, label))
       .join(', ');
 
   async function change(
@@ -67,7 +76,7 @@
     open = false;
     const person = editing;
     if (!person) return;
-    const roles = ROLES.map(([role]) => role).filter((role) => chosen.includes(role));
+    const roles = ACCESS_ROLES.map(([role]) => role).filter((role) => chosen.includes(role));
     await change(
       () => source.setAccessRoles(person.id, roles),
       (one) => `${one.name}'s access roles are saved`,
@@ -153,9 +162,10 @@
   size="small"
 >
   <div class="roles">
-    {#each ROLES as [role, label] (role)}
+    {#each ACCESS_ROLES as [role, label] (role)}
       <Checkbox
-        {label}
+        label={nameOf(role, label)}
+        description={names[role] ? label : undefined}
         checked={chosen.includes(role)}
         onCheckedChange={(on) =>
           (chosen = on ? [...chosen, role] : chosen.filter((one) => one !== role))}

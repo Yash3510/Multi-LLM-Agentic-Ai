@@ -699,7 +699,10 @@ const PACKS: Pack[] = [
   {
     id: 'batch-checks',
     title: 'Batch checks',
-    vocabulary: { subject: { one: 'Batch', many: 'Batches' } },
+    vocabulary: {
+      subject: { one: 'Batch', many: 'Batches' },
+      roles: { reviewer: 'Release reviewer' },
+    },
     kind: 'sector',
     version: '0.3.0',
     tier: 2,
@@ -711,7 +714,10 @@ const PACKS: Pack[] = [
   {
     id: 'document-checks',
     title: 'Document checks',
-    vocabulary: { subject: { one: 'Document', many: 'Documents' } },
+    vocabulary: {
+      subject: { one: 'Document', many: 'Documents' },
+      roles: { reviewer: 'Document checker' },
+    },
     kind: 'sector',
     version: '0.1.0',
     tier: 2,
@@ -723,7 +729,7 @@ const PACKS: Pack[] = [
   {
     id: 'dimension-checks',
     title: 'Dimension checks',
-    vocabulary: { subject: { one: 'Part', many: 'Parts' } },
+    vocabulary: { subject: { one: 'Part', many: 'Parts' }, roles: { reviewer: 'Part checker' } },
     kind: 'cross-sector',
     version: '0.2.1',
     tier: 3,

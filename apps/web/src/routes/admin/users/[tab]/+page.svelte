@@ -1,6 +1,6 @@
 <script lang="ts">
   // People (admin look §4): the Overview and Groups tabs with their counts, beside the content,
-  // and the plan's access roles (WP-UI-15).
+  // and the plan's access roles and each pack's names for them (WP-UI-15).
   import { page } from '$app/state';
   import { data as source } from '$lib/data';
   import type { AdminUser, Group, StoredPermissions } from '$lib/data';
@@ -12,6 +12,7 @@
   import EditUserDialog from '$lib/ui/components/EditUserDialog.svelte';
   import AdminSection from '$lib/ui/components/AdminSection.svelte';
   import PeopleList from '$lib/ui/components/PeopleList.svelte';
+  import RoleMap from '$lib/ui/components/RoleMap.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -70,6 +71,7 @@
       current: data.tab === 'groups',
     },
     { href: '/admin/users/access', label: 'Access roles', current: data.tab === 'access' },
+    { href: '/admin/users/roles', label: 'Role names', current: data.tab === 'roles' },
   ]}
 >
   {#if data.tab === 'overview'}
@@ -82,6 +84,8 @@
     />
   {:else if data.tab === 'access'}
     <AccessList {source} />
+  {:else if data.tab === 'roles'}
+    <RoleMap {source} />
   {:else}
     {#if removed}
       <p class="undo" role="status">
