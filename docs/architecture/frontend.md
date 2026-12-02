@@ -912,6 +912,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-15, part 2 (`wp/WP-UI-15-role-names`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
 
+### WP-UI-10, part 2: maker-checker in the sign-off panel
+
+**In progress** on `wp/WP-UI-10-maker-checker`, stacked on WP-UI-10, part 1, with no pull request for now (the owner asked for none, 2026-11-30). Part 3 brings the two-person and authority states.
+
+**Goal:** a person can't approve work they started when the pack needs a second person (web-screens.md, the sign-off panel's M2 states: "you started this run, so someone else must approve").
+
+**Interface:**
+
+- `Gate` in `types.ts`, on a run's `SignOffRequest`: the gate role that must decide, who started the run, and whether maker-checker applies. `decide` refuses its starter's approval when it applies, saying why; withholding and returning stay theirs.
+- The sign-off panel, told who is signed in: when maker-checker applies and they started the run, it says so and keeps Approve disabled. It names the gate role in the working pack's words.
+- The approval queue: under maker-checker, a run the person started isn't theirs to decide, whatever their roles.
+- The fake, standing in for the policy engine (§7.4): maker-checker applies to a run asked while the working pack is tier 2 or above (§4.5 makes it always-on at tier 3), so the demo's second sector pack needs a second person. Under Core (tier 1) nothing changes.
+
+**Acceptance tests:**
+
+- Vitest: a run asked under Batch checks carries the gate with maker-checker, refuses its starter's approval and isn't theirs to decide in the queue; under Core the gate has no maker-checker; the panel shows the starter's state with Approve disabled, and is as before without one.
+- Playwright (`e2e/approvals.spec.ts`): with Batch checks the working pack, the run's starter is told someone else must approve.
+
+**Ledger:** nothing new; a refused approval writes nothing. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/SignOffPanel.svelte` and its test, the two pages that dock it (`src/routes/c/[id]/`, `src/routes/runs/[runId]/`) and `e2e/approvals.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the two-person and authority states (part 3); a second person signing in during the demo (step 15); the policy engine itself.
+
+**Depends on:** WP-UI-10, part 1 (`wp/WP-UI-10-approvals`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
