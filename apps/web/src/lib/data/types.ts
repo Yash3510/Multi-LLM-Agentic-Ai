@@ -443,6 +443,10 @@ export interface ApprovalQueue {
   roles: AccessRole[];
 }
 
+/** The ledger's entry groups (master plan, Appendix B), by which its page filters. */
+export type LedgerGroup =
+  'run' | 'decisions' | 'calls' | 'evidence' | 'sign-off' | 'packs' | 'skills' | 'administration';
+
 /** One ledger entry as the ledger page shows it (docs/architecture/ledger.md, Entries). */
 export interface LedgerRecord {
   seq: number;
@@ -450,6 +454,7 @@ export interface LedgerRecord {
   at: string;
   /** One of the ledger's entry types, such as `approval.decision` or `checkpoint`. */
   type: string;
+  group: LedgerGroup;
   /** Who acted: a person's name, or `system`. */
   actor: string;
   run?: string;

@@ -1123,8 +1123,8 @@ describe('fake ledger', () => {
               .map(([key, inner]) => [key, sorted(inner)]),
           )
         : value;
-    for (const { hash, sealed, ...fields } of entries) {
-      void sealed;
+    for (const { hash, sealed, group, ...fields } of entries) {
+      void [sealed, group];
       expect(hash).toBe(
         createHash('sha256')
           .update(JSON.stringify(sorted(fields)))
@@ -1135,6 +1135,19 @@ describe('fake ledger', () => {
     expect(checkpoint?.seq).toBe(1038);
     expect(entries.filter((one) => one.sealed).every((one) => one.seq <= 1038)).toBe(true);
     expect(entries.find((one) => one.seq === 1040)?.sealed).toBe(false);
+  });
+
+  it('gives each entry its group (Appendix B)', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    const { entries } = await source.listLedger();
+    expect(Object.fromEntries(entries.map((one) => [one.seq, one.group]))).toMatchObject({
+      1035: 'administration',
+      1036: 'evidence',
+      1039: 'administration',
+      1042: 'sign-off',
+      1043: 'packs',
+    });
   });
 
   it('grows by an entry when this source writes one', async () => {

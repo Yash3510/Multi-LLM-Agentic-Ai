@@ -33,6 +33,7 @@ import type {
   AccessRole,
   Approval,
   Gate,
+  LedgerGroup,
   LedgerRecord,
   UserAccess,
   LedgerEntry,
@@ -677,7 +678,7 @@ const CASE_DETAIL: Record<
 };
 
 /** Each pack's hash, and Core's previous version's; Core's own is the receipt's (PACK). */
-type Unhashed = Omit<LedgerRecord, 'prev' | 'hash' | 'sealed'>;
+type Unhashed = Omit<LedgerRecord, 'prev' | 'hash' | 'sealed' | 'group'>;
 // The hash of the entry before the ones shown, and the entry the latest checkpoint signed.
 const CHAIN_BEFORE = 'e28e8eb868167d9677c1b37c9067e7efcecef7e60b1a13a75ef5308c96d84f45';
 const SIGNED = 1038;
@@ -757,6 +758,16 @@ const CHAIN_SEED: Unhashed[] = [
     refs: { outcome: 'released' },
   },
 ];
+
+// Each entry type's group (Appendix B), given with the entry rather than stored in it.
+const groupOf = (type: string): LedgerGroup =>
+  type.startsWith('file.')
+    ? 'evidence'
+    : type === 'approval.decision'
+      ? 'sign-off'
+      : type.startsWith('pack.')
+        ? 'packs'
+        : 'administration';
 
 // The ledger's hash (ledger.md): SHA-256 in hex of the fields as JSON with sorted keys.
 const sortedKeys = (value: unknown): unknown =>
@@ -1802,7 +1813,13 @@ export function createFakeSource({
       let prev = CHAIN_BEFORE;
       for (const one of chain) {
         const hash = await sha256(JSON.stringify(sortedKeys({ ...one, prev })));
-        entries.push({ ...structuredClone(one), prev, hash, sealed: one.seq <= SIGNED });
+        entries.push({
+          ...structuredClone(one),
+          group: groupOf(one.type),
+          prev,
+          hash,
+          sealed: one.seq <= SIGNED,
+        });
         prev = hash;
       }
       const signed = chain.find((one) => one.type === 'checkpoint');
