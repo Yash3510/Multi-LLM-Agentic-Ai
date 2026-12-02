@@ -13,6 +13,15 @@ const request = {
 const sources = [
   { index: 1, title: 'Rule R2 · Ratio', passage: 'The ratio shall not exceed 85 %.' },
 ];
+const model = 'qwen/qwen3-8b';
+const gated = {
+  ...request,
+  gate: {
+    role: 'reviewer' as const,
+    startedBy: { id: 'u-asha', name: 'Asha Rao' },
+    makerChecker: true,
+  },
+};
 
 describe('SignOffPanel', () => {
   it('releases only once the person types approve', async () => {
@@ -26,6 +35,32 @@ describe('SignOffPanel', () => {
     expect(ondecide).not.toHaveBeenCalled();
     await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
     await fireEvent.click(approve);
+    expect(ondecide).toHaveBeenCalledWith('released');
+  });
+
+  it("under maker-checker, tells the run's starter someone else must approve", async () => {
+    const ondecide = vi.fn();
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: { request: gated, draft: 'Yes [1].', sources, model, ondecide, you: 'u-asha' },
+    });
+    expect(getByText('You started this run, so someone else must approve it.')).toBeTruthy();
+    const approve = getByRole('button', { name: 'Approve' });
+    expect(approve.hasAttribute('disabled')).toBe(true);
+    await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
+    await fireEvent.click(approve);
+    expect(ondecide).not.toHaveBeenCalled();
+    await fireEvent.click(getByRole('button', { name: 'Withhold' }));
+    expect(ondecide).toHaveBeenCalledWith('withheld');
+  });
+
+  it('names who approves, and lets anyone but the starter approve under maker-checker', async () => {
+    const ondecide = vi.fn();
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: { request: gated, draft: 'Yes [1].', sources, model, ondecide, you: 'u-ravi' },
+    });
+    expect(getByText('Who approves: Reviewer, not Asha Rao, who started it')).toBeTruthy();
+    await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
+    await fireEvent.click(getByRole('button', { name: 'Approve' }));
     expect(ondecide).toHaveBeenCalledWith('released');
   });
 

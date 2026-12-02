@@ -189,6 +189,7 @@
           sources={waiting.sources}
           model="qwen/qwen3-8b"
           ondecide={decide}
+          you={data.user?.id}
         />
       {:else}
         <Composer

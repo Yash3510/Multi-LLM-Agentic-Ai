@@ -1,10 +1,12 @@
 <script lang="ts">
   // The sign-off panel (own-4ce look S13, features F29-F35), docked where the message box sits:
   // the draft beside what was checked and which sources it rests on, then the person types
-  // "approve" to release it or withholds it. Anything other than approve keeps it back.
+  // "approve" to release it or withholds it. Anything other than approve keeps it back. Under
+  // maker-checker (WP-UI-10) the run's starter can't approve it; withholding stays theirs.
   import type { SignOffRequest, Source } from '$lib/data';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { markChanges, onChip, renderMarkdown, safeHtml } from '$lib/ui/markdown';
+  import { roleName } from './AccessList.svelte';
 
   type Props = {
     request: SignOffRequest;
@@ -13,9 +15,11 @@
     model: string;
     /** A reason with `withheld` returns the work to whoever asked. */
     ondecide: (outcome: 'released' | 'withheld', reason?: string) => void;
+    /** The signed-in person's id, for maker-checker. */
+    you?: string;
   };
 
-  let { request, draft, sources, model, ondecide }: Props = $props();
+  let { request, draft, sources, model, ondecide, you }: Props = $props();
 
   let word = $state('');
   let refused = $state(false);
@@ -28,6 +32,8 @@
   const takenOut = $derived(
     (revision?.changes ?? []).filter((change) => change.removed && !change.added),
   );
+  const gate = $derived(request.gate);
+  const maker = $derived(gate?.makerChecker === true && gate.startedBy.id === you);
   const ready = $derived(word.trim().toLowerCase() === 'approve');
   const passed = $derived(request.checks.every((check) => check.verdict === 'pass'));
   const cited = $derived(
@@ -78,6 +84,7 @@
   }
 
   function approve() {
+    if (maker) return;
     if (!ready) {
       refused = true;
       return;
@@ -95,6 +102,13 @@
       </span>
     </div>
     <span class="drafted">Drafted on <code>{model}</code></span>
+    {#if gate}
+      <p class="gate" data-blocked={maker || undefined}>
+        {maker
+          ? 'You started this run, so someone else must approve it.'
+          : `Who approves: ${roleName(gate.role)}${gate.makerChecker ? `, not ${gate.startedBy.name}, who started it` : ''}`}
+      </p>
+    {/if}
   </header>
 
   <div class="body">
@@ -215,7 +229,13 @@
       </span>
       <button type="button" class="withhold" onclick={() => (returning = true)}>Return</button>
       <button type="button" class="withhold" onclick={() => ondecide('withheld')}>Withhold</button>
-      <button type="button" class="approve" data-ready={ready ? '' : undefined} onclick={approve}>
+      <button
+        type="button"
+        class="approve"
+        data-ready={ready && !maker ? '' : undefined}
+        disabled={maker}
+        onclick={approve}
+      >
         Approve
       </button>
     {/if}
@@ -223,9 +243,11 @@
   <p class="hint" data-refused={refused ? '' : undefined}>
     {returning
       ? 'The reason goes back with the work, and nothing is released.'
-      : refused
-        ? 'Type approve to release it.'
-        : 'Nothing enters the conversation until you approve it. Withhold, press Esc, or leave it - anything other than approve keeps it back.'}
+      : maker
+        ? 'Withhold it, or return it with a reason: nothing is released until someone else approves.'
+        : refused
+          ? 'Type approve to release it.'
+          : 'Nothing enters the conversation until you approve it. Withhold, press Esc, or leave it - anything other than approve keeps it back.'}
   </p>
 </section>
 
@@ -293,6 +315,23 @@
   .drafted {
     color: var(--color-gray-600);
     font-size: var(--text-caption);
+  }
+
+  /* Who approves, on its own line; amber when the signed-in person can't approve. */
+  .gate {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--color-gray-600);
+    font-size: var(--text-caption);
+  }
+
+  .gate[data-blocked] {
+    color: var(--color-amber-700);
+  }
+
+  .approve:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 
   .drafted code {

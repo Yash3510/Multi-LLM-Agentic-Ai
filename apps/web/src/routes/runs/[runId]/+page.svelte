@@ -323,7 +323,14 @@
           <InlineAlert tone="stop" title="Nothing was released">{refusal}</InlineAlert>
         {/if}
         {#if request && !decision && !finished}
-          <SignOffPanel {request} draft={text} {sources} model="qwen/qwen3-8b" ondecide={decide} />
+          <SignOffPanel
+            {request}
+            draft={text}
+            {sources}
+            model="qwen/qwen3-8b"
+            ondecide={decide}
+            you={data.user?.id}
+          />
         {:else if !request && !finished}
           <p class="quiet">The sign-off panel opens when the run reaches the gate.</p>
         {/if}

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { AccessRole } from '$lib/data';
+  import { working } from '$lib/ui/working-pack.svelte';
 
   /** The plan's access roles in its order (§7.3), with their core names. */
   export const ACCESS_ROLES: [AccessRole, string][] = [
@@ -12,16 +13,22 @@
     ['pack-approver', 'Pack Approver'],
     ['skill-approver', 'Skill Approver'],
   ];
+
+  /** A role in the working pack's name; one it doesn't rename keeps the core name. */
+  export const roleName = (role: AccessRole) =>
+    working.pack?.vocabulary.roles?.[role] ??
+    ACCESS_ROLES.find(([one]) => one === role)?.[1] ??
+    role;
 </script>
 
 <script lang="ts">
   // Access roles (web-screens.md, /admin/users; WP-UI-15): who holds which of the plan's access
-  // roles, in the working pack's names for them, and who can't sign in. Each change goes to the data source, which writes a
-  // config.change ledger entry; the entry written, or the refusal's reason, shows above the table.
+  // roles, in the working pack's names for them, and who can't sign in. Each change goes to the
+  // data source, which writes a config.change ledger entry; the entry written, or the refusal's
+  // reason, shows above the table.
   import type { DataSource, UserAccess } from '$lib/data';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import { formatAgo, toIntlLocale } from '$lib/ui/format';
-  import { working } from '$lib/ui/working-pack.svelte';
   import Button from './Button.svelte';
   import Checkbox from './Checkbox.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -42,12 +49,10 @@
     void source.listAccess().then((all) => (people = all));
   });
 
-  // The working pack's names for the roles; a role it doesn't rename keeps the core name.
-  const names = $derived(working.pack?.vocabulary.roles ?? {});
-  const nameOf = (role: AccessRole, label: string) => names[role] ?? label;
+  const renamed = (role: AccessRole) => working.pack?.vocabulary.roles?.[role] !== undefined;
   const named = (roles: AccessRole[]) =>
     ACCESS_ROLES.filter(([role]) => roles.includes(role))
-      .map(([role, label]) => nameOf(role, label))
+      .map(([role]) => roleName(role))
       .join(', ');
 
   async function change(
@@ -164,8 +169,8 @@
   <div class="roles">
     {#each ACCESS_ROLES as [role, label] (role)}
       <Checkbox
-        label={nameOf(role, label)}
-        description={names[role] ? label : undefined}
+        label={roleName(role)}
+        description={renamed(role) ? label : undefined}
         checked={chosen.includes(role)}
         onCheckedChange={(on) =>
           (chosen = on ? [...chosen, role] : chosen.filter((one) => one !== role))}

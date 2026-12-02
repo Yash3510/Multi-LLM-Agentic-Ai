@@ -2,16 +2,14 @@
   // The approval queue (web-screens.md, /approvals; WP-UI-10, part 1): every pending approval the
   // person may see, oldest first, which are theirs to decide and which they asked for. Each opens
   // its run's sign-off page, where the decision is made.
-  import type { AccessRole } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
-  import { ACCESS_ROLES } from '$lib/ui/components/AccessList.svelte';
+  import { roleName } from '$lib/ui/components/AccessList.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import SegmentedControl from '$lib/ui/components/SegmentedControl.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import { MISSING, formatAgo, toIntlLocale } from '$lib/ui/format';
-  import { working } from '$lib/ui/working-pack.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -22,11 +20,6 @@
     'second-person': 'Needs a second person',
     'higher-role': 'Needs a higher role',
   };
-  // A role in the working pack's name; one it doesn't rename keeps the core name.
-  const nameOf = (role: AccessRole) =>
-    working.pack?.vocabulary.roles?.[role] ??
-    ACCESS_ROLES.find(([one]) => one === role)?.[1] ??
-    role;
   let shown = $state('all');
   const approvals = $derived(
     data.queue.approvals.filter((one) =>
@@ -83,7 +76,7 @@
                 </th>
                 <td><code>{one.pack.name}@{one.pack.version}</code></td>
                 <td>{one.classification ?? MISSING}</td>
-                <td>{nameOf(one.gateRole)}</td>
+                <td>{roleName(one.gateRole)}</td>
                 <td>{one.requestedBy}</td>
                 <td><time datetime={one.since}>{formatAgo(one.since, { locale })}</time></td>
                 <td>{STATES[one.state]}</td>
@@ -99,7 +92,7 @@
         </p>
         <p class="quiet">
           {data.queue.roles.length
-            ? `Checked against your roles: ${data.queue.roles.map(nameOf).join(', ')}.`
+            ? `Checked against your roles: ${data.queue.roles.map(roleName).join(', ')}.`
             : 'You hold no access roles, so nothing is routed to you.'}
         </p>
       </div>
