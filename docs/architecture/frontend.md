@@ -968,6 +968,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-10, part 2 (`wp/WP-UI-10-maker-checker`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
 
+### WP-UI-12, part 1: the ledger
+
+**In progress** on `wp/WP-UI-12-ledger`, stacked on WP-UI-10, part 3, with no pull request for now (the owner asked for none, 2026-11-30). Step 12 of the build order, "proof". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source. Part 2 adds the filters and new entries arriving live; part 3 the evidence-pack export.
+
+**Goal:** read the hash chain at `/ledger`: every recorded action, in order, with its hashes, and whether the chain is intact.
+
+**Interface:**
+
+- `LedgerRecord` in `types.ts`, as the [ledger](ledger.md#entries) records an entry: its sequence, time, type, actor, run and case, input and output hashes, refs, the previous entry's hash and its own, and whether a signed checkpoint covers it. `listLedger()` gives a `LedgerView`: the latest entries in order, the chain's state (intact up to an entry, broken at one, or not checked) and the latest checkpoint.
+- `/ledger`: the chain status line, then the entries as a compact table (sequence, time with zone, actor, type, run, input and output hash, the previous hash linking to the entry before, sealed). A row opens inline to its hashes in full, in groups of four, and its refs. `?at=` opens with that entry open. A broken entry is a `stop` row, never hidden.
+- The shell gets a Ledger destination with the `ledger` glyph.
+- The fake keeps its own chain, hashed as the ledger hashes (SHA-256 of the canonical fields): a slice ending at the stored run's decision (1042), with a checkpoint, then the entries this source writes when a pack or a person's access changes. Only entry types the ledger already documents are used.
+
+**Acceptance tests:**
+
+- Vitest: the fake's chain links each entry to the one before by hash, ends at 1042, is intact, and grows when a pack is activated; the page shows the status line and each column, opens a row to its full hashes and refs, opens `?at=`'s entry, and shows a broken entry as a `stop` row.
+- Playwright (`e2e/ledger.spec.ts`): the shell's Ledger shows the chain intact, and the stored run's decision opens to its refs.
+
+**Ledger:** nothing new is written; this reads it. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/ledger/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/ledger.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** filters and live entries (part 2); the evidence-pack export (part 3); paging back through older entries and virtualising the table, which the fake's short chain doesn't need yet; signed checkpoints' list (WP-UI-23, later).
+
+**Depends on:** WP-UI-10, part 3 (`wp/WP-UI-10-gate-states`). **Reviewer:** R3. **Size:** one branch, planned at about 420 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
