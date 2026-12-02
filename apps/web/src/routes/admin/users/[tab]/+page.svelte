@@ -1,10 +1,12 @@
 <script lang="ts">
-  // People (admin look §4): the Overview and Groups tabs with their counts, beside the content.
+  // People (admin look §4): the Overview and Groups tabs with their counts, beside the content,
+  // and the plan's access roles (WP-UI-15).
   import { page } from '$app/state';
   import { data as source } from '$lib/data';
   import type { AdminUser, Group, StoredPermissions } from '$lib/data';
   import GroupEditor from '$lib/ui/components/GroupEditor.svelte';
   import GroupList from '$lib/ui/components/GroupList.svelte';
+  import AccessList from '$lib/ui/components/AccessList.svelte';
   import AccessPreviewDialog from '$lib/ui/components/AccessPreviewDialog.svelte';
   import AddUserDialog from '$lib/ui/components/AddUserDialog.svelte';
   import EditUserDialog from '$lib/ui/components/EditUserDialog.svelte';
@@ -67,6 +69,7 @@
       count: counts?.groups,
       current: data.tab === 'groups',
     },
+    { href: '/admin/users/access', label: 'Access roles', current: data.tab === 'access' },
   ]}
 >
   {#if data.tab === 'overview'}
@@ -77,6 +80,8 @@
       onedit={(person) => (editing = person)}
       onpreview={(person) => (previewing = person)}
     />
+  {:else if data.tab === 'access'}
+    <AccessList {source} />
   {:else}
     {#if removed}
       <p class="undo" role="status">
