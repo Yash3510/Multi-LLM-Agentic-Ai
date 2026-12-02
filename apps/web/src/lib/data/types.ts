@@ -274,6 +274,10 @@ export interface Gate {
   startedBy: { id: string; name: string };
   /** The run's starter may not approve it. */
   makerChecker: boolean;
+  /** Under the two-person rule, who has approved so far; a second person's approval releases. */
+  approvedBy?: { id: string; name: string }[];
+  /** An authority rule's result, routing the approval to a higher role. */
+  authority?: AuthorityResult;
 }
 
 /** A file a run produced or a person added, as a file card shows it. */
@@ -425,6 +429,8 @@ export interface Approval {
   /** When the run reached the gate (an ISO time). */
   since: string;
   state: 'pending' | 'second-person' | 'higher-role';
+  /** The higher role an authority rule routed it to. */
+  higherRole?: string;
   /** The signed-in person holds the gate role, so it's theirs to decide. */
   forMe: boolean;
   /** The signed-in person asked for it. */

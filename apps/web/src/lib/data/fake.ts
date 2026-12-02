@@ -1698,9 +1698,19 @@ export function createFakeSource({
             gateRole: 'reviewer',
             requestedBy: run.by?.name ?? '',
             since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
-            state: 'pending',
-            // Under maker-checker the run's starter can't decide it, whatever their roles.
-            forMe: roles.includes('reviewer') && !(run.gate?.makerChecker && mine),
+            state: run.gate?.authority
+              ? 'higher-role'
+              : run.gate?.approvedBy?.length
+                ? 'second-person'
+                : 'pending',
+            higherRole: run.gate?.authority?.role,
+            // Not the person's to decide when they started it under maker-checker, already gave
+            // the first of two approvals, or an authority rule routed it to a higher role.
+            forMe:
+              roles.includes('reviewer') &&
+              !(run.gate?.makerChecker && mine) &&
+              !run.gate?.approvedBy?.some((one) => one.id === user?.id) &&
+              !run.gate?.authority,
             mine,
           };
         })
@@ -2176,7 +2186,16 @@ export function createFakeSource({
       // Standing in for the policy engine (§7.4): §4.5 makes maker-checker always-on at tier 3;
       // the fake turns it on from tier 2, so the demo's second sector pack needs a second person.
       if (run.by)
-        run.gate = { role: 'reviewer', startedBy: run.by, makerChecker: workingPack().tier >= 2 };
+        run.gate = {
+          role: 'reviewer',
+          startedBy: run.by,
+          makerChecker: workingPack().tier >= 2,
+          // As for its other demo runs, the question picks the rest: one asking for two people
+          // plays under the two-person rule; one about the batch size carries the stored run's
+          // authority result (R7), routing the approval to a higher role.
+          ...(/two people/i.test(question) ? { approvedBy: [] } : {}),
+          ...(/batch size/i.test(question) ? { authority: ASSESSMENTS[0]?.authority } : {}),
+        };
       const gate = run.gate;
       const gated = (steps: Step[]) =>
         steps.map((step) =>
@@ -2380,8 +2399,24 @@ export function createFakeSource({
       if (!run || run.finished || run.decided || run.events.at(-1)?.type !== 'sign-off')
         throw new Error('This run is not waiting for sign-off.');
       if (reason !== undefined && !reason.trim()) throw new Error('A return needs a reason.');
-      if (outcome === 'released' && run.gate?.makerChecker && run.gate.startedBy.id === user?.id)
-        throw new Error('You started this run, so someone else must approve it.');
+      const gate = run.gate;
+      if (outcome === 'released' && gate) {
+        if (gate.authority) throw new Error(`This needs a higher role: ${gate.authority.role}.`);
+        if (gate.makerChecker && gate.startedBy.id === user?.id)
+          throw new Error('You started this run, so someone else must approve it.');
+        if (gate.approvedBy && user) {
+          if (gate.approvedBy.some((one) => one.id === user?.id))
+            throw new Error('You approved this once; a second person must approve it.');
+          if (gate.approvedBy.length === 0) {
+            // The first of two approvals: the run stays at the gate and says who approved.
+            run.gate = { ...gate, approvedBy: [{ id: user.id, name: user.name }] };
+            const last = run.events.at(-1);
+            if (last?.type === 'sign-off')
+              append(run, { type: 'sign-off', request: { ...last.request, gate: run.gate } });
+            return;
+          }
+        }
+      }
       run.decided = true;
       const why = outcome === 'withheld' ? reason?.trim() : undefined;
       const seconds = working(run.events);

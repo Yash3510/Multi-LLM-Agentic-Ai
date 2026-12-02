@@ -1058,6 +1058,49 @@ describe('fake maker-checker', () => {
   });
 });
 
+describe('fake two-person and authority', () => {
+  const lastGate = (events: RunEvent[]) => {
+    const last = events.at(-1);
+    return last?.type === 'sign-off' ? last.request.gate : undefined;
+  };
+
+  it("holds the run after one approval, and releases it on a second person's", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Does this need two people?');
+    const first = await toSignOff(source.followRun(id, 0));
+    expect(lastGate(first)?.approvedBy).toEqual([]);
+    await source.decide(id, 'released');
+    const held = await toSignOff(source.followRun(id, first.length));
+    expect(lastGate(held)?.approvedBy).toEqual([{ id: 'u-asha', name: 'Asha Rao' }]);
+    expect((await source.listApprovals()).approvals[0].state).toBe('second-person');
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'You approved this once; a second person must approve it.',
+    );
+    await source.signIn('ravi@example.test', 'demo-only-1');
+    await source.decide(id, 'released');
+    const rest = await collect(source.followRun(id, first.length + held.length));
+    expect(rest.map((event) => event.type)).toEqual(['decision', 'receipt', 'done']);
+  });
+
+  it('routes a question about the batch size to a higher role, and refuses to release', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the batch size within the limit?');
+    expect(lastGate(await toSignOff(source.followRun(id, 0)))?.authority).toMatchObject({
+      rule: 'R7',
+      clause: '7.2',
+      role: 'Approver',
+    });
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({
+      state: 'higher-role',
+      higherRole: 'Approver',
+    });
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'This needs a higher role: Approver.',
+    );
+    await expect(source.decide(id, 'withheld', 'Not mine to decide.')).resolves.toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });
