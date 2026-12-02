@@ -856,6 +856,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-13, part 3 (`wp/WP-UI-13-pack-detail`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
 
+### WP-UI-15, part 2: the packs' names for the roles
+
+**In progress** on `wp/WP-UI-15-role-names`, stacked on WP-UI-15, part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+
+**Goal:** the roles in the working pack's words, and how each active pack names them, at `/admin/users/roles` (web-screens.md: "Packs rename them; the UI always shows the pack's label").
+
+**Interface:**
+
+- A `Pack`'s `vocabulary` gains `roles`: its names for any of the core access roles, such as its `<Gate role>` for Reviewer. A role it doesn't name keeps the core name.
+- The Access roles tab and its dialog show the working pack's names; the dialog gives the core role under a renamed one.
+- `/admin/users/roles`, a read-only Role names tab beside Access roles: a row per core role and a column per active pack, each cell that pack's name for the role.
+- The fake: Core keeps the core names; Batch checks names its Reviewer "Release reviewer", Document checks "Document checker" and Dimension checks "Part checker".
+
+**Acceptance tests:**
+
+- Vitest: the fake's packs carry their names; the access list shows the working pack's name for a role; the role map has a column per active pack, with a pack's own name where it renames a role and the core name where it doesn't.
+- Playwright (`e2e/users.spec.ts`): after Batch checks is activated, People's Role names shows its name for the Reviewer.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the packs' names for the roles are neutral.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/` (`AccessList.svelte`, a role map and their tests), `src/routes/admin/users/[tab]/` and `e2e/users.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** other screens taking the pack's names for roles, such as the sign-off panel's `<Gate role>` (WP-UI-10, next); editing a pack's names, which is Pack Studio's (step 13).
+
+**Depends on:** WP-UI-15, part 1 (`wp/WP-UI-15-users`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
