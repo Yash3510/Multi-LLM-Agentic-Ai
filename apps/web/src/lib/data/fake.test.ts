@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
@@ -1098,6 +1099,56 @@ describe('fake two-person and authority', () => {
       'This needs a higher role: Approver.',
     );
     await expect(source.decide(id, 'withheld', 'Not mine to decide.')).resolves.toBeUndefined();
+  });
+});
+
+describe('fake ledger', () => {
+  it("keeps a hash chain ending at the stored run's decision, intact and sealed to its checkpoint", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const { entries, chain, checkpoint } = await source.listLedger();
+    expect(entries.at(-1)).toMatchObject({
+      seq: 1042,
+      type: 'approval.decision',
+      actor: 'Asha Rao',
+      run: 'run-0142',
+      refs: { outcome: 'released' },
+    });
+    entries.slice(1).forEach((one, index) => expect(one.prev).toBe(entries[index].hash));
+    // Each hash is SHA-256 of the entry's other fields, as JSON with sorted keys (ledger.md).
+    const sorted = (value: unknown): unknown =>
+      value !== null && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([key, inner]) => [key, sorted(inner)]),
+          )
+        : value;
+    for (const { hash, sealed, ...fields } of entries) {
+      void sealed;
+      expect(hash).toBe(
+        createHash('sha256')
+          .update(JSON.stringify(sorted(fields)))
+          .digest('hex'),
+      );
+    }
+    expect(chain).toEqual({ state: 'intact', to: 1042 });
+    expect(checkpoint?.seq).toBe(1038);
+    expect(entries.filter((one) => one.sealed).every((one) => one.seq <= 1038)).toBe(true);
+    expect(entries.find((one) => one.seq === 1040)?.sealed).toBe(false);
+  });
+
+  it('grows by an entry when this source writes one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    const { entries, chain } = await source.listLedger();
+    expect(entries.at(-1)).toMatchObject({
+      seq: 1043,
+      type: 'pack.activate',
+      actor: 'Asha Rao',
+      refs: { pack: 'batch-checks', version: '0.3.0' },
+    });
+    expect(entries.at(-1)?.prev).toBe(entries.at(-2)?.hash);
+    expect(chain).toEqual({ state: 'intact', to: 1043 });
   });
 });
 

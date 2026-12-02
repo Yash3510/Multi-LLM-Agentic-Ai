@@ -443,6 +443,37 @@ export interface ApprovalQueue {
   roles: AccessRole[];
 }
 
+/** One ledger entry as the ledger page shows it (docs/architecture/ledger.md, Entries). */
+export interface LedgerRecord {
+  seq: number;
+  /** UTC time with milliseconds. */
+  at: string;
+  /** One of the ledger's entry types, such as `approval.decision` or `checkpoint`. */
+  type: string;
+  /** Who acted: a person's name, or `system`. */
+  actor: string;
+  run?: string;
+  case?: string;
+  /** SHA-256 of what went in and of what came out, when the entry records one. */
+  inputs?: string;
+  outputs?: string;
+  /** Short named strings: ids, reasons, times. */
+  refs: Record<string, string>;
+  /** The previous entry's hash, and this entry's. */
+  prev: string;
+  hash: string;
+  /** A signed checkpoint covers it. */
+  sealed: boolean;
+}
+
+/** The ledger as its page reads it: the latest entries in order, the chain's state, the checkpoint. */
+export interface LedgerView {
+  entries: LedgerRecord[];
+  chain: { state: 'intact'; to: number } | { state: 'broken'; at: number } | { state: 'unchecked' };
+  /** The latest signed checkpoint: the entry it signed, and when. */
+  checkpoint?: { seq: number; at: string };
+}
+
 /** One admin change, kept so every change can be traced (who, what, to whom). */
 export interface LedgerEntry {
   at: Date;
@@ -840,6 +871,8 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** The ledger's latest entries, the chain's state and the latest checkpoint. */
+  listLedger(): Promise<LedgerView>;
   /** The pending approvals the signed-in person may see, oldest first (the approval queue). */
   listApprovals(): Promise<ApprovalQueue>;
   /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */

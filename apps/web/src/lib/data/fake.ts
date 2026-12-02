@@ -33,6 +33,7 @@ import type {
   AccessRole,
   Approval,
   Gate,
+  LedgerRecord,
   UserAccess,
   LedgerEntry,
   Profile,
@@ -676,6 +677,101 @@ const CASE_DETAIL: Record<
 };
 
 /** Each pack's hash, and Core's previous version's; Core's own is the receipt's (PACK). */
+type Unhashed = Omit<LedgerRecord, 'prev' | 'hash' | 'sealed'>;
+// The hash of the entry before the ones shown, and the entry the latest checkpoint signed.
+const CHAIN_BEFORE = 'e28e8eb868167d9677c1b37c9067e7efcecef7e60b1a13a75ef5308c96d84f45';
+const SIGNED = 1038;
+/**
+ * The ledger's latest entries before this source's own (docs/architecture/ledger.md): sign-ins,
+ * the stored run's evidence and answer written, an account created, a checkpoint signing 1038, and
+ * the stored run's decision at 1042. Only entry types the ledger documents; hashed when listed.
+ */
+const CHAIN_SEED: Unhashed[] = [
+  {
+    seq: 1035,
+    at: hoursAgo(2.6).toISOString(),
+    type: 'identity.signin.success',
+    actor: 'Asha Rao',
+    refs: { user: 'u-asha' },
+  },
+  {
+    seq: 1036,
+    at: hoursAgo(2.5).toISOString(),
+    type: 'file.write',
+    actor: 'Asha Rao',
+    case: 'case-0142',
+    outputs: '57f7cfecf3df14eea2cd3119342367a2fcc044f0b962ee7b0709c6df81b87719',
+    refs: { file: 'ev-0142-1', size: '412308', content_type: 'image/png' },
+  },
+  {
+    seq: 1037,
+    at: hoursAgo(2.45).toISOString(),
+    type: 'file.write',
+    actor: 'Asha Rao',
+    case: 'case-0142',
+    outputs: '8befbcfca4d8c3318862f17ae9ebbe56e4ef5f494d6caef6cee4750a57522bf3',
+    refs: { file: 'ev-0142-2', size: '398114', content_type: 'image/png' },
+  },
+  {
+    seq: 1038,
+    at: hoursAgo(2.4).toISOString(),
+    type: 'identity.user.create',
+    actor: 'Asha Rao',
+    refs: { user: 'u-admin', roles: 'Admin' },
+  },
+  {
+    seq: 1039,
+    at: hoursAgo(2.3).toISOString(),
+    type: 'checkpoint',
+    actor: 'system',
+    refs: { seq: '1038', key: 'b915d84a0bfecc7a5476c681290060c4c1160973c7dcfb41388b9dc13eb9c991' },
+  },
+  {
+    seq: 1040,
+    at: hoursAgo(2.05).toISOString(),
+    type: 'identity.signin.success',
+    actor: 'Asha Rao',
+    refs: { user: 'u-asha' },
+  },
+  {
+    seq: 1041,
+    at: hoursAgo(2).toISOString(),
+    type: 'file.write',
+    actor: 'system',
+    run: 'run-0142',
+    case: 'case-0142',
+    outputs: DELIVERABLE.hash,
+    refs: {
+      file: 'deliverable-0142',
+      size: String(DELIVERABLE.size),
+      content_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    },
+  },
+  {
+    seq: 1042,
+    at: hoursAgo(1.99).toISOString(),
+    type: 'approval.decision',
+    actor: 'Asha Rao',
+    run: 'run-0142',
+    case: 'case-0142',
+    refs: { outcome: 'released' },
+  },
+];
+
+// The ledger's hash (ledger.md): SHA-256 in hex of the fields as JSON with sorted keys.
+const sortedKeys = (value: unknown): unknown =>
+  value !== null && typeof value === 'object'
+    ? Object.fromEntries(
+        Object.entries(value)
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([key, inner]) => [key, sortedKeys(inner)]),
+      )
+    : value;
+const sha256 = async (text: string) => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
 const PACK_HASHES: Record<string, string> = {
   core: PACK.hash,
   previous: 'a07c3e91d25b4f86c1e0937ab45d2c8f6e19b70d34a8c52e9f1b6d03c7a4e82b',
@@ -1275,6 +1371,20 @@ export function createFakeSource({
   const ledger: LedgerEntry[] = [];
   const record = (action: string, target: string) =>
     ledger.unshift({ at: new Date(), by: user?.email ?? '', action, target });
+  // This source's own chain: the seeded entries, then each one it writes (a pack activated, a
+  // person's access changed), numbered after the last.
+  const chain: Unhashed[] = structuredClone(CHAIN_SEED);
+  const write = (type: string, refs: Record<string, string>) => {
+    lastEntry += 1;
+    chain.push({
+      seq: lastEntry,
+      at: new Date().toISOString(),
+      type,
+      actor: user?.name ?? 'system',
+      refs,
+    });
+    return lastEntry;
+  };
   // Everyone with an account, the signed-in person first.
   const accounts = (): AdminUser[] => [
     ...(user ? [{ ...user, created: joined, lastActive: new Date() }] : []),
@@ -1317,8 +1427,11 @@ export function createFakeSource({
     }
     access.set(id, { roles: [...next.roles], locked: next.locked });
     record('config.change', found.email);
-    lastEntry += 1;
-    return { person: next, ledger: lastEntry };
+    const ledger = write('config.change', {
+      user: found.id,
+      change: change.roles ? 'roles' : 'lock',
+    });
+    return { person: next, ledger };
   };
   const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const person = (name: string, email: string, role: User['role']): User => ({
@@ -1682,6 +1795,22 @@ export function createFakeSource({
     },
     async listUsers() {
       return accounts().map((one) => ({ ...one }));
+    },
+    // The chain hashed as the ledger hashes it; the fake's own chain is intact by construction.
+    async listLedger() {
+      const entries: LedgerRecord[] = [];
+      let prev = CHAIN_BEFORE;
+      for (const one of chain) {
+        const hash = await sha256(JSON.stringify(sortedKeys({ ...one, prev })));
+        entries.push({ ...structuredClone(one), prev, hash, sealed: one.seq <= SIGNED });
+        prev = hash;
+      }
+      const signed = chain.find((one) => one.type === 'checkpoint');
+      return {
+        entries,
+        chain: { state: 'intact', to: lastEntry },
+        checkpoint: signed ? { seq: SIGNED, at: signed.at } : undefined,
+      };
     },
     // A run waiting at the gate is a pending approval for a Reviewer, asked for by its starter.
     async listApprovals() {
@@ -2287,8 +2416,11 @@ export function createFakeSource({
           throw new Error(`${found.title} needs ${missing.join(', ')} active first.`);
       }
       found.active = active;
-      lastEntry += 1;
-      return { pack: structuredClone(found), ledger: lastEntry };
+      const ledger = write(active ? 'pack.activate' : 'pack.deactivate', {
+        pack: found.id,
+        version: found.version,
+      });
+      return { pack: structuredClone(found), ledger };
     },
     async getWorkingPack() {
       const found = workingPack();
