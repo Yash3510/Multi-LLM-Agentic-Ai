@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-01
+updated: 2026-12-02
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -390,7 +390,7 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
 - **Motion:** only on a state change seen live. It plays once for 120–600 ms, as a stroke drawing in or a move along the logo's axes. The only loop allowed is a slow opacity breathe of at least 2.4 s while something is running. Reduced motion shows the final frame.
 - **No glass:** no translucency beyond the flat 0.2 duotone tint. No blur, gradients, highlights, shadows, bevels or shaded cube faces.
 - **The registry follows the tables above:** `subject` is `cube-focus` (it was the banned `cube`) and `sovereignty` is `globe-simple-x` (it was `shield-check`).
-- **The sovereignty view, large** (the Sovereignty page): the external connection count with the `sovereignty` glyph at title size, then the canary's result (`ok` when blocked, `stop` when it reached out) and the last sample's time. A count the monitor couldn't take is the dashed "Could not check", never zero. A connector switched on is `caution`, with where it may reach. The facts stay live: a store asks every 3 seconds while anything shows them, the egress pill in each top bar takes its count from it (`LiveEgress`), and the receipt's external-calls label is the compact view, with the `sovereignty` glyph, opening the page.
+- **The sovereignty view, large** (the Sovereignty page): the external connection count with the `sovereignty` glyph at title size, then the canary's result (`ok` when blocked, `stop` when it reached out) and the last sample's time. A count the monitor couldn't take is the dashed "Could not check", never zero. A connector switched on is `caution`, with where it may reach. The facts stay live: a store asks every 3 seconds while anything shows them and the tab is in view, and at once when the tab shows again; the egress pill in each top bar takes its count from it (`LiveEgress`), and the receipt's external-calls label is the compact view, with the `sovereignty` glyph, opening the page.
 - **The generator** (`tools/icons`, run as `just icons`) builds every icon component. It rejects any filter, gradient, mask, transform or opacity other than 0.2, and draws a contact sheet at 16, 20, 24 and 32 px next to Phosphor neighbours.
 - **Before adoption:** the hexagon verdict badges, the `rule` glyph and the 16 px `skill` glyph are previewed in the real app. Phosphor's circle icons are the fallback for verdicts.
 

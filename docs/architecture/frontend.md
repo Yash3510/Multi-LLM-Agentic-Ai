@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-01
+updated: 2026-12-02
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -726,13 +726,13 @@ just web-dev                                   # the web app on http://localhost
 
 **Interface:**
 
-- A live sovereignty store asks the data source every 3 seconds while anything shows it, and stops when nothing does. The Sovereignty page's count and last sample follow it, and a wrapper gives the egress pill in each top bar the live count; the pill itself stays presentational, as its caller polls.
+- A live sovereignty store asks the data source every 3 seconds while anything shows it and the tab is in view, and stops when nothing does or the tab is hidden; a tab shown again asks at once. The Sovereignty page's count and last sample follow it, and a wrapper gives the egress pill in each top bar the live count; the pill itself stays presentational, as its caller polls.
 - The receipt strip's external-calls line is the compact sovereignty view: the `sovereignty` glyph and the count, linking to the Sovereignty page.
 - `e2e/pitch-demo.spec.ts`, the pitch demo script as a browser test (ADR-0035 §13), with its first step: the Sovereignty page shows no external connections, the canary blocked and every surface passing.
 
 **Acceptance tests:**
 
-- Vitest: the store asks on a 3-second beat while watched and stops when not; the wrapper shows the live count; the receipt strip links its count to the Sovereignty page.
+- Vitest: the store asks on a 3-second beat while watched and stops when not, or while the tab is hidden; the wrapper shows the live count; the receipt strip links its count to the Sovereignty page.
 - Playwright: the pitch demo's first step; the egress pill shows 0 in a top bar.
 
 **Ledger:** nothing new. **Neutrality:** no sector terms.
