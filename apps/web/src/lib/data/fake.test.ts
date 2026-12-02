@@ -997,6 +997,51 @@ describe('fake analytics', () => {
   });
 });
 
+describe('fake access roles', () => {
+  it("lists each person's access, their roles starting from their account's role", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self, other] = await source.listAccess();
+    expect(self).toMatchObject({ roles: ['admin'], groups: [], locked: false });
+    expect(other).toMatchObject({ name: '4CE Administrator', roles: ['admin'], locked: false });
+    const group = await source.createGroup({
+      name: 'Reviewers',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await source.setGroupMember(group.id, other.id, true);
+    const added = await source.addUser({
+      name: 'Ravi Kumar',
+      email: 'ravi@example.test',
+      password: 'demo-only-2',
+      role: 'user',
+    });
+    const people = await source.listAccess();
+    expect(people.find((one) => one.id === other.id)?.groups).toEqual(['Reviewers']);
+    expect(people.find((one) => one.id === added.id)?.roles).toEqual(['author']);
+  });
+
+  it('sets roles and locks with a config.change entry, and keeps the last unlocked Admin', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self, other] = await source.listAccess();
+    const given = await source.setAccessRoles(other.id, ['admin', 'reviewer']);
+    expect(given).toMatchObject({ person: { roles: ['admin', 'reviewer'] }, ledger: 1043 });
+    expect(await source.setLocked(other.id, true)).toMatchObject({
+      person: { locked: true },
+      ledger: 1044,
+    });
+    await expect(source.setAccessRoles(self.id, ['author'])).rejects.toThrow(
+      /is the last unlocked Admin/,
+    );
+    await expect(source.setLocked(self.id, true)).rejects.toThrow(/is the last unlocked Admin/);
+    await source.setLocked(other.id, false);
+    const taken = await source.setAccessRoles(self.id, ['author']);
+    expect(taken.person.roles).toEqual(['author']);
+    expect((await source.listAccess())[0].roles).toEqual(['author']);
+    await expect(source.setLocked('nobody', true)).rejects.toThrow(/No such person/);
+  });
+});
+
 describe('fake notes', () => {
   it('creates, edits, deletes and restores notes, and streams an enhanced version', async () => {
     const source = createFakeSource({ pace: 0 });

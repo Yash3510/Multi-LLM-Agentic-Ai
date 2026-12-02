@@ -372,6 +372,30 @@ export interface AdminUser extends User {
   avatar?: 'default' | 'initials';
 }
 
+/** The plan's access roles (§7.3); packs rename them, and the screens show the pack's name. */
+export type AccessRole =
+  | 'admin'
+  | 'author'
+  | 'reviewer'
+  | 'viewer'
+  | 'auditor'
+  | 'pack-author'
+  | 'pack-approver'
+  | 'skill-approver';
+
+/** A person as the users and roles screen shows them (web-screens.md, /admin/users). */
+export interface UserAccess {
+  id: string;
+  name: string;
+  email: string;
+  roles: AccessRole[];
+  /** The names of the groups they are in. */
+  groups: string[];
+  lastSignIn?: Date;
+  /** A locked person can't sign in. */
+  locked: boolean;
+}
+
 /** One admin change, kept so every change can be traced (who, what, to whom). */
 export interface LedgerEntry {
   at: Date;
@@ -769,6 +793,15 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */
+  listAccess(): Promise<UserAccess[]>;
+  /**
+   * Sets a person's access roles, giving them back with the `config.change` ledger entry written.
+   * Taking Admin from the last unlocked Admin is refused, saying why.
+   */
+  setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger: number }>;
+  /** Locks or unlocks a person, as setAccessRoles does; locking the last unlocked Admin is refused. */
+  setLocked(id: string, locked: boolean): Promise<{ person: UserAccess; ledger: number }>;
   /** The password goes only to the backend: never logged, stored or put in a URL. */
   addUser(person: {
     name: string;

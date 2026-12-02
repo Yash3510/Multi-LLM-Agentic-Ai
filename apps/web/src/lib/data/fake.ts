@@ -30,6 +30,8 @@ import type {
   Group,
   StoredPermissions,
   AdminUser,
+  AccessRole,
+  UserAccess,
   LedgerEntry,
   Profile,
   Usage,
@@ -1262,6 +1264,51 @@ export function createFakeSource({
   const ledger: LedgerEntry[] = [];
   const record = (action: string, target: string) =>
     ledger.unshift({ at: new Date(), by: user?.email ?? '', action, target });
+  // Everyone with an account, the signed-in person first.
+  const accounts = (): AdminUser[] => [
+    ...(user ? [{ ...user, created: joined, lastActive: new Date() }] : []),
+    ...people,
+  ];
+  // Access roles and locks set on the users screen (WP-UI-15). Until set, a person's roles start
+  // from their account's role, which sign-in reads and these never change.
+  const access = new Map<string, { roles: AccessRole[]; locked: boolean }>();
+  const STARTING: Record<User['role'], AccessRole[]> = {
+    admin: ['admin'],
+    user: ['author'],
+    pending: [],
+  };
+  const accessOf = (one: AdminUser): UserAccess => {
+    const held = access.get(one.id);
+    return {
+      id: one.id,
+      name: one.name,
+      email: one.email,
+      roles: [...(held?.roles ?? STARTING[one.role])],
+      groups: groups.filter((group) => group.members.includes(one.id)).map((group) => group.name),
+      // The fake keeps no sign-ins, so a person's last activity stands in for their last sign-in.
+      lastSignIn: one.lastActive,
+      locked: held?.locked ?? false,
+    };
+  };
+  // A change keeps at least one unlocked Admin, and writes a numbered config.change entry.
+  const changeAccess = (id: string, change: { roles?: AccessRole[]; locked?: boolean }) => {
+    const everyone = accounts().map(accessOf);
+    const found = everyone.find((one) => one.id === id);
+    if (!found) throw new Error('No such person.');
+    const next = { ...found, ...change, roles: [...(change.roles ?? found.roles)] };
+    const admins = everyone
+      .map((one) => (one.id === id ? next : one))
+      .filter((one) => one.roles.includes('admin') && !one.locked);
+    if (admins.length === 0) {
+      throw new Error(
+        `${found.name} is the last unlocked Admin; make someone else an Admin first.`,
+      );
+    }
+    access.set(id, { roles: [...next.roles], locked: next.locked });
+    record('config.change', found.email);
+    lastEntry += 1;
+    return { person: next, ledger: lastEntry };
+  };
   const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const person = (name: string, email: string, role: User['role']): User => ({
     id: `u-${email}`,
@@ -1623,8 +1670,16 @@ export function createFakeSource({
       return chat && { ...chat, messages: chat.messages.map(answered) };
     },
     async listUsers() {
-      const self: AdminUser[] = user ? [{ ...user, created: joined, lastActive: new Date() }] : [];
-      return [...self, ...people.map((one) => ({ ...one }))];
+      return accounts().map((one) => ({ ...one }));
+    },
+    async listAccess() {
+      return accounts().map(accessOf);
+    },
+    async setAccessRoles(id, roles) {
+      return changeAccess(id, { roles });
+    },
+    async setLocked(id, locked) {
+      return changeAccess(id, { locked });
     },
     async addUser({ name, email, role }) {
       const taken = [user?.email ?? '', ...people.map((one) => one.email)];
