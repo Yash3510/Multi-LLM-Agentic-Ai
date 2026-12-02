@@ -996,6 +996,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-10, part 3 (`wp/WP-UI-10-gate-states`). **Reviewer:** R3. **Size:** one branch, planned at about 420 changed lines.
 
+### WP-UI-12, part 2: the ledger's filters
+
+**In progress** on `wp/WP-UI-12-ledger-filters`, stacked on WP-UI-12, part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+
+**Goal:** narrow the ledger to one kind of entry, one run, one case or one pack (web-screens.md, `/ledger`: "filter chips by entry group (Appendix B: run, decisions, calls, evidence, sign-off, packs, skills, administration), run, case and pack").
+
+**Interface:**
+
+- A `LedgerRecord` gains its entry group, one of Appendix B's eight, which the backend gives with each entry.
+- `/ledger` filters by group, run, case and pack, each a select; the filters live in the address (`?group=`, `?run=`, `?case=`, `?pack=`, beside `?at=`), so a filtered view can be shared and the back button undoes a filter. With nothing matching, the page names the filters and offers every entry again.
+- The fake gives each of its entry types a group: identity entries, `config.change` and checkpoints are administration, file entries evidence, `approval.decision` sign-off, and pack entries packs.
+
+**Acceptance tests:**
+
+- Vitest: the fake's entries carry their groups; the page shows only the entries matching the address's filters, and names them when none match.
+- Playwright (`e2e/ledger.spec.ts`): choosing the Sign-off group leaves the stored run's decision and puts the filter in the address.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/ledger/` (`+page.ts`, `+page.svelte`, `ledger.test.ts`) and `e2e/ledger.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** new entries arriving live, paging back and virtualising (they come with the server's paged ledger); the evidence-pack export (part 3).
+
+**Depends on:** WP-UI-12, part 1 (`wp/WP-UI-12-ledger`). **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
