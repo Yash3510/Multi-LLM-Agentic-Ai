@@ -1,6 +1,7 @@
 // The approval queue on the demo build (web-screens.md, /approvals): a run that reaches the gate
 // shows in the shell's Approvals, asked for by whoever started it, and opens its sign-off page;
-// under a pack that needs a second person, its starter can't approve it.
+// under a pack that needs a second person, its starter can't approve it; and an authority rule
+// routes one to a higher role.
 import { expect, test } from '@playwright/test';
 
 test("a run at the gate shows in the shell's Approvals and opens its sign-off page", async ({
@@ -49,4 +50,21 @@ test("under a pack that needs a second person, the run's starter can't approve i
     review.getByText('You started this run, so someone else must approve it.'),
   ).toBeVisible({ timeout: 45_000 });
   await expect(review.getByRole('button', { name: 'Approve' })).toBeDisabled();
+});
+
+test('a question about the batch size waits at the gate for a higher role', async ({ page }) => {
+  test.slow();
+  await page.goto('/c/c-0143');
+  const message = page.getByRole('textbox', { name: 'Message' });
+  await message.fill('Is the batch size within the limit?');
+  await message.press('Enter');
+  const review = page.getByRole('region', { name: 'Review before release' });
+  await expect(review.getByText('This needs a higher role: Approver.')).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(review.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await page.getByRole('link', { name: 'Approvals', exact: true }).click();
+  await expect(page.getByRole('row', { name: /^Is the batch size/ })).toContainText(
+    'Needs a higher role: Approver',
+  );
 });
