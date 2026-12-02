@@ -60,6 +60,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-04-sovereig
 
 The store now pauses while the tab is hidden, as the review asked in any case. `sovereignty.test.ts`, pausing while hidden and asking at once when shown, and not asking when watching starts in a hidden tab: failed (it asked 6 times while hidden), then 3 passed; with the pill's and the page's tests 8 passed; svelte-check 1506 files, 0 errors, 0 warnings.
 
+**Every check again** on `c702dce`, with the pause: each `just check` recipe run directly, all exit 0, in the separate checkout:
+
+- `lint`: 246 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0 with `--base origin/wp/WP-UI-04-sovereignty`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1506 files, 0 errors, 0 warnings. `web-test`: 102 files, 634 tests; tools 16 tests. `web-e2e`: 54 passed, `icons.spec.ts` on `/ui` among them.
+
 ## Decisions
 
 - A wrapper feeds the pill rather than the pill polling: the pill's own comment and test have its caller poll, and one store serves the pill and the page.
