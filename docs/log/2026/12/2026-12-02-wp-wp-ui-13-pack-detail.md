@@ -45,7 +45,13 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-13-pack-swi
 - `pack.test.ts`, the header, a rule's row with `Core@1.0.0` and the short hash, each tab, and the empty Calculators tab saying so: failed (no page). `packs.test.ts`, a title linking to its detail: failed (no link). Then 7 passed; svelte-check 1521 files, 0 errors, 0 warnings; ESLint and the design lint clean.
 - `e2e/packs.spec.ts`, from the registry to Core's detail and its Versions tab: failed on the commit before the page (`a24cabc`, no link to click), then with the cases', pitch demo's and sovereignty's tests 16 passed on desktop and tablet.
 
-**Not run yet:** every `just check` recipe on this branch's tip; it runs once the sovereignty fix is merged up, and its results go in the next entry, as before. **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+**Every check** on this branch's tip, `07574c7`, with the sovereignty store's pause merged in: each `just check` recipe run directly (`just` isn't installed here), all exit 0, in a separate checkout set up as a fresh clone is:
+
+- `lint`: 249 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0 with `--base origin/wp/WP-UI-13-pack-switcher`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1521 files, 0 errors, 0 warnings. `web-test`: 106 files, 648 tests; tools 16 tests. `web-e2e`: 60 passed.
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
