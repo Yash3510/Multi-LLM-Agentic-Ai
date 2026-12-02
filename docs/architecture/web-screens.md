@@ -464,6 +464,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the chain broken (the `stop` row, never hidden); the verification could not run (could not check).
   - live: new entries append at the end while the person is at the end; otherwise a "new entries" marker.
   - decided: every entry is sealed by nature.
+- **Built so far** ([WP-UI-12, part 1](frontend.md#wp-ui-12-part-1-the-ledger)), on the fake source: the chain status line (intact through an entry with the latest checkpoint, broken at one as an alert, or not checked); the entries as a compact table (sequence, time with zone, actor, type, run, input and output hashes, the previous hash linking to the entry before, sealed); a row opening inline to its full hashes in groups of four and its refs; `?at=` opening an entry; a broken entry as a `stop` row. The shell's Ledger destination. The fake keeps a real hash chain. Not yet: the filters, new entries arriving live, paging back and virtualising, the empty and loading states.
 - **Milestone:** M2. **Demo step:** 5 (the release entry behind the QR code), 6 (the pack version signed into the ledger). **Tablet:** no.
 
 ### Evidence-pack export (from the receipt)

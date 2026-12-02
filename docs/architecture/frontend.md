@@ -970,7 +970,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-12, part 1: the ledger
 
-**In progress** on `wp/WP-UI-12-ledger`, stacked on WP-UI-10, part 3, with no pull request for now (the owner asked for none, 2026-11-30). Step 12 of the build order, "proof". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source. Part 2 adds the filters and new entries arriving live; part 3 the evidence-pack export.
+**Built** on `wp/WP-UI-12-ledger`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-12-ledger.md)), stacked on WP-UI-10, part 3; the owner asked for no pull requests for now (2026-11-30). Step 12 of the build order, "proof". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source. Part 2 adds the filters and new entries arriving live; part 3 the evidence-pack export.
 
 **Goal:** read the hash chain at `/ledger`: every recorded action, in order, with its hashes, and whether the chain is intact.
 

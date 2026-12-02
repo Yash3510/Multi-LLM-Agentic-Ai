@@ -45,7 +45,13 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-10-approval
 - `signoff.test.ts`, the starter told someone else must approve with Approve disabled and Withhold still working, and anyone else seeing who approves and able to approve: failed (no gate line). Then with the access list's, queue's, run view's and chat's tests 136 passed; svelte-check 1532 files, 0 errors, 0 warnings; ESLint and the design lint clean.
 - `e2e/approvals.spec.ts`, with Batch checks the working pack, the docked panel telling the run's starter that someone else must approve: failed on the queue's tip (`79b6a3c`), then with the sign-off and packs tests 14 passed on desktop and tablet.
 
-**Not run yet:** every `just check` recipe on this branch's tip; its results go in the next entry, as before. **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+**Every check** on this branch's tip, `35acea5`, which holds part 1 too: each `just check` recipe run directly (`just` isn't installed here), all exit 0, in a separate checkout set up as a fresh clone is:
+
+- `lint`: 253 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0 with `--base origin/wp/WP-UI-10-approvals`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1532 files, 0 errors, 0 warnings. `web-test`: 109 files, 665 tests; tools 16 tests. `web-e2e`: 68 passed.
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
