@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-02 | [apps/web: the packs' names for the roles](2026/12/2026-12-02-wp-wp-ui-15-role-names.md) | WP-UI-15 (part 2) |
 | 2026-12-02 | [apps/web: users and their access roles](2026/12/2026-12-02-wp-wp-ui-15-users.md) | WP-UI-15 (part 1) |
 | 2026-12-02 | [apps/web: the pack detail](2026/12/2026-12-02-wp-wp-ui-13-pack-detail.md) | WP-UI-13 (part 3) |
 | 2026-12-01 | [apps/web: the pack switcher](2026/12/2026-12-01-wp-wp-ui-13-pack-switcher.md) | WP-UI-13 (part 2) |
