@@ -49,6 +49,7 @@
     { href: '/cases', label: working.pack?.vocabulary.subject.many ?? 'Cases', icon: 'subject' },
     { href: '/approvals', label: 'Approvals', icon: 'sign-off' },
     { href: '/sovereignty', label: 'Sovereignty', icon: 'sovereignty' },
+    { href: '/ledger', label: 'Ledger', icon: 'ledger' },
     { href: '/packs', label: 'Packs', icon: 'pack' },
     { href: '/notes', label: 'Notes', icon: 'note' },
     ...(channelsOn
