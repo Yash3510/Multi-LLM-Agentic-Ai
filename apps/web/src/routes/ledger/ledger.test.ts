@@ -1,6 +1,6 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import type { LedgerRecord, LedgerView } from '$lib/data';
+import type { LedgerGroup, LedgerRecord, LedgerView } from '$lib/data';
 import { formatHashFull, formatHashShort } from '$lib/ui/format';
 import Page from './+page.svelte';
 
@@ -9,6 +9,7 @@ const entry = (seq: number, more: Partial<LedgerRecord>): LedgerRecord => ({
   seq,
   at: '2026-12-02T08:00:00.000Z',
   type: 'identity.signin.success',
+  group: 'administration',
   actor: 'Asha Rao',
   refs: {},
   prev: hex(String(seq - 1).slice(-1)),
@@ -18,9 +19,10 @@ const entry = (seq: number, more: Partial<LedgerRecord>): LedgerRecord => ({
 });
 const view: LedgerView = {
   entries: [
-    entry(1038, { type: 'file.write', outputs: hex('c'), sealed: true }),
+    entry(1038, { type: 'file.write', group: 'evidence', outputs: hex('c'), sealed: true }),
     entry(1042, {
       type: 'approval.decision',
+      group: 'sign-off',
       run: 'run-0142',
       case: 'case-0142',
       refs: { outcome: 'released' },
@@ -29,8 +31,13 @@ const view: LedgerView = {
   chain: { state: 'intact', to: 1042 },
   checkpoint: { seq: 1038, at: '2026-12-02T07:30:00.000Z' },
 };
-const page = (shown: LedgerView, at?: number) =>
-  render(Page, { props: { data: { ledger: shown, at, user: undefined, chats: [] }, params: {} } });
+type Filters = { group?: LedgerGroup; run?: string; case?: string; pack?: string };
+const page = (shown: LedgerView, at?: number, chosen: Filters = {}) => {
+  const filters = { group: undefined, run: undefined, case: undefined, pack: undefined, ...chosen };
+  return render(Page, {
+    props: { data: { ledger: shown, at, filters, user: undefined, chats: [] }, params: {} },
+  });
+};
 
 describe('the ledger', () => {
   it("shows the chain's state and each entry's columns", () => {
@@ -67,5 +74,17 @@ describe('the ledger', () => {
     const { getByRole } = page({ ...view, chain: { state: 'broken', at: 1042 } });
     expect(getByRole('alert').textContent).toContain('The chain is broken at entry 1042.');
     expect(getByRole('row', { name: /^1042/ }).getAttribute('data-broken')).not.toBeNull();
+  });
+
+  it("shows only the entries matching the address's filters", () => {
+    const { getByRole, queryByRole } = page(view, undefined, { group: 'sign-off' });
+    expect(getByRole('row', { name: /^1042/ })).toBeTruthy();
+    expect(queryByRole('row', { name: /^1038/ })).toBeNull();
+  });
+
+  it('names the filters when nothing matches, and offers every entry again', () => {
+    const { getByRole, getByText } = page(view, undefined, { group: 'packs', run: 'run-0142' });
+    expect(getByText('No entries match these filters: group Packs, run run-0142.')).toBeTruthy();
+    expect(getByRole('link', { name: 'Show every entry' }).getAttribute('href')).toBe('/ledger');
   });
 });
