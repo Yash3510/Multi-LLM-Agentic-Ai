@@ -831,7 +831,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-15, part 1: users and their access roles
 
-**In progress** on `wp/WP-UI-15-users`, stacked on WP-UI-13, part 3, with no pull request for now (the owner asked for none, 2026-11-30). Step 11 of the build order, "the second person". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source, with no change to sign-in or to the session's role checks. Part 2 adds the packs' names for the roles.
+**Built** on `wp/WP-UI-15-users`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-15-users.md)), stacked on WP-UI-13, part 3; the owner asked for no pull requests for now (2026-11-30). Step 11 of the build order, "the second person". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source, with no change to sign-in or to the session's role checks. Part 2 adds the packs' names for the roles.
 
 **Goal:** who holds which access role, and who can't sign in, at `/admin/users/access`.
 

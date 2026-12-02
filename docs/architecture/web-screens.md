@@ -684,6 +684,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 - **Data:** users, groups and roles; each pack's role mapping.
 - **Depends on:** WP-ID-01, WP-ID-02, WP-PK-02.
 - **States:** empty: only the first admin; one action: Add user. loading: skeleton rows. error: a duplicate username; removing the last admin refused. live: n/a. decided: every change is a `config.change` ledger entry.
+- **Built so far** ([WP-UI-15, part 1](frontend.md#wp-ui-15-part-1-users-and-their-access-roles)), on the fake source: an Access roles tab beside People's Overview and Groups, with each person's name and email, access roles, groups, last sign-in and whether they can sign in; roles edited in a dialog of the eight; Lock and Unlock after a question naming the ledger entry; the `config.change` entry written, or the refusal's reason, shown above the table; the last unlocked Admin kept. The account's own role, which sign-in reads, is unchanged. Not yet: the packs' names for the roles and the read-only role map (part 2), the empty state, and the loading and error states.
 - **Milestone:** M2 (M1 runs on seeded users; the demo needs a second person for maker-checker). **Demo step:** precondition for 3 and 4. **Tablet:** no.
 
 ### `/admin/notices`: Third-party notices
