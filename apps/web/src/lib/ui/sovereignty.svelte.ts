@@ -1,6 +1,6 @@
 // The sovereignty facts kept current (web-screens.md, Sovereignty: "the count updating as samples
-// arrive"): asked of the data source every 3 seconds while anything shows them, and not at all
-// when nothing does.
+// arrive"): asked of the data source every 3 seconds while anything shows them and the tab is in
+// view, and not at all otherwise; a tab coming back into view asks at once.
 import { data, type Sovereignty } from '$lib/data';
 
 export const EVERY_MS = 3000;
@@ -29,15 +29,33 @@ export const live = {
   },
 };
 
+function start() {
+  void ask();
+  beat = setInterval(() => void ask(), EVERY_MS);
+}
+
+function stop() {
+  clearInterval(beat);
+  beat = undefined;
+}
+
+function follow() {
+  if (document.hidden) stop();
+  else if (beat === undefined) start();
+}
+
 /** Keeps the facts current until the returned stop is called. */
 export function watchSovereignty(): () => void {
   watchers += 1;
   if (watchers === 1) {
-    void ask();
-    beat = setInterval(() => void ask(), EVERY_MS);
+    document.addEventListener('visibilitychange', follow);
+    follow();
   }
   return () => {
     watchers -= 1;
-    if (watchers === 0) clearInterval(beat);
+    if (watchers === 0) {
+      document.removeEventListener('visibilitychange', follow);
+      stop();
+    }
   };
 }
