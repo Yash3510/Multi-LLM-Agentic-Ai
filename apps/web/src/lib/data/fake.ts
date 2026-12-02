@@ -32,6 +32,7 @@ import type {
   AdminUser,
   AccessRole,
   Approval,
+  Gate,
   UserAccess,
   LedgerEntry,
   Profile,
@@ -1101,6 +1102,7 @@ export function createFakeSource({
     drop?: number;
     /** Who asked, for the approval queue. */
     by?: { id: string; name: string };
+    gate?: Gate;
   };
   const runs = new Map<string, Kept>();
   const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
@@ -1687,17 +1689,21 @@ export function createFakeSource({
       const roles = self ? accessOf(self).roles : [];
       const approvals = [...runs.values()]
         .filter((run) => !run.finished && !run.decided && run.events.at(-1)?.type === 'sign-off')
-        .map((run): Approval => ({
-          runId: run.id,
-          question: run.question,
-          pack: { name: PACK.name, version: PACK.version },
-          gateRole: 'reviewer',
-          requestedBy: run.by?.name ?? '',
-          since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
-          state: 'pending',
-          forMe: roles.includes('reviewer'),
-          mine: run.by !== undefined && run.by.id === user?.id,
-        }))
+        .map((run): Approval => {
+          const mine = run.by !== undefined && run.by.id === user?.id;
+          return {
+            runId: run.id,
+            question: run.question,
+            pack: { name: PACK.name, version: PACK.version },
+            gateRole: 'reviewer',
+            requestedBy: run.by?.name ?? '',
+            since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
+            state: 'pending',
+            // Under maker-checker the run's starter can't decide it, whatever their roles.
+            forMe: roles.includes('reviewer') && !(run.gate?.makerChecker && mine),
+            mine,
+          };
+        })
         .sort((a, b) => a.since.localeCompare(b.since));
       return { approvals, roles };
     },
@@ -2167,6 +2173,17 @@ export function createFakeSource({
     async ask(chatId, question) {
       const run = keep({ id: crypto.randomUUID(), chatId, question, events: [], finished: false });
       if (user) run.by = { id: user.id, name: user.name };
+      // Standing in for the policy engine (§7.4): §4.5 makes maker-checker always-on at tier 3;
+      // the fake turns it on from tier 2, so the demo's second sector pack needs a second person.
+      if (run.by)
+        run.gate = { role: 'reviewer', startedBy: run.by, makerChecker: workingPack().tier >= 2 };
+      const gate = run.gate;
+      const gated = (steps: Step[]) =>
+        steps.map((step) =>
+          gate && step.event.type === 'sign-off'
+            ? { ...step, event: { ...step.event, request: { ...step.event.request, gate } } }
+            : step,
+        );
       runs.set(run.id, run);
       // The question and its answer stay with the chat; getChat fills the answer in from the run.
       const at = new Date();
@@ -2183,8 +2200,8 @@ export function createFakeSource({
       // run error card can be seen without a backend.
       if (/server down/i.test(question)) void play(run, failing());
       // A question about rounding plays a run the Challenger sends back once.
-      else if (/rounded/i.test(question)) void play(run, replanned());
-      else void play(run, script());
+      else if (/rounded/i.test(question)) void play(run, gated(replanned()));
+      else void play(run, gated(script()));
       return run.id;
     },
     async listPacks() {
@@ -2363,6 +2380,8 @@ export function createFakeSource({
       if (!run || run.finished || run.decided || run.events.at(-1)?.type !== 'sign-off')
         throw new Error('This run is not waiting for sign-off.');
       if (reason !== undefined && !reason.trim()) throw new Error('A return needs a reason.');
+      if (outcome === 'released' && run.gate?.makerChecker && run.gate.startedBy.id === user?.id)
+        throw new Error('You started this run, so someone else must approve it.');
       run.decided = true;
       const why = outcome === 'withheld' ? reason?.trim() : undefined;
       const seconds = working(run.events);

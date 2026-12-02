@@ -1025,6 +1025,39 @@ describe('fake approvals', () => {
   });
 });
 
+describe('fake maker-checker', () => {
+  const lastGate = (events: RunEvent[]) => {
+    const last = events.at(-1);
+    return last?.type === 'sign-off' ? last.request.gate : undefined;
+  };
+
+  it("under a tier-2 pack, refuses the starter's approval and keeps it out of their queue", async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'reviewer']);
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    expect(lastGate(await toSignOff(source.followRun(id, 0)))).toEqual({
+      role: 'reviewer',
+      startedBy: { id: 'u-asha', name: 'Asha Rao' },
+      makerChecker: true,
+    });
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({ forMe: false, mine: true });
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'You started this run, so someone else must approve it.',
+    );
+    await expect(source.decide(id, 'withheld', 'Not yet.')).resolves.toBeUndefined();
+  });
+
+  it('under Core, the gate has no maker-checker and the starter may approve', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    expect(lastGate(await toSignOff(source.followRun(id, 0)))?.makerChecker).toBe(false);
+    await expect(source.decide(id, 'released')).resolves.toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });

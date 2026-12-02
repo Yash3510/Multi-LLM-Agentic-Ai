@@ -263,6 +263,17 @@ export interface SignOffRequest {
   checks: { label: string; verdict: 'pass' | 'review' | 'fail'; cites?: number[] }[];
   /** Present when this draft is a later try after a send-back. */
   revision?: Revision;
+  /** Who may approve and why. */
+  gate?: Gate;
+}
+
+/** Who may approve a run at the gate, and why (web-screens.md, the sign-off panel's M2 states). */
+export interface Gate {
+  /** The core role that must decide; screens show the working pack's name for it. */
+  role: AccessRole;
+  startedBy: { id: string; name: string };
+  /** The run's starter may not approve it. */
+  makerChecker: boolean;
 }
 
 /** A file a run produced or a person added, as a file card shows it. */
