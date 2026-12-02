@@ -35,7 +35,7 @@ Step 11 of the build order (web-screens.md, `/admin/users`: "give them access ro
 | --- | --- |
 | `apps/web/src/lib/data/types.ts`, `fake.ts`, `fake.test.ts` | access roles and locks in the contract and the fake |
 | `apps/web/src/lib/ui/components/AccessList.svelte`, `access-list.test.ts`, `src/routes/admin/users/[tab]/` (`+page.ts`, `+page.svelte`), `e2e/users.spec.ts` | the tab and its tests |
-| `docs/architecture/frontend.md`, `web-data-contract.md`, `web-screens.md`, `docs/state.md`, `docs/log/README.md` | the docs |
+| `docs/architecture/frontend.md`, `web-data-contract.md`, `web-screens.md`, `design-system.md`, `docs/state.md`, `docs/log/README.md` | the docs |
 
 ## How it was verified
 
