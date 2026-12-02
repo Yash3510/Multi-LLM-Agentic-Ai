@@ -47,6 +47,7 @@
   const DESTINATIONS: Destination[] = $derived([
     // The pack names its subject: the destination takes the working pack's word.
     { href: '/cases', label: working.pack?.vocabulary.subject.many ?? 'Cases', icon: 'subject' },
+    { href: '/approvals', label: 'Approvals', icon: 'sign-off' },
     { href: '/sovereignty', label: 'Sovereignty', icon: 'sovereignty' },
     { href: '/packs', label: 'Packs', icon: 'pack' },
     { href: '/notes', label: 'Notes', icon: 'note' },
