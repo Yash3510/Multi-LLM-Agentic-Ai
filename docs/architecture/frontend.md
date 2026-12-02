@@ -886,7 +886,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-10, part 1: the approval queue
 
-**In progress** on `wp/WP-UI-10-approvals`, stacked on WP-UI-15, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Step 11 of the build order, its second half. Part 2 brings the sign-off panel's maker-checker, two-person and authority states.
+**Built** on `wp/WP-UI-10-approvals`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-10-approvals.md)), stacked on WP-UI-15, part 2; the owner asked for no pull requests for now (2026-11-30). Step 11 of the build order, its second half. Part 2 brings the sign-off panel's maker-checker, two-person and authority states.
 
 **Goal:** every pending approval the signed-in person may see, oldest first, at `/approvals`.
 

@@ -383,6 +383,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the queue failed to load.
   - live: a new request arrives as one new row; a decided row leaves.
   - decided: decided approvals leave the queue; their record is on the run's receipt.
+- **Built so far** ([WP-UI-10, part 1](frontend.md#wp-ui-10-part-1-the-approval-queue)), on the fake source: the pending approvals at comfortable density (what, pack, classification, the gate role in the working pack's name, requested by, waiting, state), oldest first, shown as All, For me to decide or I asked for; each opens its run's sign-off page; with nothing waiting, the roles checked are named. The shell's Approvals destination. Not yet: the pending count and new requests arriving live, routing by the policy engine, and the loading and error states.
 - **Milestone:** M2. **Demo step:** 3 (a second person finds and approves the work), 4 (the approval waits for a higher `<Gate role>`). **Tablet:** yes.
 
 ### `/approvals/delegation`: Delegation (later)
