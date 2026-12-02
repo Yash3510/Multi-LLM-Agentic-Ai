@@ -940,6 +940,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-10, part 1 (`wp/WP-UI-10-approvals`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
 
+### WP-UI-10, part 3: the two-person and authority states
+
+**In progress** on `wp/WP-UI-10-gate-states`, stacked on WP-UI-10, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 11.
+
+**Goal:** the sign-off panel's other two M2 states: "approved once, waiting for a second person" (two-person rule) and "this needs a higher `<Gate role>`" (authority, demo step 4).
+
+**Interface:**
+
+- A `Gate` gains who has approved so far under the two-person rule, and the authority rule's result (`AuthorityResult`) when one routes the approval to a higher role. Under the two-person rule `decide`'s first approval doesn't release: the run stays at the gate and announces the approval; the same person can't give the second. Under an authority result the approval waits for the higher role, so `decide` refuses to release; withholding and returning still work.
+- The sign-off panel: "Approved once, by Asha Rao; yours is the second approval", or for that person "You approved this once; it waits for a second person", with Approve disabled. Under authority: "This needs a higher role: Approver", with the rule, its clause and the matrix row that matched, and Approve disabled.
+- The approval queue: the state says "Needs a second person" or "Needs a higher role: Approver".
+- The fake, as it does for its other demo runs, picks these by the question: one asking for two people plays under the two-person rule; one about the batch size carries the stored run's authority result (R7).
+
+**Acceptance tests:**
+
+- Vitest: under the two-person rule, the first approval holds the run at the gate with the approver named, the same person's second is refused, and another person's releases it; under authority, the release is refused and withholding works; the queue shows each state; the panel shows each state, for the first approver and for anyone else.
+- Playwright (`e2e/approvals.spec.ts`): a question about the batch size reaches the gate needing a higher role.
+
+**Ledger:** nothing new; the backend records each approval as `approval.decision`. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/SignOffPanel.svelte` and its test, `src/routes/approvals/` (`+page.svelte` and its test) and `e2e/approvals.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** who holds a higher role (the session carries access roles only); routing by the policy engine; delegation (WP-UI-18, later).
+
+**Depends on:** WP-UI-10, part 2 (`wp/WP-UI-10-maker-checker`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
