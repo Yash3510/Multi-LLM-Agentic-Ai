@@ -829,6 +829,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-13, part 2 (`wp/WP-UI-13-pack-switcher`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
 
+### WP-UI-15, part 1: users and their access roles
+
+**In progress** on `wp/WP-UI-15-users`, stacked on WP-UI-13, part 3, with no pull request for now (the owner asked for none, 2026-11-30). Step 11 of the build order, "the second person". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source, with no change to sign-in or to the session's role checks. Part 2 adds the packs' names for the roles.
+
+**Goal:** who holds which access role, and who can't sign in, at `/admin/users/access`.
+
+**Interface:**
+
+- `AccessRole` in `types.ts`: the plan's eight access roles (§7.3): Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver and Skill Approver. `UserAccess`: a person's id, name and email, their access roles, the groups they're in, their last sign-in and whether they're locked. `listAccess()` gives everyone. `setAccessRoles(id, roles)` and `setLocked(id, locked)` change one person and give back the person and the `config.change` ledger entry written. Taking Admin from the last unlocked Admin, or locking them, is refused, saying why.
+- `/admin/users/access`, a third tab beside People's Overview and Groups: the people as a table at default density (name and email, access roles, groups, last sign-in, locked). Each row's Edit roles opens a dialog with the eight roles as checkboxes. Lock and Unlock ask first, naming the ledger entry. The entry written, or the refusal's reason, shows on the page, as on the pack registry.
+- The account's own role (`admin`, `user` or `pending`), which sign-in and the admin pages' guard read, stays as it is. A person's access roles start from it (an admin is an Admin, a user an Author) until changed.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists each person's access, sets roles and locks with a ledger entry, and refuses taking Admin from, or locking, the last unlocked Admin; the tab shows each column, saves roles from the dialog, asks before locking, and shows a refusal.
+- Playwright (`e2e/users.spec.ts`): from People to Access roles; giving a person the Reviewer role shows it in their row, with the ledger entry.
+
+**Ledger:** the backend writes `config.change`; the fake numbers it after the stored run's entry, as it numbers packs' entries. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/admin/users/[tab]/` (`+page.ts`, `+page.svelte`), `src/lib/ui/components/` (the access table and its test) and `e2e/users.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** the packs' names for the roles, and the read-only map of each active pack's role names onto the core roles (part 2); resetting a password (the Overview's edit dialog already sends a new one); the session carrying access roles and the shell filtering its destinations by them, which wait for the accounts backend (WP-ID-02).
+
+**Depends on:** WP-UI-13, part 3 (`wp/WP-UI-13-pack-detail`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
