@@ -42,7 +42,13 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-15-users` a
 - `access-list.test.ts`, the working pack's name for a role in the row, and the core role as a renamed checkbox's description: failed (core names only). `role-map.test.ts`, a column per active pack with a pack's own name for the Reviewer and the core name for the Author: failed (no component). Then with the registry's, switcher's and People's tests 113 passed; svelte-check 1526 files, 0 errors, 0 warnings; ESLint and the design lint clean.
 - `e2e/users.spec.ts`, activating Batch checks, then People's Role names showing its name for the Reviewer: failed on part 1's tip (`69fb008`, no Role names tab), then with the packs' and sovereignty's tests 12 passed on desktop and tablet.
 
-**Not run yet:** every `just check` recipe on this branch's tip; its results go in the next entry, as before. **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+**Every check** on this branch's tip, `dd46ad7`, which holds part 1 too: each `just check` recipe run directly (`just` isn't installed here), all exit 0, in a separate checkout set up as a fresh clone is:
+
+- `lint`: 251 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0 with `--base origin/wp/WP-UI-15-users`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1526 files, 0 errors, 0 warnings. `web-test`: 108 files, 656 tests; tools 16 tests. `web-e2e`: 64 passed.
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 

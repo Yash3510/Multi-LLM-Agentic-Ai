@@ -64,7 +64,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `correctObservation(evidenceId, observationId, value, unit?)` | the `Observation` with the corrected value and unit, what was read kept in `read`, and who corrected it and when in `verified`. Refused for an observation already verified; an empty value, a non-number where the parameter has units, or a unit outside its dimension is a `FieldError` naming the field | evidence review's Correct |
 | `followRun(id, after, signal?)` | the run's events after `after`, then each new one, until the run ends; rejects for a run that doesn't exist; see [Runs](#runs) | the live answer, through `watchRun` |
 | `cancelRun(id)` | ends a live run with `stopped` | the composer's Stop; the run view's Cancel |
-| `decide(runId, outcome, reason?)` | records the signed-in person's decision on a run waiting for sign-off, which then goes on to `decision`, `receipt` and `done`; a reason with `withheld` returns the work, and a blank reason is refused; rejects for any other run | the sign-off panel, in the chat and on the sign-off page |
+| `decide(runId, outcome, reason?)` | records the signed-in person's decision on a run waiting for sign-off, which then goes on to `decision`, `receipt` and `done`; a reason with `withheld` returns the work, and a blank reason is refused; rejects for any other run. The `sign-off` event's request carries its `Gate`: the gate role that must decide, who started the run, and whether maker-checker applies; when it does, the starter's approval is refused, saying why | the sign-off panel, in the chat and on the sign-off page |
 
 The person's Stop button cancels the run. Leaving the chat aborts the follow only: the run carries on.
 

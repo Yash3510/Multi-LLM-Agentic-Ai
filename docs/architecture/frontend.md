@@ -914,7 +914,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-10, part 2: maker-checker in the sign-off panel
 
-**In progress** on `wp/WP-UI-10-maker-checker`, stacked on WP-UI-10, part 1, with no pull request for now (the owner asked for none, 2026-11-30). Part 3 brings the two-person and authority states.
+**Built** on `wp/WP-UI-10-maker-checker`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-10-maker-checker.md)), stacked on WP-UI-10, part 1; the owner asked for no pull requests for now (2026-11-30). Part 3 brings the two-person and authority states.
 
 **Goal:** a person can't approve work they started when the pack needs a second person (web-screens.md, the sign-off panel's M2 states: "you started this run, so someone else must approve").
 
