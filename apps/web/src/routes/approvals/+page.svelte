@@ -2,6 +2,7 @@
   // The approval queue (web-screens.md, /approvals; WP-UI-10, part 1): every pending approval the
   // person may see, oldest first, which are theirs to decide and which they asked for. Each opens
   // its run's sign-off page, where the decision is made.
+  import type { Approval } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import { roleName } from '$lib/ui/components/AccessList.svelte';
@@ -15,11 +16,12 @@
   let { data }: PageProps = $props();
 
   const locale = toIntlLocale(getLocale());
-  const STATES = {
-    pending: 'Pending',
-    'second-person': 'Needs a second person',
-    'higher-role': 'Needs a higher role',
-  };
+  const stateOf = (one: Approval) =>
+    one.state === 'higher-role'
+      ? `Needs a higher role${one.higherRole ? `: ${one.higherRole}` : ''}`
+      : one.state === 'second-person'
+        ? 'Needs a second person'
+        : 'Pending';
   let shown = $state('all');
   const approvals = $derived(
     data.queue.approvals.filter((one) =>
@@ -79,7 +81,7 @@
                 <td>{roleName(one.gateRole)}</td>
                 <td>{one.requestedBy}</td>
                 <td><time datetime={one.since}>{formatAgo(one.since, { locale })}</time></td>
-                <td>{STATES[one.state]}</td>
+                <td>{stateOf(one)}</td>
               </tr>
             {/each}
           </tbody>

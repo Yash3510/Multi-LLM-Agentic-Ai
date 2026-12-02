@@ -32,6 +32,18 @@ const queue: ApprovalQueue = {
       forMe: false,
       mine: true,
     },
+    {
+      runId: 'run-3',
+      question: 'Is the batch size within the limit?',
+      pack: { name: 'Core', version: '1.0.0' },
+      gateRole: 'reviewer',
+      requestedBy: 'Asha Rao',
+      since: ago(0.5),
+      state: 'higher-role',
+      higherRole: 'Approver',
+      forMe: false,
+      mine: true,
+    },
   ],
 };
 const page = (shown: ApprovalQueue) =>
@@ -51,6 +63,9 @@ describe('the approval queue', () => {
     );
     const second = getByRole('row', { name: /^Review the duration readings/ });
     expect(second.textContent).toContain('Needs a second person');
+    expect(getByRole('row', { name: /^Is the batch size/ }).textContent).toContain(
+      'Needs a higher role: Approver',
+    );
     expect(getByRole('link', { name: /^Review the duration/ }).getAttribute('href')).toBe(
       '/runs/run%20(draft)/sign-off',
     );
