@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-02 | [apps/web: the two-person and authority states](2026/12/2026-12-02-wp-wp-ui-10-gate-states.md) | WP-UI-10 (part 3) |
 | 2026-12-02 | [apps/web: maker-checker in the sign-off panel](2026/12/2026-12-02-wp-wp-ui-10-maker-checker.md) | WP-UI-10 (part 2) |
 | 2026-12-02 | [apps/web: the approval queue](2026/12/2026-12-02-wp-wp-ui-10-approvals.md) | WP-UI-10 (part 1) |
 | 2026-12-02 | [apps/web: the packs' names for the roles](2026/12/2026-12-02-wp-wp-ui-15-role-names.md) | WP-UI-15 (part 2) |

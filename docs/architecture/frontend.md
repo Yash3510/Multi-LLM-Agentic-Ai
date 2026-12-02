@@ -942,7 +942,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-10, part 3: the two-person and authority states
 
-**In progress** on `wp/WP-UI-10-gate-states`, stacked on WP-UI-10, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 11.
+**Built** on `wp/WP-UI-10-gate-states`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-10-gate-states.md)), stacked on WP-UI-10, part 2; the owner asked for no pull requests for now (2026-11-30). The last part of step 11: step 11 is built.
 
 **Goal:** the sign-off panel's other two M2 states: "approved once, waiting for a second person" (two-person rule) and "this needs a higher `<Gate role>`" (authority, demo step 4).
 
