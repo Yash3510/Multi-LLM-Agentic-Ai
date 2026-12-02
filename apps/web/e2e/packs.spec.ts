@@ -1,5 +1,6 @@
 // The pack registry on the demo build (web-screens.md, /packs): reached from the shell, a ready
-// pack activated after the question, with the ledger entry it wrote.
+// pack activated after the question, with the ledger entry it wrote; and a pack's detail opened
+// from its title.
 import { expect, test } from '@playwright/test';
 
 test("the shell's Packs opens the registry, and activating the ready pack asks first", async ({
@@ -32,4 +33,15 @@ test("choosing an activated pack in the switcher turns the shell's Cases into it
   await batches.click();
   await expect(page).toHaveURL(/\/cases$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Batches' })).toBeAttached();
+});
+
+test("a pack's title opens its detail: its rules, then its signed versions", async ({ page }) => {
+  await page.goto('/packs');
+  await page.getByRole('link', { name: 'Core', exact: true }).click();
+  await expect(page).toHaveURL(/\/packs\/core$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Core' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^R2/ })).toContainText('Core@1.0.0');
+  await page.getByRole('tab', { name: /^Versions/ }).click();
+  await expect(page.getByRole('row', { name: /^1\.0\.0/ })).toContainText('4CE, Asha Rao');
+  await expect(page.getByRole('row', { name: /^0\.9\.0/ })).toContainText('980');
 });
