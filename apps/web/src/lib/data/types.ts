@@ -400,6 +400,32 @@ export interface UserAccess {
   locked: boolean;
 }
 
+/** A pending approval as the queue shows it (web-screens.md, /approvals). */
+export interface Approval {
+  runId: string;
+  /** What is waiting: the run's question, and its subject's identifier when there is one. */
+  question: string;
+  subject?: string;
+  pack: { name: string; version: string };
+  classification?: string;
+  /** The core role that must decide; screens show the working pack's name for it. */
+  gateRole: AccessRole;
+  requestedBy: string;
+  /** When the run reached the gate (an ISO time). */
+  since: string;
+  state: 'pending' | 'second-person' | 'higher-role';
+  /** The signed-in person holds the gate role, so it's theirs to decide. */
+  forMe: boolean;
+  /** The signed-in person asked for it. */
+  mine: boolean;
+}
+
+/** The approvals the signed-in person may see, oldest first, and the access roles checked. */
+export interface ApprovalQueue {
+  approvals: Approval[];
+  roles: AccessRole[];
+}
+
 /** One admin change, kept so every change can be traced (who, what, to whom). */
 export interface LedgerEntry {
   at: Date;
@@ -797,6 +823,8 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** The pending approvals the signed-in person may see, oldest first (the approval queue). */
+  listApprovals(): Promise<ApprovalQueue>;
   /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */
   listAccess(): Promise<UserAccess[]>;
   /**

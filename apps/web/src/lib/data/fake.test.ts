@@ -997,6 +997,34 @@ describe('fake analytics', () => {
   });
 });
 
+describe('fake approvals', () => {
+  it('lists a run at the gate as pending, asked for by its starter, until it is decided', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.listApprovals()).toEqual({ approvals: [], roles: ['admin'] });
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    const { approvals } = await source.listApprovals();
+    expect(approvals).toEqual([
+      expect.objectContaining({
+        runId: id,
+        question: 'Is the ratio within the limit?',
+        pack: { name: 'Core', version: '1.0.0' },
+        gateRole: 'reviewer',
+        requestedBy: 'Asha Rao',
+        state: 'pending',
+        forMe: false,
+        mine: true,
+      }),
+    ]);
+    expect(Date.parse(approvals[0].since)).not.toBeNaN();
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'reviewer']);
+    expect((await source.listApprovals()).approvals[0].forMe).toBe(true);
+    await source.decide(id, 'released');
+    expect((await source.listApprovals()).approvals).toEqual([]);
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });
