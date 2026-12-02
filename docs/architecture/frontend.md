@@ -1023,6 +1023,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-12, part 1 (`wp/WP-UI-12-ledger`). **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
 
+### WP-UI-12, part 3: the evidence-pack export
+
+**In progress** on `wp/WP-UI-12-evidence-pack`, stacked on WP-UI-12, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The last part of WP-UI-12; the verification page (WP-UI-11) follows.
+
+**Goal:** from a released run's receipt, export an evidence pack an auditor can verify without 4CE running (web-screens.md, evidence-pack export; §7.16).
+
+**Interface:**
+
+- `EvidencePack` in `types.ts`: the zip's name, what it holds (the deliverables, the run's ledger slice, the rule pack and its hash, the model ids, the verification report, the standalone verifier), its classification and size, and the policy's decision (allowed, or denied naming the policy and why). `getEvidencePack(runId)` gives one for a decided run. `exportEvidencePack(runId)` builds it, writes an `export` ledger entry, and gives the zip's file card and the entry; a denied export is refused.
+- The run view's receipt gets Export evidence pack, opening a dialog: what the zip holds, its classification and size, and one Export button; once exported, the zip's file card with its hash, and the ledger entry. A denied export names the policy and why, and Export stays disabled.
+- The fake builds the manifest from the run's receipt and its entries in the chain, and denies a withheld run. The zip itself is the backend's (§7.16, Phase 2): the file card shows it, with nothing to download yet.
+
+**Acceptance tests:**
+
+- Vitest: the stored run's pack lists its deliverable, ledger slice (1041 to 1042), Core with its hash and the models, and is allowed; exporting writes an `export` entry and gives a zip's file card; a withheld run's export is denied; the dialog lists the contents, exports to a file card with the entry, and shows a denial.
+- Playwright (`e2e/ledger.spec.ts`): from the stored run's receipt, exporting shows the zip's file card, and the ledger then holds the `export` entry.
+
+**Ledger:** the backend writes `export`; the fake numbers it after its last entry. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/` (`ReceiptStrip.svelte`, an evidence-pack dialog and its test), `src/routes/runs/[runId]/+page.svelte` and `e2e/ledger.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** building and downloading the zip, and the standalone verifier (§7.16, Phase 2, no WP id); the chat's receipt (the run view's is enough for the demo); the export from the case page.
+
+**Depends on:** WP-UI-12, part 2 (`wp/WP-UI-12-ledger-filters`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
