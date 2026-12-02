@@ -884,6 +884,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-15, part 1 (`wp/WP-UI-15-users`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
 
+### WP-UI-10, part 1: the approval queue
+
+**In progress** on `wp/WP-UI-10-approvals`, stacked on WP-UI-15, part 2, with no pull request for now (the owner asked for none, 2026-11-30). Step 11 of the build order, its second half. Part 2 brings the sign-off panel's maker-checker, two-person and authority states.
+
+**Goal:** every pending approval the signed-in person may see, oldest first, at `/approvals`.
+
+**Interface:**
+
+- `Approval` in `types.ts`: the run, what is waiting (the run's question, and its subject's identifier when there is one), the pack and version, the classification when there is one, the gate role that must decide (an `AccessRole`, shown in the working pack's name), who asked for it, since when (the time the run reached the gate), its state (pending, needs a second person, or needs a higher gate role), whether it's for the signed-in person to decide (they hold the gate role) and whether they asked for it. `listApprovals()` gives an `ApprovalQueue`: the approvals, oldest first, and the person's access roles that were checked.
+- `/approvals`: a table at comfortable density (what, pack, classification, gate role, requested by, waiting since, state), shown as All, For me to decide or I asked for. What opens the run's sign-off page. When nothing waits, the page says so and names the roles it checked.
+- The shell gets an Approvals destination with the `sign-off` glyph.
+- The fake: a run waiting at the gate is a pending approval for a Reviewer, asked for by whoever started it; a decided run leaves the queue.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists a run at the gate as pending, asked for by its starter, and drops it once decided; the page shows each column, filters to what's for the person and what they asked for, links each one to its sign-off page, and says when nothing waits, naming the roles checked.
+- Playwright (`e2e/approvals.spec.ts`): a run that reaches the gate shows in the shell's Approvals, and its link opens the sign-off page.
+
+**Ledger:** nothing new; deciding is the sign-off page's. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/approvals/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/approvals.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the panel's maker-checker, two-person and authority states (part 2); a pending count on the destination, and new requests arriving live; routing by the policy engine (§7.4, no WP id yet).
+
+**Depends on:** WP-UI-15, part 2 (`wp/WP-UI-15-role-names`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
