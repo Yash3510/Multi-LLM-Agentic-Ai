@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-01
+updated: 2026-12-02
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -51,6 +51,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `verifyObservation(evidenceId, observationId)` | the `Observation`, accepted as read by the signed-in person now; an earlier record stays. Refused for an unknown evidence or observation | evidence review's Verify |
 | `getSovereignty()` | a `Sovereignty`: the external connections counted (absent when the egress monitor isn't running) and the last sample's time, the canary's last result and time, the surface audit (each surface's verdict and, when failing, why) and its time, whether outbound traffic is denied by default, and each connector or web broker switched on with where it may reach | the Sovereignty page (`/sovereignty`) |
 | `listPacks()` | each installed `Pack`: id, title, kind (sector or cross-sector), version, risk tier, signatures (author, approver), tests (passed, the names of any failing), active, the ids of the packs it needs, and its vocabulary | the pack registry (`/packs`) |
+| `getPack(id)` | a `PackDetail`: the `Pack` with its locales, minimum hardware profile and hash, its rules (id, parameter, limits, clause, effective date, last fired), its calculators (name, inputs, output) and its signed versions newest first (version, hash, signers, ledger position), or `undefined` | the pack detail (`/packs/[packId]`) |
 | `setPackActive(id, active)` | the `Pack` switched and the ledger entry written (`pack.activate` or `pack.deactivate`). Activating one without its approver's signature, with a failing test or with a needed pack inactive is refused, saying why | the pack registry's Activate and Deactivate |
 | `getWorkingPack()` | the working `Pack`, whose `vocabulary` (for now its word for the subject) the screens use | the pack switcher, the shell |
 | `setWorkingPack(id)` | the `Pack` made the working pack; one that isn't active is refused | the pack switcher |

@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-01
+updated: 2026-12-02
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -575,6 +575,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Data:** the manifest (Appendix D), contents, test results and version history.
 - **Depends on:** WP-PK-01, WP-PK-02, WP-PK-03, WP-RL-01, WP-CA-01.
 - **States:** empty: a tab with nothing in it (a pack with no calculators). loading: header and tab skeletons. error: failed to load; a failing test, named. live: tests running. decided: signed versions, read-only.
+- **Built so far** ([WP-UI-13, part 3](frontend.md#wp-ui-13-part-3-the-pack-detail)), on the fake source: the header with the version, risk tier, locales and minimum profile; tabs for Rules (a compact table: id, parameter, limits, clause, `pack@version` and the short hash, effective date, last fired), Vocabulary (for now the pack's word for its subject), Calculators, Tests (a failing test named) and Versions (each with its short hash, signers and ledger entry). A tab with nothing in it says so. The registry's pack titles open it. Not yet: the full hash with Show all and Copy, tests running live, and the loading and error states.
 - **Milestone:** M2. **Demo step:** 3, 6 (the new version appears with its signature). **Tablet:** no.
 
 ### `/packs/install`: Install or upgrade a pack (later)

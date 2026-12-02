@@ -3,7 +3,7 @@ title: "apps/web: the pack switcher"
 type: log
 status: implemented
 owner: R3
-updated: 2026-12-01
+updated: 2026-12-02
 date: 2026-12-01
 branch: wp/WP-UI-13-pack-switcher
 pr: null
@@ -48,6 +48,12 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-13-pack-reg
 - `working-pack.test.ts`, loading, and the pages reloading while the old pack still shows, then a failed switch keeping it: failed (no store), then 2 passed.
 - `pack-switcher.test.ts`, the title alone with one active pack and a menu with more: failed (no component), then 2 passed.
 - `e2e/packs.spec.ts`, activating Batch checks and choosing it in the switcher: failed without the switcher in the shell, then with the cases', pitch demo's and sovereignty's tests 14 passed on desktop and tablet. Its first run found the switcher hidden: the sidebar starts collapsed, and the test now opens it, as a person would.
+
+**Every check** on this branch's tip, `cbf5adc`, which holds part 1 too: each `just check` recipe run directly (`just` isn't installed here), all exit 0, in a separate checkout set up as a fresh clone is (`uv sync --all-packages --locked`, `npm ci`):
+
+- `lint`: 248 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0, and with `--base origin/wp/WP-UI-13-pack-registry`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1516 files, 0 errors, 0 warnings. `web-test`: 105 files, 642 tests; tools 16 tests. `web-e2e`: 58 passed.
 
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 

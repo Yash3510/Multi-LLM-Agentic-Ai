@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-01
+updated: 2026-12-02
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -803,7 +803,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-13, part 3: the pack detail
 
-**In progress** on `wp/WP-UI-13-pack-detail`, stacked on WP-UI-13, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The last part of step 10.
+**Built** on `wp/WP-UI-13-pack-detail`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-13-pack-detail.md)), stacked on WP-UI-13, part 2; the owner asked for no pull requests for now (2026-11-30). The last part of step 10: step 10 is built.
 
 **Goal:** what one pack contains and proves, at `/packs/[packId]`.
 

@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-02 | [apps/web: the pack detail](2026/12/2026-12-02-wp-wp-ui-13-pack-detail.md) | WP-UI-13 (part 3) |
 | 2026-12-01 | [apps/web: the pack switcher](2026/12/2026-12-01-wp-wp-ui-13-pack-switcher.md) | WP-UI-13 (part 2) |
 | 2026-12-01 | [apps/web: the pack registry](2026/12/2026-12-01-wp-wp-ui-13-pack-registry.md) | WP-UI-13 (part 1) |
 | 2026-12-01 | [apps/web: sovereignty kept live, on receipts, and the pitch demo's first step](2026/12/2026-12-01-wp-wp-ui-04-sovereignty-live.md) | WP-UI-04 (part 2) |
