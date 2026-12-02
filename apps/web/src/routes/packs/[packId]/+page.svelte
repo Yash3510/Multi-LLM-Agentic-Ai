@@ -6,13 +6,7 @@
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import Tabs from '$lib/ui/components/Tabs.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
-  import {
-    MISSING,
-    formatAgo,
-    formatHashFull,
-    formatHashShort,
-    toIntlLocale,
-  } from '$lib/ui/format';
+  import { MISSING, formatAgo, formatHashShort, toIntlLocale } from '$lib/ui/format';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -23,10 +17,6 @@
 </script>
 
 <svelte:head><title>{`${pack.title} / ${m.app_name()}`}</title></svelte:head>
-
-{#snippet hash(value: string)}
-  <code title={formatHashFull(value)}>{formatHashShort(value)}</code>
-{/snippet}
 
 <div class="pack">
   <TopBar title={pack.title}>
@@ -82,7 +72,10 @@
                       <td>{one.parameter}</td>
                       <td>{one.limits || MISSING}</td>
                       <td>{one.clause}</td>
-                      <td><code>{pack.title}@{pack.version}</code> {@render hash(pack.hash)}</td>
+                      <td
+                        ><code>{pack.title}@{pack.version}</code>
+                        <code>{formatHashShort(pack.hash)}</code></td
+                      >
                       <td><time datetime={one.effective}>{one.effective}</time></td>
                       <td>
                         {#if one.lastFired}
@@ -171,7 +164,7 @@
                 {#each pack.versions as one (one.version)}
                   <tr>
                     <th scope="row"><code>{one.version}</code></th>
-                    <td>{@render hash(one.hash)}</td>
+                    <td><code>{formatHashShort(one.hash)}</code></td>
                     <td>{one.signers.join(', ')}</td>
                     <td>{one.ledger}</td>
                   </tr>
