@@ -998,7 +998,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-12, part 2: the ledger's filters
 
-**In progress** on `wp/WP-UI-12-ledger-filters`, stacked on WP-UI-12, part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+**Built** on `wp/WP-UI-12-ledger-filters`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-12-ledger-filters.md)), stacked on WP-UI-12, part 1; the owner asked for no pull requests for now (2026-11-30).
 
 **Goal:** narrow the ledger to one kind of entry, one run, one case or one pack (web-screens.md, `/ledger`: "filter chips by entry group (Appendix B: run, decisions, calls, evidence, sign-off, packs, skills, administration), run, case and pack").
 
