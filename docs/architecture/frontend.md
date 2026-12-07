@@ -1134,7 +1134,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-14, part 3: saving and signing a version
 
-**In progress** on `wp/WP-UI-14-sign`, stacked on WP-UI-14, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The author's signature; the Pack Approver's, which makes a version installable, comes in a later part.
+**Built** on `wp/WP-UI-14-sign`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-sign.md)), stacked on WP-UI-14, part 2; the owner asked for no pull requests for now (2026-11-30). The author's signature; the Pack Approver's, which makes a version installable, comes in a later part.
 
 **Goal:** turn a draft whose tests all pass into a new version signed by its author, recorded in the ledger (web-screens.md, `/studio/[packId]/sign`; demo step 6's last step).
 
