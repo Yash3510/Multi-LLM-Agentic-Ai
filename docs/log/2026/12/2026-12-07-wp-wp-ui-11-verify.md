@@ -55,7 +55,13 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-12-evidence
 - `e2e/verify.spec.ts`, the stored run's fingerprint at 1042 released and linking to its run, and no record at 1041: failed on the evidence pack's tip (`9dd132e`, no page), then with the ledger's tests 10 passed on desktop and tablet.
 - Looked at on the dev server at tablet width (released) and phone width in dark (no record).
 
-**Not run yet:** every `just check` recipe on this branch's tip; its results go in the next entry, as before. **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+**Every check** on `0d045ce`, which holds step 12's other parts (the ledger, its filters and the evidence-pack export): each `just check` recipe run directly (`just` isn't installed here), all exit 0, in a separate checkout set up as a fresh clone is:
+
+- `lint`: 258 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0 with `--base origin/wp/WP-UI-12-evidence-pack`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1546 files, 0 errors, 0 warnings. `web-test`: 112 files, 691 tests; tools 16 tests. `web-e2e`: 80 passed.
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
