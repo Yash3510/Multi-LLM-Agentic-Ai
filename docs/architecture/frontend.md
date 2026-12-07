@@ -1050,6 +1050,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-12, part 2 (`wp/WP-UI-12-ledger-filters`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### WP-UI-11, part 1: the verification page
+
+**In progress** on `wp/WP-UI-11-verify`, stacked on WP-UI-12, part 3, with no pull request for now (the owner asked for none, 2026-11-30). The last of step 12. The QR codes on deliverables that open it wait for the owner's go; until then the page opens from its address.
+
+**Goal:** whether a released text is in the ledger, unchanged, and when and by whom it was released, at `/verify/[fingerprint]` (web-screens.md, demo step 5).
+
+**Interface:**
+
+- `Verification` in `types.ts`: the fingerprint; the result (released and unchanged, no record, or could not check); the release's ledger entry; the chain checked from that entry; the latest signed checkpoint; and, for a signed-in person, the release (run, subject, approver and time). `verifyRelease(fingerprint, at?)` gives one; `at` is the ledger position the code carries, and a release found elsewhere is no record at that position.
+- `/verify/[fingerprint]?at=`: one large result (`signature-verified` and "Released, unchanged" in `ok`, "No record of this fingerprint" in `stop`, or "Could not check"); the fingerprint in full, in groups of four, with Copy; the ledger entry, the chain from it, and whether a signed checkpoint covers it yet; the run, subject, approver and time; a broken chain as a `stop` row ("entry N was changed after it was written"). A malformed fingerprint says so, without asking. It reads well at tablet width.
+- The fake knows its released runs' fingerprint, released at entry 1042.
+
+**Acceptance tests:**
+
+- Vitest: the fake finds the stored run's release at 1042 with its details, and gives no record for another fingerprint or another position; the page shows each result, the fingerprint in groups of four, the entry and chain, the release's details, a broken chain and a malformed fingerprint.
+- Playwright (`e2e/verify.spec.ts`): the stored run's fingerprint at 1042 is released, unchanged, and links to its run.
+
+**Ledger:** nothing new; this reads it. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/verify/[fingerprint]/` (`+page.ts`, `+page.svelte` and its test) and `e2e/verify.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the QR codes on deliverables (§7.16, waiting for the owner); opening the page signed out, which would change the sign-in guard (the spec's open question; the owner's go-ahead excluded sign-in changes); checking a checkpoint's signature in the browser.
+
+**Depends on:** WP-UI-12, part 3 (`wp/WP-UI-12-evidence-pack`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
