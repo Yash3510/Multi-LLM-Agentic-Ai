@@ -42,6 +42,7 @@
     <header>
       <h1>{draft.title}</h1>
       <p class="quiet">Draft from version {draft.base.version}</p>
+      <p><Link href={`/studio/${encodeURIComponent(draft.packId)}/sign`}>Save and sign</Link></p>
     </header>
     <div class="columns">
       <div class="main">
