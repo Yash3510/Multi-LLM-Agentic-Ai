@@ -1186,6 +1186,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-14, part 3 (`wp/WP-UI-14-sign`). **Reviewer:** R3. **Size:** one branch, planned at about 360 changed lines.
 
+### The pitch demo, part 1: steps 2 to 6 against the fake
+
+**In progress** on `wp/ADR-0035-pitch-demo`, stacked on WP-UI-14, part 4, with no pull request for now (the owner asked for none, 2026-11-30). Step 15 of the build order; ADR-0035 §13: "The pitch demo script is a browser test". Step 14 waits: classification and skills were deferred by the owner, and the notices page needs a decision on where its list comes from.
+
+**Goal:** the pitch demo's six steps (web-screens.md, "the pitch demo") as one browser test against the demo build, each step through the screens it shows.
+
+**Interface:**
+
+- `e2e/pitch-demo.spec.ts` gains steps 2 to 6:
+  - 2: the evidence read into boxes, verdicts with their clauses and a calculation on the assessment, and a run the Challenger sends back once, replanned, then approved at the gate;
+  - 3: the second sector pack activated and made the working pack, the shell taking its word, and the run's starter told a second person must approve;
+  - 4: an authority rule routing an approval to the Approver;
+  - 5: the stored run's release verified, unchanged, and its evidence pack exported from the receipt (the QR code waits for the owner);
+  - 6: in Pack Studio a limit changes, the pack's tests run, and the new version is signed into the ledger.
+- No screen changes.
+
+**Acceptance tests:** the pitch demo's six steps pass on desktop and tablet against the demo build.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `e2e/pitch-demo.spec.ts`, under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md) (the demo steps), `state.md` and a work-log entry.
+
+**Out of scope:** the Playwright snapshots in light, dark, reduced motion, Hindi and print (ADR-0035 §13), which need baselines for each platform CI runs on, and so a decision on how they're made; running the demo against the real server (step 15's second half), which waits for the server's screens; a second person signing in within the demo.
+
+**Depends on:** WP-UI-14, part 4 (`wp/WP-UI-14-approve`). **Reviewer:** R3. **Size:** one branch, planned at about 200 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
