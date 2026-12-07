@@ -1349,6 +1349,54 @@ describe('fake rule editing', () => {
   });
 });
 
+describe('fake signing', () => {
+  const drafting = async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author']);
+    await source.startDraft('core');
+    return source;
+  };
+
+  it('signs a changed draft whose tests pass as a new version, with a pack.sign entry', async () => {
+    const source = await drafting();
+    await source.setBandLimit('core', 'R2', 0, 90);
+    const signed = await source.signDraft('core', '1.1.0');
+    expect(signed).toMatchObject({ version: '1.1.0', ledger: 1044 });
+    expect(signed.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: 1044,
+      type: 'pack.sign',
+      group: 'packs',
+      refs: { pack: 'core', version: '1.1.0', role: 'author' },
+      outputs: signed.hash,
+    });
+    expect((await source.getPack('core'))?.versions[0]).toEqual({
+      version: '1.1.0',
+      hash: signed.hash,
+      signers: ['Asha Rao'],
+      ledger: 1044,
+    });
+    expect(await source.getDraft('core')).toBeUndefined();
+  });
+
+  it('refuses an unchanged draft, a failing test, and a version not after the base', async () => {
+    const source = await drafting();
+    await expect(source.signDraft('core', '1.1.0')).rejects.toThrow(
+      'Nothing changed, so there is nothing to sign.',
+    );
+    await source.setBandLimit('core', 'R2', 0, 75);
+    await expect(source.signDraft('core', '1.1.0')).rejects.toThrow(
+      "T1 and T2 fail, so the draft can't be signed.",
+    );
+    await source.setBandLimit('core', 'R2', 0, 90);
+    await expect(source.signDraft('core', '1.0.0')).rejects.toThrow(
+      'The new version must come after 1.0.0.',
+    );
+    await expect(source.signDraft('core', 'next')).rejects.toBeInstanceOf(FieldError);
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });

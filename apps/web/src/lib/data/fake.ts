@@ -1475,6 +1475,11 @@ export function createFakeSource({
     string,
     { base: { version: string; hash: string }; rules: StudioRule[] }
   >();
+  // Versions signed by their author here, by pack, newest first.
+  const signedVersions = new Map<
+    string,
+    { version: string; hash: string; signers: string[]; ledger: number }[]
+  >();
   const isPackAuthor = () => {
     const self = user ? accounts()[0] : undefined;
     return self ? accessOf(self).roles.includes('pack-author') : false;
@@ -2011,6 +2016,41 @@ export function createFakeSource({
     },
     async getDraft(packId) {
       return draftOf(packId);
+    },
+    // A draft becomes a version signed by its author only when it changed and every test passes.
+    // The ledger has no documented type for the signature yet: `pack.sign` is the fake's proposal.
+    async signDraft(packId, version) {
+      if (!isPackAuthor()) throw new Error('Pack Studio needs the Pack Author role.');
+      const draft = draftOf(packId);
+      if (!draft) throw new Error('There is no draft of that pack.');
+      if (!draft.changes.length) throw new Error('Nothing changed, so there is nothing to sign.');
+      const failing = draft.tests.filter((one) => one.got !== one.expect).map((one) => one.id);
+      if (failing.length) {
+        const named =
+          failing.length > 1
+            ? `${failing.slice(0, -1).join(', ')} and ${failing.at(-1)} fail`
+            : `${failing[0]} fails`;
+        throw new Error(`${named}, so the draft can't be signed.`);
+      }
+      const chosen = version.trim();
+      const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(chosen)?.slice(1).map(Number);
+      if (!parts) throw new FieldError('version', 'A version is three numbers, like 1.1.0.');
+      const base = draft.base.version.split('.').map(Number);
+      const first = parts.findIndex((one, index) => one !== base[index]);
+      if (first < 0 || parts[first] < base[first])
+        throw new FieldError('version', `The new version must come after ${draft.base.version}.`);
+      const hash = await sha256(
+        JSON.stringify(sortedKeys({ packId, version: chosen, rules: draft.rules })),
+      );
+      const ledger = write(
+        'pack.sign',
+        { pack: packId, version: chosen, role: 'author' },
+        { outputs: hash },
+      );
+      const signed = { version: chosen, hash, signers: [user?.name ?? 'system'], ledger };
+      signedVersions.set(packId, [signed, ...(signedVersions.get(packId) ?? [])]);
+      drafts.delete(packId);
+      return { version: chosen, hash, ledger };
     },
     // One band's limit; it has to sit between its neighbours', so the bands never overlap or
     // leave a gap.
@@ -2651,19 +2691,23 @@ export function createFakeSource({
               output: one.output.unit ?? '',
             }))
           : [],
-        versions: core
-          ? [
-              { version: '1.0.0', hash: PACK.hash, signers, ledger: 1001 },
-              { version: '0.9.0', hash: PACK_HASHES.previous ?? PACK.hash, signers, ledger: 980 },
-            ]
-          : [
-              {
-                version: found.version,
-                hash: PACK_HASHES[found.id] ?? PACK.hash,
-                signers,
-                ledger: 1010,
-              },
-            ],
+        versions: [
+          // Versions signed in Pack Studio here, newest first, then the ones the pack came with.
+          ...(signedVersions.get(found.id) ?? []),
+          ...(core
+            ? [
+                { version: '1.0.0', hash: PACK.hash, signers, ledger: 1001 },
+                { version: '0.9.0', hash: PACK_HASHES.previous ?? PACK.hash, signers, ledger: 980 },
+              ]
+            : [
+                {
+                  version: found.version,
+                  hash: PACK_HASHES[found.id] ?? PACK.hash,
+                  signers,
+                  ledger: 1010,
+                },
+              ]),
+        ],
       });
     },
     async setPackActive(id, active) {

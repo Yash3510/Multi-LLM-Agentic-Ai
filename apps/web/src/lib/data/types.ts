@@ -966,6 +966,15 @@ export interface DataSource {
    * isn't a number or doesn't sit between its neighbours' is refused as a `FieldError`.
    */
   setBandLimit(packId: string, ruleId: string, band: number, upTo: number): Promise<Draft>;
+  /**
+   * Signs a draft whose tests all pass as a new version by its author, giving its version, hash
+   * and ledger entry; refused when nothing changed or a test fails. A version that isn't three
+   * numbers or doesn't come after the base is refused as a `FieldError`.
+   */
+  signDraft(
+    packId: string,
+    version: string,
+  ): Promise<{ version: string; hash: string; ledger: number }>;
   /** Looks a release up by its fingerprint, at the ledger position its code carries if given. */
   verifyRelease(fingerprint: string, at?: number): Promise<Verification>;
   /** A decided run's evidence pack, or undefined for a run not yet decided. */
