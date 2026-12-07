@@ -18,11 +18,13 @@
     cited?: string[];
     /** Opens the audit record; without it there is no Audit button. */
     onaudit?: () => void;
+    /** Opens the evidence-pack export; without it there is no Export button. */
+    onexport?: () => void;
     /** What changed on a later try, shown above the checks. */
     revision?: Revision;
   };
 
-  let { receipt, checks, releasedAt, cited = [], onaudit, revision }: Props = $props();
+  let { receipt, checks, releasedAt, cited = [], onaudit, onexport, revision }: Props = $props();
 
   const reservations = $derived(checks.filter((check) => check.verdict === 'review').length);
   const clock = new Intl.DateTimeFormat('en-GB', {
@@ -84,6 +86,11 @@
     {#if onaudit}
       <button type="button" class="label audit" onclick={onaudit}>
         <Icon name="file-text" size={12} /><b>Audit</b>
+      </button>
+    {/if}
+    {#if onexport}
+      <button type="button" class="label audit" onclick={onexport}>
+        <Icon name="evidence-pack" size={12} /><b>Export evidence pack</b>
       </button>
     {/if}
   </div>

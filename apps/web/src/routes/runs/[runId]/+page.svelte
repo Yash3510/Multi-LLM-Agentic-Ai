@@ -23,6 +23,7 @@
   import Button from '$lib/ui/components/Button.svelte';
   import CitationDialog from '$lib/ui/components/CitationDialog.svelte';
   import DetailsPanel from '$lib/ui/components/DetailsPanel.svelte';
+  import EvidencePackDialog from '$lib/ui/components/EvidencePackDialog.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import InlineAlert from '$lib/ui/components/InlineAlert.svelte';
   import Link from '$lib/ui/components/Link.svelte';
@@ -38,6 +39,8 @@
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+  // The evidence-pack export, opened from the receipt (WP-UI-12, part 3).
+  let exporting = $state(false);
 
   // The run as shown: as the run store had it when the page opened, then each new event.
   let events = $state<RunEvent[]>([]);
@@ -298,7 +301,9 @@
         revision={request?.revision}
         onaudit={() =>
           goto(resolve('/runs/[runId]/audit', { runId: encodeURIComponent(data.run.id) }))}
+        onexport={() => (exporting = true)}
       />
+      <EvidencePackDialog bind:open={exporting} {source} runId={data.run.id} />
       <DetailsPanel
         folds={receipt.folds}
         {sources}

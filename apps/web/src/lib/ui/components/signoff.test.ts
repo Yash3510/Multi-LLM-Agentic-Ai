@@ -170,6 +170,19 @@ describe('SignOffPanel', () => {
 });
 
 describe('ReceiptStrip', () => {
+  it('offers the evidence-pack export when asked to', async () => {
+    const onexport = vi.fn();
+    const { getByRole } = render(ReceiptStrip, {
+      props: {
+        receipt: { fingerprint: 'f'.repeat(64), model: 'qwen/qwen3-8b', seconds: 3, sources: 1 },
+        checks: [],
+        onexport,
+      },
+    });
+    await fireEvent.click(getByRole('button', { name: 'Export evidence pack' }));
+    expect(onexport).toHaveBeenCalled();
+  });
+
   const receipt = {
     fingerprint: '3f9a21c0b7e4d815',
     model: 'qwen/qwen3-8b',
