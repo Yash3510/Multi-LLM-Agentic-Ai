@@ -1161,7 +1161,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-14, part 4: the approver's signature
 
-**In progress** on `wp/WP-UI-14-approve`, stacked on WP-UI-14, part 3, with no pull request for now (the owner asked for none, 2026-11-30). The last part of Pack Studio v1.
+**Built** on `wp/WP-UI-14-approve`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-approve.md)), stacked on WP-UI-14, part 3; the owner asked for no pull requests for now (2026-11-30). The last part of Pack Studio v1.
 
 **Goal:** a Pack Approver adds the signature that makes a version installable (web-screens.md, `/studio/[packId]/sign`: "for the approver, the same fail-closed pattern as the sign-off panel (proposed: the typed word `approve`)"; `/studio`: "Pack Approver sees drafts waiting for a signature").
 

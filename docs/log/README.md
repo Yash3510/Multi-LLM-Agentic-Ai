@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-07 | [apps/web: the approver's signature](2026/12/2026-12-07-wp-wp-ui-14-approve.md) | WP-UI-14 (part 4) |
 | 2026-12-07 | [apps/web: saving and signing a version](2026/12/2026-12-07-wp-wp-ui-14-sign.md) | WP-UI-14 (part 3) |
 | 2026-12-07 | [apps/web: the rule editor](2026/12/2026-12-07-wp-wp-ui-14-rule-editor.md) | WP-UI-14 (part 2) |
 | 2026-12-07 | [apps/web: Pack Studio's home and draft workspace](2026/12/2026-12-07-wp-wp-ui-14-studio.md) | WP-UI-14 (part 1) |
