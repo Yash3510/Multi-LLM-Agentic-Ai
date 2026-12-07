@@ -1257,6 +1257,46 @@ describe('fake verification', () => {
   });
 });
 
+describe('fake pack studio', () => {
+  it('lists no packs to author without the Pack Author role, and refuses a draft', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.listStudio()).toEqual({ packs: [], author: false });
+    await expect(source.startDraft('core')).rejects.toThrow(
+      'Pack Studio needs the Pack Author role.',
+    );
+  });
+
+  it("starts a draft from a pack's signed version, equal to it, with every test passing", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author']);
+    const home = await source.listStudio();
+    expect(home.author).toBe(true);
+    expect(home.packs.find((one) => one.id === 'core')).toEqual({
+      id: 'core',
+      title: 'Core',
+      version: '1.0.0',
+    });
+    const draft = await source.startDraft('core');
+    expect(draft).toMatchObject({ packId: 'core', title: 'Core', base: { version: '1.0.0' } });
+    expect(draft.changes).toEqual([]);
+    expect(draft.rules.map((one) => one.id)).toEqual(['R2', 'R3', 'R4', 'R5', 'R6']);
+    expect(draft.rules[0].bands).toEqual([
+      { upTo: 85, verdict: 'PASS', clause: '2.1', disposition: 'ACCEPT' },
+      { verdict: 'FAIL', clause: '2.1' },
+    ]);
+    expect(draft.tests).toHaveLength(6);
+    expect(draft.tests.every((one) => one.got === one.expect)).toBe(true);
+    expect((await source.listStudio()).packs[0].draft).toEqual({
+      base: '1.0.0',
+      changes: 0,
+      failing: 0,
+    });
+    expect(await source.getDraft('core')).toEqual(draft);
+    expect(await source.getDraft('batch-checks')).toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });

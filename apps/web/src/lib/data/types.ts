@@ -507,6 +507,57 @@ export interface Verification {
   release?: { runId: string; subject?: string; approver: string; at: string };
 }
 
+/** A verdict a band gives, or a test expects. */
+export type BandVerdict = 'PASS' | 'REVIEW' | 'FAIL';
+
+/** A rule as Pack Studio shows it (web-screens.md, /studio/[packId]); v1 edits band rules. */
+export interface StudioRule {
+  id: string;
+  parameter: string;
+  /** band, enum, presence, expression, date or authority. */
+  type: string;
+  unit?: string;
+  /** How it reads, as written. */
+  limits: string;
+  /**
+   * A band rule's bands, in order: each covers the values up to its limit, and the last, with no
+   * limit, the rest; each gives a verdict, with its clause and disposition.
+   */
+  bands?: { upTo?: number; verdict: BandVerdict; clause: string; disposition?: string }[];
+}
+
+/** One of a pack's tests: a value for a rule, the verdict it should get and the one it got. */
+export interface PackTest {
+  id: string;
+  name: string;
+  rule: string;
+  value: number;
+  expect: BandVerdict;
+  got: BandVerdict;
+}
+
+/** A pack's draft: its base version, its rules and tests, and what changed against the base. */
+export interface Draft {
+  packId: string;
+  title: string;
+  base: { version: string; hash: string };
+  rules: StudioRule[];
+  tests: PackTest[];
+  changes: { rule: string; what: string; before: string; after: string }[];
+}
+
+/** Pack Studio's home: the packs the person may author, and whether they hold Pack Author. */
+export interface StudioHome {
+  packs: {
+    id: string;
+    title: string;
+    /** The signed version, and any open draft: its base, how many changes, how many failing. */
+    version: string;
+    draft?: { base: string; changes: number; failing: number };
+  }[];
+  author: boolean;
+}
+
 /** One admin change, kept so every change can be traced (who, what, to whom). */
 export interface LedgerEntry {
   at: Date;
@@ -904,6 +955,12 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** The packs the signed-in person may author, with their drafts (Pack Studio's home). */
+  listStudio(): Promise<StudioHome>;
+  /** Starts a draft from a pack's signed version; refused without the Pack Author role. */
+  startDraft(packId: string): Promise<Draft>;
+  /** A pack's open draft, or undefined. */
+  getDraft(packId: string): Promise<Draft | undefined>;
   /** Looks a release up by its fingerprint, at the ledger position its code carries if given. */
   verifyRelease(fingerprint: string, at?: number): Promise<Verification>;
   /** A decided run's evidence pack, or undefined for a run not yet decided. */

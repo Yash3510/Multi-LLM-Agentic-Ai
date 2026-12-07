@@ -31,6 +31,9 @@ import type {
   StoredPermissions,
   AdminUser,
   AccessRole,
+  BandVerdict,
+  Draft,
+  StudioRule,
   EvidencePack,
   Approval,
   Gate,
@@ -761,6 +764,47 @@ const CHAIN_SEED: Unhashed[] = [
   },
 ];
 
+// Core's rules as Pack Studio shows them: the stored run's rules, with R2's and R3's bands as
+// their limits say ("Up to 85 %"; "Up to 40 s, 5 s tolerance"). The others aren't edited in v1.
+const BANDS: Record<string, { unit: string; bands: StudioRule['bands'] }> = {
+  R2: {
+    unit: '%',
+    bands: [
+      { upTo: 85, verdict: 'PASS', clause: '2.1', disposition: 'ACCEPT' },
+      { verdict: 'FAIL', clause: '2.1' },
+    ],
+  },
+  R3: {
+    unit: 's',
+    bands: [
+      { upTo: 40, verdict: 'PASS', clause: '3.2' },
+      { upTo: 45, verdict: 'REVIEW', clause: '3.2', disposition: 'RECHECK' },
+      { verdict: 'FAIL', clause: '3.2' },
+    ],
+  },
+};
+// Core's tests, all passing at the signed limits.
+const CORE_TESTS: { id: string; name: string; rule: string; value: number; expect: BandVerdict }[] =
+  [
+    { id: 'T1', name: 'R2 passes at 80 %', rule: 'R2', value: 80, expect: 'PASS' },
+    { id: 'T2', name: 'R2 passes at its limit, 85 %', rule: 'R2', value: 85, expect: 'PASS' },
+    { id: 'T3', name: 'R2 fails at 95 %', rule: 'R2', value: 95, expect: 'FAIL' },
+    { id: 'T4', name: 'R3 passes at 38 s', rule: 'R3', value: 38, expect: 'PASS' },
+    { id: 'T5', name: 'R3 is reviewed at 43 s', rule: 'R3', value: 43, expect: 'REVIEW' },
+    { id: 'T6', name: 'R3 fails at 50 s', rule: 'R3', value: 50, expect: 'FAIL' },
+  ];
+const studioRules = (): StudioRule[] =>
+  (ASSESSMENTS[0]?.verdicts ?? []).map((one) => ({
+    id: one.rule,
+    parameter: one.parameter,
+    type: one.type,
+    limits: one.limits ?? '',
+    ...structuredClone(BANDS[one.rule] ?? {}),
+  }));
+// A band rule's verdict for a value: the first band whose limit the value is within.
+const verdictOf = (rule: StudioRule | undefined, value: number): BandVerdict =>
+  rule?.bands?.find((band) => band.upTo === undefined || value <= band.upTo)?.verdict ?? 'FAIL';
+
 // Each entry type's group (Appendix B), given with the entry rather than stored in it.
 const groupOf = (type: string): LedgerGroup =>
   type.startsWith('file.') || type === 'export'
@@ -803,7 +847,7 @@ const PACKS: Pack[] = [
     version: PACK.version,
     tier: 1,
     signatures: { author: '4CE', approver: 'Asha Rao' },
-    tests: { passed: 24, failed: [] },
+    tests: { passed: 6, failed: [] },
     active: true,
     dependencies: [],
   },
@@ -1425,6 +1469,53 @@ export function createFakeSource({
       checkpoint: signed ? { seq: SIGNED, at: signed.at } : undefined,
     };
   };
+  // Pack Studio's drafts, by pack: their rules; the tests rerun and the changes are worked out
+  // against the base each time a draft is read.
+  const drafts = new Map<
+    string,
+    { base: { version: string; hash: string }; rules: StudioRule[] }
+  >();
+  const isPackAuthor = () => {
+    const self = user ? accounts()[0] : undefined;
+    return self ? accessOf(self).roles.includes('pack-author') : false;
+  };
+  const baseRules = (packId: string) => (packId === 'core' ? studioRules() : []);
+  const draftOf = (packId: string): Draft | undefined => {
+    const kept = drafts.get(packId);
+    const pack = packs.find((one) => one.id === packId);
+    if (!kept || !pack) return undefined;
+    const tests = (packId === 'core' ? CORE_TESTS : []).map((one) => ({
+      ...one,
+      got: verdictOf(
+        kept.rules.find((rule) => rule.id === one.rule),
+        one.value,
+      ),
+    }));
+    const before = baseRules(packId);
+    const changes = kept.rules.flatMap((rule) =>
+      (rule.bands ?? []).flatMap((band, index) => {
+        const was = before.find((one) => one.id === rule.id)?.bands?.[index]?.upTo;
+        return was === band.upTo
+          ? []
+          : [
+              {
+                rule: rule.id,
+                what: `Band ${index + 1}'s limit`,
+                before: `${was ?? 'none'} ${rule.unit ?? ''}`.trim(),
+                after: `${band.upTo ?? 'none'} ${rule.unit ?? ''}`.trim(),
+              },
+            ];
+      }),
+    );
+    return structuredClone({
+      packId,
+      title: pack.title,
+      base: kept.base,
+      rules: kept.rules,
+      tests,
+      changes,
+    });
+  };
   // A decided run's evidence pack, from its receipt and its entries in the chain (§7.16).
   const evidencePackOf = (runId: string): EvidencePack | undefined => {
     const events = runs.get(runId)?.events ?? [];
@@ -1881,6 +1972,45 @@ export function createFakeSource({
     },
     async listUsers() {
       return accounts().map((one) => ({ ...one }));
+    },
+    async listStudio() {
+      if (!isPackAuthor()) return { packs: [], author: false };
+      return {
+        author: true,
+        packs: packs.map(({ id, title, version }) => {
+          const draft = draftOf(id);
+          return {
+            id,
+            title,
+            version,
+            ...(draft
+              ? {
+                  draft: {
+                    base: draft.base.version,
+                    changes: draft.changes.length,
+                    failing: draft.tests.filter((one) => one.got !== one.expect).length,
+                  },
+                }
+              : {}),
+          };
+        }),
+      };
+    },
+    async startDraft(packId) {
+      if (!isPackAuthor()) throw new Error('Pack Studio needs the Pack Author role.');
+      const pack = packs.find((one) => one.id === packId);
+      if (!pack) throw new Error('That pack is not installed.');
+      if (!drafts.has(packId))
+        drafts.set(packId, {
+          base: { version: pack.version, hash: PACK_HASHES[packId] ?? PACK.hash },
+          rules: baseRules(packId),
+        });
+      const draft = draftOf(packId);
+      if (!draft) throw new Error('That pack is not installed.');
+      return draft;
+    },
+    async getDraft(packId) {
+      return draftOf(packId);
     },
     async getEvidencePack(runId) {
       return evidencePackOf(runId);
