@@ -8,6 +8,8 @@ const { goto } = await import('$app/navigation');
 
 const home: StudioHome = {
   author: true,
+  approver: false,
+  waiting: [],
   packs: [
     {
       id: 'core',
@@ -53,9 +55,31 @@ describe("Pack Studio's home", () => {
     await waitFor(() => expect(goto).toHaveBeenCalledWith('/studio/batch-checks'));
   });
 
+  it('shows a Pack Approver the versions waiting for their signature, each opening Approve', async () => {
+    const { findByRole, getByRole } = page({
+      packs: [],
+      author: false,
+      approver: true,
+      waiting: [
+        { packId: 'core', title: 'Core', version: '1.1.0', author: 'Asha Rao', ledger: 1044 },
+      ],
+    });
+    const row = getByRole('row', { name: /^Core/ });
+    for (const part of ['1.1.0', 'Asha Rao', '1044']) expect(row.textContent).toContain(part);
+    await fireEvent.click(getByRole('button', { name: 'Approve Core 1.1.0' }));
+    expect((await findByRole('dialog')).textContent).toContain('Its author, Asha Rao, signed it.');
+  });
+
   it('says the Pack Author role is needed, for someone without it', () => {
-    const { getByText, queryByRole } = page({ packs: [], author: false });
-    expect(getByText('Pack Studio is for people with the Pack Author role.')).toBeTruthy();
+    const { getByText, queryByRole } = page({
+      packs: [],
+      author: false,
+      approver: false,
+      waiting: [],
+    });
+    expect(
+      getByText('Pack Studio is for people with the Pack Author or Pack Approver role.'),
+    ).toBeTruthy();
     expect(queryByRole('table')).toBeNull();
   });
 });

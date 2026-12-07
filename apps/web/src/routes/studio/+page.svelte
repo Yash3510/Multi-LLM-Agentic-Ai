@@ -1,11 +1,14 @@
 <script lang="ts">
-  // Pack Studio's home (web-screens.md, /studio; WP-UI-14, part 1): the packs the person may
-  // author, each with its signed version and any open draft, and a way to start or continue one.
+  // Pack Studio's home (web-screens.md, /studio; WP-UI-14): the packs the person may author, each
+  // with its signed version and any open draft, and a way to start or continue one; for a Pack
+  // Approver, the versions waiting for their signature (part 4).
+  import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { data as source } from '$lib/data';
+  import { data as source, type StudioHome } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import { appHref } from '$lib/ui/app-href';
   import { roleName } from '$lib/ui/components/AccessList.svelte';
+  import ApproveVersionDialog from '$lib/ui/components/ApproveVersionDialog.svelte';
   import Button from '$lib/ui/components/Button.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
@@ -15,6 +18,9 @@
   let { data }: PageProps = $props();
 
   let refused = $state<string>();
+  let waiting = $state(untrack(() => data.home.waiting));
+  let approving = $state<StudioHome['waiting'][number]>();
+  let open = $state(false);
   const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
   async function start(id: string) {
@@ -38,10 +44,55 @@
   </TopBar>
   <div class="page">
     <h1 class="sr-only">Pack Studio</h1>
-    {#if !data.home.author}
-      <p>Pack Studio is for people with the {roleName('pack-author')} role.</p>
+    {#if !data.home.author && !data.home.approver}
+      <p>
+        Pack Studio is for people with the {roleName('pack-author')} or {roleName('pack-approver')} role.
+      </p>
       <p class="quiet">An admin gives it in People, on the Access roles tab.</p>
-    {:else}
+    {/if}
+    {#if data.home.approver}
+      <section aria-labelledby="waiting">
+        <h2 id="waiting" class="section">Waiting for an approver's signature</h2>
+        {#if waiting.length}
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Pack</th>
+                  <th scope="col">Version</th>
+                  <th scope="col">Signed by</th>
+                  <th scope="col">Ledger entry</th>
+                  <th scope="col"><span class="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each waiting as one (`${one.packId}@${one.version}`)}
+                  <tr>
+                    <th scope="row">{one.title}</th>
+                    <td><code>{one.version}</code></td>
+                    <td>{one.author}</td>
+                    <td>{one.ledger}</td>
+                    <td>
+                      <Button
+                        size="small"
+                        aria-label={`Approve ${one.title} ${one.version}`}
+                        onclick={() => {
+                          approving = one;
+                          open = true;
+                        }}>Approve</Button
+                      >
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {:else}
+          <p class="quiet">Nothing is waiting for your signature.</p>
+        {/if}
+      </section>
+    {/if}
+    {#if data.home.author}
       {#if refused}<p class="refused" role="alert">{refused}</p>{/if}
       <div class="scroll">
         <table>
@@ -89,6 +140,18 @@
   </div>
 </div>
 
+{#if approving}
+  <ApproveVersionDialog
+    {source}
+    version={approving}
+    bind:open
+    onapproved={() =>
+      (waiting = waiting.filter(
+        (one) => !(one.packId === approving?.packId && one.version === approving?.version),
+      ))}
+  />
+{/if}
+
 <style>
   .studio {
     display: flex;
@@ -119,6 +182,15 @@
   .refused {
     color: var(--color-stop);
     font-size: var(--text-small);
+  }
+
+  .section {
+    margin: 0 0 var(--spacing-2);
+    color: var(--color-ink-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-tag);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
 
   .scroll {
