@@ -3,7 +3,7 @@ title: "apps/web: the two-person and authority states"
 type: log
 status: implemented
 owner: R3
-updated: 2026-12-02
+updated: 2026-12-07
 date: 2026-12-02
 branch: wp/WP-UI-10-gate-states
 pr: null
@@ -50,7 +50,15 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/WP-UI-10-maker-ch
 - `signoff.test.ts`, the two-person state for the first approver and for anyone else, and the authority state with its rule and clause: failed (no such lines). `approvals.test.ts`, "Needs a higher role: Approver": failed (no role in the state). Then with the run view's and chat's tests 136 passed; svelte-check 1532 files, 0 errors, 0 warnings; ESLint and the design lint clean.
 - `e2e/approvals.spec.ts`, a question about the batch size reaching the gate needing the Approver, in the panel and the queue: failed on maker-checker's tip (`35acea5`), then with the sign-off tests 10 passed on desktop and tablet.
 
-**Not run yet:** every `just check` recipe on this branch's tip; its results go in the next entry, as before. **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+**Every check** on this branch's tip, `a4e78a9`, which holds the queue and maker-checker too: each `just check` recipe run directly (`just` isn't installed here), all exit 0, in a separate checkout set up as a fresh clone is:
+
+- `lint`: 254 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs`: exit 0 with `--base origin/wp/WP-UI-10-maker-checker`; `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1532 files, 0 errors, 0 warnings. `web-test`: 109 files, 669 tests; tools 16 tests. `web-e2e`: 70 passed.
+
+That was the second run (2026-12-07). The first, on 2026-12-02, failed three browser tests (sign-off and the authority test on tablet, sign-in on the server project) because the machine paused for about ten minutes mid-run: each kept trace shows two steps, normally milliseconds apart, about 600 s apart, after which each test's own timeout had run out.
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
