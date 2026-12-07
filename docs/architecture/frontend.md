@@ -1079,7 +1079,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-14, part 1: Pack Studio's home and draft workspace
 
-**In progress** on `wp/WP-UI-14-studio`, stacked on WP-UI-11, part 1, with no pull request for now (the owner asked for none, 2026-11-30). Step 13 of the build order, Pack Studio v1; the owner agreed on 2026-12-07 to build it as UI on the fake source. Part 2 is the rule editor, part 3 saving and signing a version.
+**Built** on `wp/WP-UI-14-studio`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-studio.md)), stacked on WP-UI-11, part 1; the owner asked for no pull requests for now (2026-11-30). Step 13 of the build order, Pack Studio v1; the owner agreed on 2026-12-07 to build it as UI on the fake source. Part 2 is the rule editor, part 3 saving and signing a version.
 
 **Goal:** pick a pack to change and work on its draft, with its tests always in view (web-screens.md, `/studio` and `/studio/[packId]`; demo step 6).
 

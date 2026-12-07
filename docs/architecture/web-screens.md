@@ -601,6 +601,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** packs the person may author; drafts with their base version and test state.
 - **Depends on:** WP-PK-02; the Pack Studio service (Phase 2), which has no WP id in §12.
 - **States:** empty: no packs this person may author, naming the role needed. loading: skeleton list. error: failed to load. live: n/a. decided: n/a.
+- **Built so far** ([WP-UI-14, part 1](frontend.md#wp-ui-14-part-1-pack-studios-home-and-draft-workspace)), on the fake source: the packs to author with their signed version and draft (its base, changes and failing tests), Start a draft from version N or Continue the draft, and the role needed for someone without Pack Author; the pack registry links here. Not yet: the Pack Approver's view of drafts waiting for a signature, and the loading state.
 - **Milestone:** M2. **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]`: Draft workspace
@@ -619,6 +620,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
   - error: a field refused by the pack schema, on the field; a unit in the wrong dimension; a test failing, named, which blocks signing.
   - live: tests running after an edit (the test panel's working state; the edited row keeps focus).
   - decided: n/a; a draft becomes decided only by signing.
+- **Built so far** ([WP-UI-14, part 1](frontend.md#wp-ui-14-part-1-pack-studios-home-and-draft-workspace)), on the fake source: tabs for Rules (a band rule read from its bands) and Tests; the test panel docked beside them, each test with its verdict mark and whether it passes; the changes against the base version, or "No changes yet". Not yet: the Vocabulary and Calculators tabs, adding and editing tests, the units registry, and the loading state.
 - **Milestone:** M2. **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]/rules/[ruleId]`: Rule editor
