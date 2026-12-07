@@ -444,6 +444,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the server unreachable (could not check, never "valid"); a malformed fingerprint.
   - live: n/a; the check runs once per visit.
   - decided: matched and unchanged; not found; or chain broken.
+- **Built so far** ([WP-UI-11, part 1](frontend.md#wp-ui-11-part-1-the-verification-page)), on the fake source, opened from its address: one large result (released and unchanged, no record, changed after it was written, or could not check, never valid on a failed lookup); the fingerprint in full in groups of four with Copy; the ledger entry linking to the ledger, the chain from it, and whether a signed checkpoint covers it yet; the run, subject, approver and time for a signed-in person; a malformed fingerprint not looked up. One column, read at tablet and phone widths. Not yet: the QR codes on deliverables (waiting for the owner), opening it signed out (an open question; it would change the sign-in guard), and the loading state.
 - **Milestone:** M2. **Demo step:** 5. **Tablet:** yes; it is likely opened on a scanning device (see the open questions on phone width).
 
 ## Ledger and evidence pack

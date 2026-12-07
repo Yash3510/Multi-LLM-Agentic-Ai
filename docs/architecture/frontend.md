@@ -1052,7 +1052,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-11, part 1: the verification page
 
-**In progress** on `wp/WP-UI-11-verify`, stacked on WP-UI-12, part 3, with no pull request for now (the owner asked for none, 2026-11-30). The last of step 12. The QR codes on deliverables that open it wait for the owner's go; until then the page opens from its address.
+**Built** on `wp/WP-UI-11-verify`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-11-verify.md)), stacked on WP-UI-12, part 3; the owner asked for no pull requests for now (2026-11-30). The last of step 12. The QR codes on deliverables that open it wait for the owner's go; until then the page opens from its address.
 
 **Goal:** whether a released text is in the ledger, unchanged, and when and by whom it was released, at `/verify/[fingerprint]` (web-screens.md, demo step 5).
 
