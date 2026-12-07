@@ -54,6 +54,7 @@
   </TopBar>
   <div class="page">
     <h1 class="sr-only">Packs</h1>
+    <p class="studio-link"><Link href="/studio">Pack Studio</Link></p>
     {#if outcome}
       <p
         class="outcome"
@@ -156,6 +157,12 @@
     max-inline-size: 1040px;
     margin-inline: auto;
     padding: var(--spacing-6) var(--spacing-4) var(--spacing-12);
+  }
+
+  .studio-link {
+    margin: 0;
+    align-self: flex-end;
+    font-size: var(--text-small);
   }
 
   .outcome {
