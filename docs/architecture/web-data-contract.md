@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-02
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -55,6 +55,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `setPackActive(id, active)` | the `Pack` switched and the ledger entry written (`pack.activate` or `pack.deactivate`). Activating one without its approver's signature, with a failing test or with a needed pack inactive is refused, saying why | the pack registry's Activate and Deactivate |
 | `getWorkingPack()` | the working `Pack`, whose `vocabulary` (for now its word for the subject) the screens use | the pack switcher, the shell |
 | `setWorkingPack(id)` | the `Pack` made the working pack; one that isn't active is refused | the pack switcher |
+| `getEvidencePack(runId)` / `exportEvidencePack(runId)` | a decided run's `EvidencePack`: the zip's name, what it holds (the deliverables, the run's ledger slice, the rule pack and its hash, the model ids, the verification report, the standalone verifier), its classification and size, and the policy's decision (allowed, or denied naming the policy and why); exporting writes an `export` ledger entry and gives the zip's `FileInfo` and the entry, and a denied export is refused | the evidence-pack export, from the run view's receipt |
 | `listLedger()` | a `LedgerView`: the latest `LedgerRecord`s in order (sequence, time, type and its entry group (`LedgerGroup`, Appendix B), actor, run and case, input and output hashes, refs, the previous entry's hash and its own, whether a signed checkpoint covers it), the chain's state (intact through an entry, broken at one, or not checked) and the latest checkpoint (the entry it signed, and when) | the ledger (`/ledger`) |
 | `listApprovals()` | an `ApprovalQueue`: each pending `Approval` the signed-in person may see, oldest first (the run, its question and subject, the pack and version, the classification, the gate role that must decide, who asked, since when it waits, its state: pending, needs a second person or needs a higher role, with that role, whether it's the person's to decide and whether they asked for it), and the person's access roles that were checked | the approval queue (`/approvals`) |
 | `listAccess()` | each person's `UserAccess`: id, name, email, access roles (`AccessRole`: Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver, Skill Approver), the names of their groups, last sign-in, and whether they're locked; the signed-in admin first. Until changed, a person's roles start from their account's role (an admin is an Admin, a user an Author) | People's Access roles tab (`/admin/users/access`) |

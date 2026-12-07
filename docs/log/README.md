@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-02
+updated: 2026-12-07
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-07 | [apps/web: the evidence-pack export](2026/12/2026-12-07-wp-wp-ui-12-evidence-pack.md) | WP-UI-12 (part 3) |
 | 2026-12-02 | [apps/web: the ledger's filters](2026/12/2026-12-02-wp-wp-ui-12-ledger-filters.md) | WP-UI-12 (part 2) |
 | 2026-12-02 | [apps/web: the ledger](2026/12/2026-12-02-wp-wp-ui-12-ledger.md) | WP-UI-12 (part 1) |
 | 2026-12-02 | [apps/web: the two-person and authority states](2026/12/2026-12-02-wp-wp-ui-10-gate-states.md) | WP-UI-10 (part 3) |

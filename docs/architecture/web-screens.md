@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-02
+updated: 2026-12-07
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -475,6 +475,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Data:** the evidence pack's manifest and size; the policy decision for the export (allow, deny with reason).
 - **Depends on:** evidence-pack export and verifier (§7.16, Phase 2; no WP id), WP-LG-01 (`export` entry).
 - **States:** empty: n/a. loading: building the zip on its file card. error: denied by policy, naming the policy; the build failed. live: building. decided: exported, with the zip's hash.
+- **Built so far** ([WP-UI-12, part 3](frontend.md#wp-ui-12-part-3-the-evidence-pack-export)), on the fake source: Export evidence pack on the run view's receipt, opening a dialog of what the zip holds, its classification and size, and one Export; once exported, the zip's file card with its hash and the `export` ledger entry; a denied export naming the policy and why. Not yet: building and downloading the zip (the backend's, §7.16), the chat's receipt, and the build failing.
 - **Milestone:** M2. **Demo step:** 5. The offline check on a second machine uses the standalone verifier, not `apps/web`. **Tablet:** no.
 
 ### `/ledger/checkpoints`: Signed checkpoints (later)

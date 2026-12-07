@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-02
+updated: 2026-12-07
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -393,6 +393,7 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
 - **The pack switcher** sits at the top of the open sidebar: the working pack's title and risk tier in `ink-2`, as a menu of one-of choices when more than one pack is active. A switch crossfades the page once (`slow`; 120 ms at most under reduced motion), after the pages' data has reloaded in the new words.
 - **The access roles list** (People's Access roles tab) reads like the pack registry: a list at default density with the person's name in ink and their email in `ink-3`, their access roles in the plan's order, groups, last sign-in as an age, and Locked in `caution`. Edit roles opens a small dialog of the eight roles as checkboxes; Lock asks first, naming the ledger entry. The line above the table is `ok` for an entry written and `stop` for a refusal. Roles show in the working pack's names; in the dialog a renamed role gives the core name as its description.
 - **The sign-off panel's gate line** names who approves, on its own line under the panel's header in `gray-600`, with the role in the working pack's name. It turns amber when the signed-in person can't approve (they started the run under maker-checker, gave the first of two approvals, or an authority rule needs a higher role), and Approve is disabled. Under an authority rule a second line gives the rule, the value it judged, the row that matched and the clause.
+- **The evidence-pack export** is a dialog from the receipt's Export evidence pack label (the `evidence-pack` glyph): what the zip holds as label and value, with hashes short, then its classification and size, and one Export. Once exported, the zip's file card and its ledger entry; a denial is `stop`, naming the policy.
 - **The ledger** opens with the chain's state: `ok` when intact (with the latest checkpoint), `stop` when broken (an alert), `caution` when it couldn't be checked. The entries are a compact table with hashes short and the previous one linking to the entry before; a sealed entry carries the `signature-verified` glyph, and a broken entry's row is `stop`. A row opens inline to its full hashes in groups of four and its refs. The shell's Ledger destination takes the `ledger` glyph.
 - **The approval queue** lists approvals at comfortable density (40 px rows): the run's question as a link, with its subject under it in `ink-3`; the gate role in the working pack's name. All, For me to decide and I asked for are a segmented control, as the case list's filter is. With nothing waiting, the page names the roles it checked. The shell's Approvals destination takes the `sign-off` glyph.
 - **The role names** (People's Role names tab): a read-only list at default density, a row per core role and a column per active pack. A pack's own name is in ink; a core name it keeps is in `ink-3`.

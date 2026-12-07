@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-02
+updated: 2026-12-07
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1025,7 +1025,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-12, part 3: the evidence-pack export
 
-**In progress** on `wp/WP-UI-12-evidence-pack`, stacked on WP-UI-12, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The last part of WP-UI-12; the verification page (WP-UI-11) follows.
+**Built** on `wp/WP-UI-12-evidence-pack`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-12-evidence-pack.md)), stacked on WP-UI-12, part 2; the owner asked for no pull requests for now (2026-11-30). The last part of WP-UI-12; the verification page (WP-UI-11) follows.
 
 **Goal:** from a released run's receipt, export an evidence pack an auditor can verify without 4CE running (web-screens.md, evidence-pack export; §7.16).
 
