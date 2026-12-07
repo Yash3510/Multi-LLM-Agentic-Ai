@@ -1159,6 +1159,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-14, part 2 (`wp/WP-UI-14-rule-editor`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### WP-UI-14, part 4: the approver's signature
+
+**In progress** on `wp/WP-UI-14-approve`, stacked on WP-UI-14, part 3, with no pull request for now (the owner asked for none, 2026-11-30). The last part of Pack Studio v1.
+
+**Goal:** a Pack Approver adds the signature that makes a version installable (web-screens.md, `/studio/[packId]/sign`: "for the approver, the same fail-closed pattern as the sign-off panel (proposed: the typed word `approve`)"; `/studio`: "Pack Approver sees drafts waiting for a signature").
+
+**Interface:**
+
+- `StudioHome` gains whether the person holds Pack Approver, and the versions waiting for an approver's signature (pack, version, its author and its ledger entry). `approveVersion(packId, version)` adds the approver's signature and gives its ledger entry; it's refused without Pack Approver, from the version's own author, or for a version not waiting.
+- `/studio`, for a Pack Approver: "Waiting for an approver's signature", each version with Approve, opening a dialog that names its author and releases only on the typed word `approve`. The entry written, or the refusal's reason, shows in the dialog; an approved version leaves the list.
+- The fake writes the approver's signature as `pack.sign` with the role `approver` (proposed, as in part 3).
+
+**Acceptance tests:**
+
+- Vitest: a version signed by its author waits for an approver; its author's approval is refused, someone without the role is refused, and a second person with Pack Approver approves it, adding their name to its signers; the home lists the waiting versions for an approver, the dialog releases only on `approve`, and shows a refusal.
+- Playwright (`e2e/studio.spec.ts`): after signing 1.1.0, the home shows it waiting, and its author's approval is refused, saying why. (A second person can't sign in within the demo's page.)
+
+**Ledger:** `pack.sign` with the role `approver` (proposed). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/` (`+page.svelte`, `studio.test.ts`), `src/lib/ui/components/` (an approve dialog and its test) and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** installing or upgrading to the approved version (`/packs/install`, later); a second person signing in within the demo (the pitch demo, step 15).
+
+**Depends on:** WP-UI-14, part 3 (`wp/WP-UI-14-sign`). **Reviewer:** R3. **Size:** one branch, planned at about 360 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
