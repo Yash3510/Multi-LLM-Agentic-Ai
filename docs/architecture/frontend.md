@@ -1188,7 +1188,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### The pitch demo, part 1: steps 2 to 6 against the fake
 
-**In progress** on `wp/ADR-0035-pitch-demo`, stacked on WP-UI-14, part 4, with no pull request for now (the owner asked for none, 2026-11-30). Step 15 of the build order; ADR-0035 §13: "The pitch demo script is a browser test". Step 14 waits: classification and skills were deferred by the owner, and the notices page needs a decision on where its list comes from.
+**Built** on `wp/ADR-0035-pitch-demo`, with no pull request ([log](../log/2026/12/2026-12-07-wp-adr-0035-pitch-demo.md)), stacked on WP-UI-14, part 4; the owner asked for no pull requests for now (2026-11-30). Step 15 of the build order; ADR-0035 §13: "The pitch demo script is a browser test". Step 14 waits: classification and skills were deferred by the owner, and the notices page needs a decision on where its list comes from.
 
 **Goal:** the pitch demo's six steps (web-screens.md, "the pitch demo") as one browser test against the demo build, each step through the screens it shows.
 

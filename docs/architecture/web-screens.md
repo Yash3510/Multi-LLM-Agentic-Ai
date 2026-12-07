@@ -32,6 +32,8 @@ Section numbers (§) refer to the master plan (v3.8). Work package ids (WP) are 
 5. Verification: a QR code opens the verification page; an evidence pack verifies offline on a second machine.
 6. Pack Studio: a limit changes, the pack's tests run, and the new version is signed into the ledger.
 
+The pitch demo's browser test (`apps/web/e2e/pitch-demo.spec.ts`, ADR-0035 §13) runs all six steps against the demo build ([the pitch demo, part 1](frontend.md#the-pitch-demo-part-1-steps-2-to-6-against-the-fake)). It shows where they meet the fake today: in step 3 the run's starter is told a second person must approve, since a second person can't sign in within the demo's page; step 5 opens the verification page from its address, as the QR codes wait for the owner. Not yet: the snapshots in light, dark, reduced motion, Hindi and print, and running against the real server.
+
 **Who uses a screen** is given two ways, because the plan uses "role" for both:
 
 - **People** are access roles (§7.3): Admin, Author (starts runs), Reviewer (approves), Viewer, Auditor, Pack Author, Pack Approver, and Skill Approver (§7.27). Packs rename them; the UI always shows the pack's label.
