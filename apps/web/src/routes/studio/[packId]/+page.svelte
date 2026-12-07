@@ -9,9 +9,12 @@
   import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
   import Tabs from '$lib/ui/components/Tabs.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
+  import { MISSING } from '$lib/ui/format';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+
+  const WORDS = { PASS: 'Pass', REVIEW: 'Review', FAIL: 'Fail' };
 
   const draft = $derived(data.draft);
   let tab = $state('rules');
@@ -80,7 +83,7 @@
                           </th>
                           <td>{one.parameter}</td>
                           <td>{one.type}</td>
-                          <td>{reads(one)}</td>
+                          <td>{reads(one) || MISSING}</td>
                         </tr>
                       {/each}
                     </tbody>
@@ -142,11 +145,10 @@
           {#each draft.tests as one (one.id)}
             <li data-failing={one.got !== one.expect || undefined}>
               <span class="test">{one.name}</span>
+              <!-- The outcome comes first, so a passing test's red "Fail" reads as expected. -->
               <span class="result">
+                {one.got === one.expect ? 'Passes' : 'Fails'}: expected {WORDS[one.expect]}, got
                 <StatusMark verdict={RULE_VERDICTS[one.got]} />
-                {one.got === one.expect
-                  ? 'Passes'
-                  : `Fails: expected ${one.expect}, got ${one.got}`}
               </span>
             </li>
           {/each}

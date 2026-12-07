@@ -20,6 +20,7 @@ const draft: Draft = {
       ],
     },
     { id: 'R5', parameter: 'Checked on', type: 'date', limits: 'On or before the run date' },
+    { id: 'R6', parameter: 'Signature', type: 'presence', limits: '' },
   ],
   tests: [
     { id: 'T1', name: 'R2 passes at 80 %', rule: 'R2', value: 80, expect: 'PASS', got: 'PASS' },
@@ -41,6 +42,7 @@ describe("Pack Studio's draft workspace", () => {
       'Up to 85 %: PASS; above: FAIL',
     );
     expect(getByRole('row', { name: /^R5/ }).textContent).toContain('On or before the run date');
+    expect(getByRole('row', { name: /^R6/ }).textContent).toContain('—');
     expect(getByRole('link', { name: 'R2' }).getAttribute('href')).toBe('/studio/core/rules/R2');
     expect(queryByRole('link', { name: 'R5' })).toBeNull();
   });
@@ -50,7 +52,8 @@ describe("Pack Studio's draft workspace", () => {
     const panel = getByRole('complementary', { name: 'Tests' });
     expect(panel.textContent).toContain('1 of 2 tests pass');
     expect(panel.textContent).toContain('R2 fails at 95 %');
-    expect(panel.textContent).toContain('Fails: expected FAIL, got PASS');
+    expect(panel.textContent).toMatch(/Fails: expected Fail, got\s+Pass/);
+    expect(panel.textContent).toMatch(/Passes: expected Pass, got\s+Pass/);
   });
 
   it('lists the tests on their tab, and says there are no changes yet', async () => {

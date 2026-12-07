@@ -67,7 +67,12 @@
   <div class="page">
     <header>
       <p class="quiet">
-        <Link href={`/studio/${encodeURIComponent(draft.packId)}`}>Back to the draft</Link>
+        {#if signed}
+          <!-- The draft has closed, so the way back is to Pack Studio. -->
+          <Link href="/studio">Back to Pack Studio</Link>
+        {:else}
+          <Link href={`/studio/${encodeURIComponent(draft.packId)}`}>Back to the draft</Link>
+        {/if}
       </p>
       <h1>Save and sign {draft.title}</h1>
       <p class="quiet">Draft from version {draft.base.version}</p>

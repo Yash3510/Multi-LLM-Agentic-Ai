@@ -68,9 +68,9 @@ describe('the rule editor', () => {
     await fireEvent.click(getByRole('button', { name: "Apply band 1's limit" }));
     expect(applied).toHaveBeenCalledWith('core', 'R2', 0, 90);
     expect(await findByText('90 %')).toBeTruthy();
-    expect(getByRole('complementary', { name: 'Tests of R2' }).textContent).toContain(
-      '2 of 2 tests pass',
-    );
+    const tests = getByRole('complementary', { name: 'Tests of R2' }).textContent;
+    expect(tests).toContain('2 of 2 tests pass');
+    expect(tests).toMatch(/Passes: expected Fail, got\s+Fail/);
   });
 
   it('says why a limit is refused, on its field', async () => {

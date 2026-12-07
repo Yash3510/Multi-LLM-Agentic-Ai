@@ -17,6 +17,8 @@
 
   let { data }: PageProps = $props();
 
+  const WORDS = { PASS: 'Pass', REVIEW: 'Review', FAIL: 'Fail' };
+
   let draft = $state(untrack(() => data.draft));
   const rule = $derived(draft.rules.find((one) => one.id === data.ruleId));
   const bands = $derived(rule?.bands ?? []);
@@ -128,11 +130,10 @@
           {#each tests as one (one.id)}
             <li data-failing={one.got !== one.expect || undefined}>
               <span>{one.name}</span>
+              <!-- The outcome comes first, so a passing test's red "Fail" reads as expected. -->
               <span class="result">
+                {one.got === one.expect ? 'Passes' : 'Fails'}: expected {WORDS[one.expect]}, got
                 <StatusMark verdict={RULE_VERDICTS[one.got]} />
-                {one.got === one.expect
-                  ? 'Passes'
-                  : `Fails: expected ${one.expect}, got ${one.got}`}
               </span>
             </li>
           {/each}

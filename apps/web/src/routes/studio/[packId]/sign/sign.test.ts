@@ -46,6 +46,8 @@ describe('saving and signing a version', () => {
     expect(getByRole('link', { name: 'Ledger entry 1044' }).getAttribute('href')).toBe(
       '/ledger?at=1044',
     );
+    // The draft has closed, so the way back is to Pack Studio.
+    expect(getByRole('link', { name: 'Back to Pack Studio' }).getAttribute('href')).toBe('/studio');
   });
 
   it('blocks signing while a test fails, naming it', () => {

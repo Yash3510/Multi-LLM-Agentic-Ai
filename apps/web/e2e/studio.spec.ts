@@ -41,7 +41,7 @@ test("R2's limit changes in the rule editor, and its tests say which pass", asyn
   await page.getByRole('button', { name: "Apply band 1's limit" }).click();
   await expect(tests).toContainText('1 of 3 tests pass');
   await expect(tests).toContainText('R2 passes at 80 %');
-  await expect(tests).toContainText('Fails: expected PASS, got FAIL');
+  await expect(tests).toContainText('Fails: expected Pass, got Fail');
 });
 
 test('a changed draft is signed as version 1.1.0, into the ledger', async ({ page }) => {
