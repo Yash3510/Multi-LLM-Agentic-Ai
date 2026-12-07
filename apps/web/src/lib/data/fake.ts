@@ -1480,10 +1480,13 @@ export function createFakeSource({
     string,
     { version: string; hash: string; signers: string[]; ledger: number }[]
   >();
-  const isPackAuthor = () => {
+  const holds = (role: AccessRole) => {
     const self = user ? accounts()[0] : undefined;
-    return self ? accessOf(self).roles.includes('pack-author') : false;
+    return self ? accessOf(self).roles.includes(role) : false;
   };
+  const isPackAuthor = () => holds('pack-author');
+  // Who signed each version as its author, by `pack@version`, so they can't also approve it.
+  const versionAuthors = new Map<string, string>();
   const baseRules = (packId: string) => (packId === 'core' ? studioRules() : []);
   const draftOf = (packId: string): Draft | undefined => {
     const kept = drafts.get(packId);
@@ -1979,9 +1982,26 @@ export function createFakeSource({
       return accounts().map((one) => ({ ...one }));
     },
     async listStudio() {
-      if (!isPackAuthor()) return { packs: [], author: false };
+      const approver = holds('pack-approver');
+      // Versions signed by their author alone wait for an approver.
+      const waiting = approver
+        ? [...signedVersions].flatMap(([packId, versions]) =>
+            versions
+              .filter((one) => one.signers.length === 1)
+              .map((one) => ({
+                packId,
+                title: packs.find((pack) => pack.id === packId)?.title ?? packId,
+                version: one.version,
+                author: one.signers[0],
+                ledger: one.ledger,
+              })),
+          )
+        : [];
+      if (!isPackAuthor()) return { packs: [], author: false, approver, waiting };
       return {
         author: true,
+        approver,
+        waiting,
         packs: packs.map(({ id, title, version }) => {
           const draft = draftOf(id);
           return {
@@ -2049,8 +2069,26 @@ export function createFakeSource({
       );
       const signed = { version: chosen, hash, signers: [user?.name ?? 'system'], ledger };
       signedVersions.set(packId, [signed, ...(signedVersions.get(packId) ?? [])]);
+      if (user) versionAuthors.set(`${packId}@${chosen}`, user.id);
       drafts.delete(packId);
       return { version: chosen, hash, ledger };
+    },
+    // The approver's signature makes a version installable (§7.1); its author can't give it.
+    async approveVersion(packId, version) {
+      if (!holds('pack-approver'))
+        throw new Error('Approving a version needs the Pack Approver role.');
+      const found = signedVersions.get(packId)?.find((one) => one.version === version);
+      if (!found || found.signers.length > 1)
+        throw new Error("That version isn't waiting for an approver.");
+      if (versionAuthors.get(`${packId}@${version}`) === user?.id)
+        throw new Error("Its author can't also approve it.");
+      found.signers.push(user?.name ?? 'system');
+      const ledger = write(
+        'pack.sign',
+        { pack: packId, version, role: 'approver' },
+        { outputs: found.hash },
+      );
+      return { ledger };
     },
     // One band's limit; it has to sit between its neighbours', so the bands never overlap or
     // leave a gap.

@@ -556,6 +556,9 @@ export interface StudioHome {
     draft?: { base: string; changes: number; failing: number };
   }[];
   author: boolean;
+  /** Whether the person holds Pack Approver, and the versions waiting for an approver. */
+  approver: boolean;
+  waiting: { packId: string; title: string; version: string; author: string; ledger: number }[];
 }
 
 /** One admin change, kept so every change can be traced (who, what, to whom). */
@@ -975,6 +978,11 @@ export interface DataSource {
     packId: string,
     version: string,
   ): Promise<{ version: string; hash: string; ledger: number }>;
+  /**
+   * Adds a Pack Approver's signature to a version its author signed, making it installable, and
+   * gives the ledger entry; refused without the role, from its author, or for a version not waiting.
+   */
+  approveVersion(packId: string, version: string): Promise<{ ledger: number }>;
   /** Looks a release up by its fingerprint, at the ledger position its code carries if given. */
   verifyRelease(fingerprint: string, at?: number): Promise<Verification>;
   /** A decided run's evidence pack, or undefined for a run not yet decided. */

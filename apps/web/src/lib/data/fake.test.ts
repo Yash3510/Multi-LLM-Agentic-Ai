@@ -1260,7 +1260,12 @@ describe('fake verification', () => {
 describe('fake pack studio', () => {
   it('lists no packs to author without the Pack Author role, and refuses a draft', async () => {
     const source = createFakeSource({ pace: 0 });
-    expect(await source.listStudio()).toEqual({ packs: [], author: false });
+    expect(await source.listStudio()).toEqual({
+      packs: [],
+      author: false,
+      approver: false,
+      waiting: [],
+    });
     await expect(source.startDraft('core')).rejects.toThrow(
       'Pack Studio needs the Pack Author role.',
     );
@@ -1394,6 +1399,38 @@ describe('fake signing', () => {
       'The new version must come after 1.0.0.',
     );
     await expect(source.signDraft('core', 'next')).rejects.toBeInstanceOf(FieldError);
+  });
+});
+
+describe('fake approving a version', () => {
+  it("waits for an approver, refuses its author and anyone without the role, then takes a second person's", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author', 'pack-approver']);
+    await source.startDraft('core');
+    await source.setBandLimit('core', 'R2', 0, 90);
+    await source.signDraft('core', '1.1.0');
+    expect((await source.listStudio()).waiting).toEqual([
+      { packId: 'core', title: 'Core', version: '1.1.0', author: 'Asha Rao', ledger: 1044 },
+    ]);
+    await expect(source.approveVersion('core', '1.1.0')).rejects.toThrow(
+      "Its author can't also approve it.",
+    );
+    const other = await source.signIn('ravi@example.test', 'demo-only-1');
+    await expect(source.approveVersion('core', '1.1.0')).rejects.toThrow(
+      'Approving a version needs the Pack Approver role.',
+    );
+    await source.setAccessRoles(other.id, ['pack-approver']);
+    expect(await source.approveVersion('core', '1.1.0')).toEqual({ ledger: 1046 });
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      type: 'pack.sign',
+      refs: { pack: 'core', version: '1.1.0', role: 'approver' },
+    });
+    expect((await source.getPack('core'))?.versions[0].signers).toEqual(['Asha Rao', 'ravi']);
+    expect((await source.listStudio()).waiting).toEqual([]);
+    await expect(source.approveVersion('core', '1.1.0')).rejects.toThrow(
+      "That version isn't waiting for an approver.",
+    );
   });
 });
 
