@@ -4,6 +4,7 @@
   // against its base version.
   import type { StudioRule } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
+  import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
   import Tabs from '$lib/ui/components/Tabs.svelte';
@@ -68,7 +69,14 @@
                     <tbody>
                       {#each draft.rules as one (one.id)}
                         <tr>
-                          <th scope="row"><code>{one.id}</code></th>
+                          <th scope="row">
+                            {#if one.bands}
+                              <Link
+                                href={`/studio/${encodeURIComponent(draft.packId)}/rules/${encodeURIComponent(one.id)}`}
+                                ><code>{one.id}</code></Link
+                              >
+                            {:else}<code>{one.id}</code>{/if}
+                          </th>
                           <td>{one.parameter}</td>
                           <td>{one.type}</td>
                           <td>{reads(one)}</td>

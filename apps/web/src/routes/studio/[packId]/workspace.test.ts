@@ -33,14 +33,16 @@ const page = (shown: Draft) =>
   });
 
 describe("Pack Studio's draft workspace", () => {
-  it('shows the rules, with a band rule read from its bands', () => {
-    const { getByRole, getByText } = page(draft);
+  it('shows the rules, with a band rule read from its bands and opening its editor', () => {
+    const { getByRole, getByText, queryByRole } = page(draft);
     expect(getByRole('heading', { level: 1, name: 'Core' })).toBeTruthy();
     expect(getByText('Draft from version 1.0.0')).toBeTruthy();
     expect(getByRole('row', { name: /^R2/ }).textContent).toContain(
       'Up to 85 %: PASS; above: FAIL',
     );
     expect(getByRole('row', { name: /^R5/ }).textContent).toContain('On or before the run date');
+    expect(getByRole('link', { name: 'R2' }).getAttribute('href')).toBe('/studio/core/rules/R2');
+    expect(queryByRole('link', { name: 'R5' })).toBeNull();
   });
 
   it('keeps the tests in view, each with the verdict it got and whether it passes', () => {
