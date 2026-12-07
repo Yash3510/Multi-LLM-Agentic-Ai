@@ -1,6 +1,6 @@
 // Pack Studio on the demo build (web-screens.md, /studio): given the Pack Author role in People,
 // the studio starts a draft of Core from its signed version, with its tests passing; then R2's limit
-// changes in the rule editor, and the tests say which pass.
+// changes in the rule editor, and the tests say which pass; then the draft is signed as a version.
 import { expect, test, type Page } from '@playwright/test';
 
 // Pack Author given in People, then Pack Studio through the shell: the demo's data lives in the page.
@@ -41,4 +41,19 @@ test("R2's limit changes in the rule editor, and its tests say which pass", asyn
   await expect(tests).toContainText('1 of 3 tests pass');
   await expect(tests).toContainText('R2 passes at 80 %');
   await expect(tests).toContainText('Fails: expected PASS, got FAIL');
+});
+
+test('a changed draft is signed as version 1.1.0, into the ledger', async ({ page }) => {
+  await draftOfCore(page);
+  await page.getByRole('link', { name: 'R2' }).click();
+  await page.getByRole('textbox', { name: "Band 1's limit (%)" }).fill('90');
+  await page.getByRole('button', { name: "Apply band 1's limit" }).click();
+  await expect(page.getByText("Band 1's limit: 85 % → 90 %")).toBeVisible();
+  await page.getByRole('link', { name: 'Back to the draft' }).click();
+  await page.getByRole('link', { name: 'Save and sign' }).click();
+  await expect(page.getByRole('textbox', { name: 'New version' })).toHaveValue('1.1.0');
+  await page.getByRole('button', { name: 'Sign as author' }).click();
+  await expect(page.getByText('Signed version 1.1.0 as its author.')).toBeVisible();
+  await page.getByRole('link', { name: 'Ledger entry 1044' }).click();
+  await expect(page.getByRole('row', { name: /^1044/ })).toContainText('pack.sign');
 });
