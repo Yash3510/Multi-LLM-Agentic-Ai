@@ -479,6 +479,20 @@ export interface LedgerView {
   checkpoint?: { seq: number; at: string };
 }
 
+/** A decided run's evidence pack, as its export dialog shows it (web-screens.md, §7.16). */
+export interface EvidencePack {
+  runId: string;
+  /** The zip's name. */
+  name: string;
+  /** What it holds: each part, what it is, and its hash when it has one. */
+  holds: { part: string; detail: string; hash?: string }[];
+  classification?: string;
+  /** Its size in bytes. */
+  size: number;
+  /** The policy's decision on exporting it. */
+  policy: { allowed: true } | { allowed: false; policy: string; reason: string };
+}
+
 /** One admin change, kept so every change can be traced (who, what, to whom). */
 export interface LedgerEntry {
   at: Date;
@@ -876,6 +890,10 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** A decided run's evidence pack, or undefined for a run not yet decided. */
+  getEvidencePack(runId: string): Promise<EvidencePack | undefined>;
+  /** Builds the pack, writing an `export` ledger entry; a denied export is refused, saying why. */
+  exportEvidencePack(runId: string): Promise<{ file: FileInfo; ledger: number }>;
   /** The ledger's latest entries, the chain's state and the latest checkpoint. */
   listLedger(): Promise<LedgerView>;
   /** The pending approvals the signed-in person may see, oldest first (the approval queue). */

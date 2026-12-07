@@ -31,6 +31,7 @@ import type {
   StoredPermissions,
   AdminUser,
   AccessRole,
+  EvidencePack,
   Approval,
   Gate,
   LedgerGroup,
@@ -761,7 +762,7 @@ const CHAIN_SEED: Unhashed[] = [
 
 // Each entry type's group (Appendix B), given with the entry rather than stored in it.
 const groupOf = (type: string): LedgerGroup =>
-  type.startsWith('file.')
+  type.startsWith('file.') || type === 'export'
     ? 'evidence'
     : type === 'approval.decision'
       ? 'sign-off'
@@ -1385,7 +1386,11 @@ export function createFakeSource({
   // This source's own chain: the seeded entries, then each one it writes (a pack activated, a
   // person's access changed), numbered after the last.
   const chain: Unhashed[] = structuredClone(CHAIN_SEED);
-  const write = (type: string, refs: Record<string, string>) => {
+  const write = (
+    type: string,
+    refs: Record<string, string>,
+    more: Pick<Unhashed, 'run' | 'outputs'> = {},
+  ) => {
     lastEntry += 1;
     chain.push({
       seq: lastEntry,
@@ -1393,8 +1398,55 @@ export function createFakeSource({
       type,
       actor: user?.name ?? 'system',
       refs,
+      ...more,
     });
     return lastEntry;
+  };
+  // A decided run's evidence pack, from its receipt and its entries in the chain (§7.16).
+  const evidencePackOf = (runId: string): EvidencePack | undefined => {
+    const events = runs.get(runId)?.events ?? [];
+    const decision = events.find((one) => one.type === 'decision');
+    const receipt = events.find((one) => one.type === 'receipt');
+    if (decision?.type !== 'decision' || receipt?.type !== 'receipt') return undefined;
+    const { deliverables = [], pack, routing = [], classification, model } = receipt.receipt;
+    const seqs = chain.filter((one) => one.run === runId).map((one) => one.seq);
+    const slice =
+      seqs.length > 1
+        ? `Entries ${seqs[0]} to ${seqs.at(-1)}`
+        : seqs.length
+          ? `Entry ${seqs[0]}`
+          : 'No entries yet';
+    return {
+      runId,
+      name: `${runId} evidence pack.zip`,
+      holds: [
+        { part: 'Deliverables', detail: deliverables.map((one) => one.name).join(', ') || 'None' },
+        { part: 'Ledger slice', detail: slice },
+        pack
+          ? { part: 'Rule pack', detail: `${pack.name}@${pack.version}`, hash: pack.hash }
+          : { part: 'Rule pack', detail: 'None' },
+        {
+          part: 'Models',
+          detail: [...new Set(routing.map((one) => one.model))].join(', ') || model,
+        },
+        {
+          part: 'Verification report',
+          detail: 'How each hash and signature in the pack checks out',
+        },
+        { part: 'Verifier', detail: 'Checks the pack without 4CE running' },
+      ],
+      classification,
+      // A stand-in size: the deliverables, and 64 KB for the rest.
+      size: deliverables.reduce((sum, one) => sum + one.size, 0) + 65_536,
+      policy:
+        decision.outcome === 'released'
+          ? { allowed: true }
+          : {
+              allowed: false,
+              policy: 'Released work only',
+              reason: 'This run was withheld, so nothing from it leaves 4CE.',
+            },
+    };
   };
   // Everyone with an account, the signed-in person first.
   const accounts = (): AdminUser[] => [
@@ -1806,6 +1858,19 @@ export function createFakeSource({
     },
     async listUsers() {
       return accounts().map((one) => ({ ...one }));
+    },
+    async getEvidencePack(runId) {
+      return evidencePackOf(runId);
+    },
+    // The zip is the backend's (§7.16); the fake gives its file card, hashing the manifest.
+    async exportEvidencePack(runId) {
+      const pack = evidencePackOf(runId);
+      if (!pack) throw new Error('This run has not been decided yet.');
+      if (!pack.policy.allowed) throw new Error(pack.policy.reason);
+      const hash = await sha256(JSON.stringify(sortedKeys(pack)));
+      const ledger = write('export', {}, { run: runId, outputs: hash });
+      const { name, size, classification } = pack;
+      return { file: { name, kind: 'zip', size, hash, classification, state: 'ready' }, ledger };
     },
     // The chain hashed as the ledger hashes it; the fake's own chain is intact by construction.
     async listLedger() {

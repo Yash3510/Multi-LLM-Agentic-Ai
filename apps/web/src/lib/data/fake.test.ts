@@ -1165,6 +1165,64 @@ describe('fake ledger', () => {
   });
 });
 
+describe('fake evidence pack', () => {
+  it("lists what the stored run's pack holds, allows it, and writes an export entry", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const pack = await source.getEvidencePack('run-0142');
+    expect(pack).toMatchObject({
+      runId: 'run-0142',
+      name: 'run-0142 evidence pack.zip',
+      classification: 'Internal',
+      policy: { allowed: true },
+    });
+    const holds = Object.fromEntries((pack?.holds ?? []).map((one) => [one.part, one]));
+    expect(Object.keys(holds)).toEqual([
+      'Deliverables',
+      'Ledger slice',
+      'Rule pack',
+      'Models',
+      'Verification report',
+      'Verifier',
+    ]);
+    expect(holds['Deliverables'].detail).toBe('CASE-0142 answer.docx');
+    expect(holds['Ledger slice'].detail).toBe('Entries 1041 to 1042');
+    expect(holds['Rule pack']).toMatchObject({ detail: 'Core@1.0.0' });
+    expect(holds['Rule pack'].hash).toMatch(/^[0-9a-f]{64}$/);
+    const { file, ledger } = await source.exportEvidencePack('run-0142');
+    expect(file).toMatchObject({
+      name: 'run-0142 evidence pack.zip',
+      kind: 'zip',
+      classification: 'Internal',
+      state: 'ready',
+    });
+    expect(file.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(ledger).toBe(1043);
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: 1043,
+      type: 'export',
+      group: 'evidence',
+      run: 'run-0142',
+      outputs: file.hash,
+    });
+  });
+
+  it('denies exporting a withheld run, naming the policy', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.decide(id, 'withheld');
+    await collect(source.followRun(id, 0));
+    const reason = 'This run was withheld, so nothing from it leaves 4CE.';
+    expect((await source.getEvidencePack(id))?.policy).toEqual({
+      allowed: false,
+      policy: 'Released work only',
+      reason,
+    });
+    await expect(source.exportEvidencePack(id)).rejects.toThrow(reason);
+    expect(await source.getEvidencePack('nope')).toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });
