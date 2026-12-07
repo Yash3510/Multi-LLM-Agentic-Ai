@@ -1,13 +1,14 @@
 // Pack Studio on the demo build (web-screens.md, /studio): given the Pack Author role in People,
 // the studio starts a draft of Core from its signed version, with its tests passing; then R2's limit
-// changes in the rule editor, and the tests say which pass; then the draft is signed as a version.
+// changes in the rule editor, and the tests say which pass; then the draft is signed as a version,
+// which waits for an approver other than its author.
 import { expect, test, type Page } from '@playwright/test';
 
 // Pack Author given in People, then Pack Studio through the shell: the demo's data lives in the page.
-async function draftOfCore(page: Page) {
+async function draftOfCore(page: Page, roles = ['Pack Author']) {
   await page.goto('/admin/users/access');
   await page.getByRole('button', { name: 'Edit roles for Asha Rao' }).click();
-  await page.getByRole('checkbox', { name: 'Pack Author' }).click();
+  for (const role of roles) await page.getByRole('checkbox', { name: role }).click();
   await page.getByRole('button', { name: 'Save roles' }).click();
   await expect(page.getByText(/^Asha Rao's access roles are saved/)).toBeVisible();
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
@@ -56,4 +57,22 @@ test('a changed draft is signed as version 1.1.0, into the ledger', async ({ pag
   await expect(page.getByText('Signed version 1.1.0 as its author.')).toBeVisible();
   await page.getByRole('link', { name: 'Ledger entry 1044' }).click();
   await expect(page.getByRole('row', { name: /^1044/ })).toContainText('pack.sign');
+});
+
+test('a signed version waits for an approver, and its author is refused', async ({ page }) => {
+  await draftOfCore(page, ['Pack Author', 'Pack Approver']);
+  await page.getByRole('link', { name: 'R2' }).click();
+  await page.getByRole('textbox', { name: "Band 1's limit (%)" }).fill('90');
+  await page.getByRole('button', { name: "Apply band 1's limit" }).click();
+  await page.getByRole('link', { name: 'Back to the draft' }).click();
+  await page.getByRole('link', { name: 'Save and sign' }).click();
+  await page.getByRole('button', { name: 'Sign as author' }).click();
+  await expect(page.getByText('Signed version 1.1.0 as its author.')).toBeVisible();
+  await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  await page.getByRole('link', { name: 'Pack Studio' }).click();
+  await page.getByRole('button', { name: 'Approve Core 1.1.0' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Approve Core 1.1.0' });
+  await dialog.getByRole('textbox', { name: 'Type approve to sign' }).fill('approve');
+  await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText("Its author can't also approve it.");
 });
