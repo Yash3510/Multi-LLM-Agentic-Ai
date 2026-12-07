@@ -1297,6 +1297,58 @@ describe('fake pack studio', () => {
   });
 });
 
+describe('fake rule editing', () => {
+  const drafting = async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author']);
+    await source.startDraft('core');
+    return source;
+  };
+
+  it("changes a band's limit, reruns the tests and records the change", async () => {
+    const source = await drafting();
+    const raised = await source.setBandLimit('core', 'R2', 0, 90);
+    expect(raised.rules[0].bands?.[0].upTo).toBe(90);
+    expect(raised.tests.every((one) => one.got === one.expect)).toBe(true);
+    expect(raised.changes).toEqual([
+      { rule: 'R2', what: "Band 1's limit", before: '85 %', after: '90 %' },
+    ]);
+    const lowered = await source.setBandLimit('core', 'R2', 0, 75);
+    expect(lowered.tests.filter((one) => one.got !== one.expect).map((one) => one.id)).toEqual([
+      'T1',
+      'T2',
+    ]);
+    expect((await source.listStudio()).packs[0].draft).toEqual({
+      base: '1.0.0',
+      changes: 1,
+      failing: 2,
+    });
+  });
+
+  it('refuses a limit out of order, not a number, or on a band without one', async () => {
+    const source = await drafting();
+    await expect(source.setBandLimit('core', 'R3', 0, 46)).rejects.toThrow(
+      "A limit must be below the next band's, 45 s.",
+    );
+    await expect(source.setBandLimit('core', 'R3', 1, 39)).rejects.toThrow(
+      "A limit must be above the band before's, 40 s.",
+    );
+    await expect(source.setBandLimit('core', 'R2', 0, Number.NaN)).rejects.toBeInstanceOf(
+      FieldError,
+    );
+    await expect(source.setBandLimit('core', 'R2', 1, 99)).rejects.toThrow(
+      'The last band has no limit: it covers the rest.',
+    );
+    await expect(source.setBandLimit('core', 'R5', 0, 1)).rejects.toThrow(
+      "Only a band rule's limits change here.",
+    );
+    await expect(source.setBandLimit('batch-checks', 'R2', 0, 1)).rejects.toThrow(
+      'There is no draft of that pack.',
+    );
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });

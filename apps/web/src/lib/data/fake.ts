@@ -2012,6 +2012,29 @@ export function createFakeSource({
     async getDraft(packId) {
       return draftOf(packId);
     },
+    // One band's limit; it has to sit between its neighbours', so the bands never overlap or
+    // leave a gap.
+    async setBandLimit(packId, ruleId, band, upTo) {
+      const kept = drafts.get(packId);
+      if (!kept) throw new Error('There is no draft of that pack.');
+      const bands = kept.rules.find((one) => one.id === ruleId)?.bands;
+      if (!bands) throw new Error("Only a band rule's limits change here.");
+      if (band < 0 || band >= bands.length - 1)
+        throw new Error('The last band has no limit: it covers the rest.');
+      if (!Number.isFinite(upTo)) throw new FieldError('upTo', 'A limit must be a number.');
+      const unit = kept.rules.find((one) => one.id === ruleId)?.unit;
+      const shown = (limit: number) => [limit, unit].filter(Boolean).join(' ');
+      const below = bands[band - 1]?.upTo;
+      const above = bands[band + 1]?.upTo;
+      if (below !== undefined && upTo <= below)
+        throw new FieldError('upTo', `A limit must be above the band before's, ${shown(below)}.`);
+      if (above !== undefined && upTo >= above)
+        throw new FieldError('upTo', `A limit must be below the next band's, ${shown(above)}.`);
+      bands[band] = { ...bands[band], upTo };
+      const draft = draftOf(packId);
+      if (!draft) throw new Error('There is no draft of that pack.');
+      return draft;
+    },
     async getEvidencePack(runId) {
       return evidencePackOf(runId);
     },

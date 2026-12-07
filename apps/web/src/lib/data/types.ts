@@ -961,6 +961,11 @@ export interface DataSource {
   startDraft(packId: string): Promise<Draft>;
   /** A pack's open draft, or undefined. */
   getDraft(packId: string): Promise<Draft | undefined>;
+  /**
+   * Changes one band's limit in a draft, giving the draft back with its tests rerun. A limit that
+   * isn't a number or doesn't sit between its neighbours' is refused as a `FieldError`.
+   */
+  setBandLimit(packId: string, ruleId: string, band: number, upTo: number): Promise<Draft>;
   /** Looks a release up by its fingerprint, at the ledger position its code carries if given. */
   verifyRelease(fingerprint: string, at?: number): Promise<Verification>;
   /** A decided run's evidence pack, or undefined for a run not yet decided. */
