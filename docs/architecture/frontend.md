@@ -1077,6 +1077,34 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-12, part 3 (`wp/WP-UI-12-evidence-pack`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### WP-UI-14, part 1: Pack Studio's home and draft workspace
+
+**In progress** on `wp/WP-UI-14-studio`, stacked on WP-UI-11, part 1, with no pull request for now (the owner asked for none, 2026-11-30). Step 13 of the build order, Pack Studio v1; the owner agreed on 2026-12-07 to build it as UI on the fake source. Part 2 is the rule editor, part 3 saving and signing a version.
+
+**Goal:** pick a pack to change and work on its draft, with its tests always in view (web-screens.md, `/studio` and `/studio/[packId]`; demo step 6).
+
+**Interface:**
+
+- In `types.ts`: a `StudioRule` (id, parameter, type, unit and, for a band rule, its bands: each one's upper limit, verdict, clause and disposition; the last band has no limit); a `PackTest` (a value for a rule, the verdict it should get, and the verdict it got); a `Draft` (the pack, its base version and hash, its rules and tests, and what changed against the base). `listStudio()` gives the packs the person may author, each with its signed version and any open draft, and whether they hold Pack Author. `startDraft(packId)` starts one from the signed version (refused without Pack Author); `getDraft(packId)` gives it.
+- `/studio`: the packs, each with its signed version and its draft (base version, changes, failing tests), and "Start a draft from version N" or "Continue the draft". Without Pack Author, it says the role is needed, in the working pack's words. The pack registry links to it.
+- `/studio/[packId]`: tabs for Rules and Tests; a test panel beside them, each test with its verdict mark and whether it passes; the changes against the base version, or "No changes yet".
+- The fake: Core's band rules (R2 and R3) and six tests, all passing at the signed limits. Core's test count becomes those six.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists the packs for a Pack Author and none otherwise, starts a draft equal to its base with every test passing, and refuses a draft without the role; the home shows each pack and its action, and the role needed; the workspace shows the rules, the tests with their results, and "No changes yet".
+- Playwright (`e2e/studio.spec.ts`): given Pack Author in People, Pack Studio starts a draft of Core with its tests passing.
+
+**Ledger:** nothing yet; signing writes the entry (part 3). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/` (the home, `[packId]/` and their tests), `src/routes/packs/+page.svelte` and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** editing a rule (part 2); signing (part 3); the Vocabulary and Calculators tabs (read on the pack detail for now) and adding or editing tests; rule types other than bands; the pack's units registry; the Pack Studio service (Phase 2, no WP id).
+
+**Depends on:** WP-UI-11, part 1 (`wp/WP-UI-11-verify`). **Reviewer:** R3. **Size:** one branch, planned at about 420 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
