@@ -1107,7 +1107,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-14, part 2: the rule editor
 
-**In progress** on `wp/WP-UI-14-rule-editor`, stacked on WP-UI-14, part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+**Built** on `wp/WP-UI-14-rule-editor`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-rule-editor.md)), stacked on WP-UI-14, part 1; the owner asked for no pull requests for now (2026-11-30).
 
 **Goal:** change one rule, a band's limit, and see at once which tests pass or fail (web-screens.md, `/studio/[packId]/rules/[ruleId]`; demo step 6's edit).
 

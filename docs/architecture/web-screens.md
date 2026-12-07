@@ -631,6 +631,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the rule; the parameter's unit; tests that reference the rule and their live results.
 - **Depends on:** WP-RL-01, WP-PK-04; the Pack Studio service (no WP id).
 - **States:** empty: n/a. loading: field skeletons. error: a limit with no unit or the wrong dimension; overlapping or missing bands; a test now failing. live: the rule's tests re-running. decided: n/a.
+- **Built so far** ([WP-UI-14, part 2](frontend.md#wp-ui-14-part-2-the-rule-editor)), on the fake source: the rule's parameter and type; each band with its limit and unit, verdict mark, clause and disposition, each limit applied on its own; the rule's tests beside it, rerun after each change; the changes against the signed version marked; a refused limit (not a number, or out of order with its neighbours) said on its field. The draft's band rules open it. Not yet: adding or removing bands, changing a band's verdict, clause or disposition, rule types other than bands, and the loading state.
 - **Milestone:** M2 (the demo's edit: one limit in one rule). **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]/sign`: Save and sign a version
