@@ -1,23 +1,44 @@
 // Pack Studio on the demo build (web-screens.md, /studio): given the Pack Author role in People,
-// the studio starts a draft of Core from its signed version, with its tests passing.
-import { expect, test } from '@playwright/test';
+// the studio starts a draft of Core from its signed version, with its tests passing; then R2's limit
+// changes in the rule editor, and the tests say which pass.
+import { expect, test, type Page } from '@playwright/test';
 
-test('given Pack Author, Pack Studio starts a draft of Core with its tests passing', async ({
-  page,
-}) => {
+// Pack Author given in People, then Pack Studio through the shell: the demo's data lives in the page.
+async function draftOfCore(page: Page) {
   await page.goto('/admin/users/access');
   await page.getByRole('button', { name: 'Edit roles for Asha Rao' }).click();
   await page.getByRole('checkbox', { name: 'Pack Author' }).click();
   await page.getByRole('button', { name: 'Save roles' }).click();
   await expect(page.getByText(/^Asha Rao's access roles are saved/)).toBeVisible();
-  // Through the shell, not a reload: the demo's data lives in the page.
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
   await page.getByRole('link', { name: 'Pack Studio' }).click();
   await page.getByRole('button', { name: 'Start a draft of Core from version 1.0.0' }).click();
   await expect(page).toHaveURL(/\/studio\/core$/);
+}
+
+test('given Pack Author, Pack Studio starts a draft of Core with its tests passing', async ({
+  page,
+}) => {
+  await draftOfCore(page);
   await expect(page.getByText('Draft from version 1.0.0')).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Tests' })).toContainText(
     '6 of 6 tests pass',
   );
   await expect(page.getByText('No changes yet.')).toBeVisible();
+});
+
+test("R2's limit changes in the rule editor, and its tests say which pass", async ({ page }) => {
+  await draftOfCore(page);
+  await page.getByRole('link', { name: 'R2' }).click();
+  const limit = page.getByRole('textbox', { name: "Band 1's limit (%)" });
+  const tests = page.getByRole('complementary', { name: 'Tests of R2' });
+  await limit.fill('90');
+  await page.getByRole('button', { name: "Apply band 1's limit" }).click();
+  await expect(tests).toContainText('3 of 3 tests pass');
+  await expect(page.getByText("Band 1's limit: 85 % → 90 %")).toBeVisible();
+  await limit.fill('75');
+  await page.getByRole('button', { name: "Apply band 1's limit" }).click();
+  await expect(tests).toContainText('1 of 3 tests pass');
+  await expect(tests).toContainText('R2 passes at 80 %');
+  await expect(tests).toContainText('Fails: expected PASS, got FAIL');
 });
