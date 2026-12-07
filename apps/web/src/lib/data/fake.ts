@@ -36,6 +36,7 @@ import type {
   Gate,
   LedgerGroup,
   LedgerRecord,
+  LedgerView,
   UserAccess,
   LedgerEntry,
   Profile,
@@ -1402,6 +1403,28 @@ export function createFakeSource({
     });
     return lastEntry;
   };
+  // The chain hashed as the ledger hashes it; the fake's own chain is intact by construction.
+  const ledgerView = async (): Promise<LedgerView> => {
+    const entries: LedgerRecord[] = [];
+    let prev = CHAIN_BEFORE;
+    for (const one of chain) {
+      const hash = await sha256(JSON.stringify(sortedKeys({ ...one, prev })));
+      entries.push({
+        ...structuredClone(one),
+        group: groupOf(one.type),
+        prev,
+        hash,
+        sealed: one.seq <= SIGNED,
+      });
+      prev = hash;
+    }
+    const signed = chain.find((one) => one.type === 'checkpoint');
+    return {
+      entries,
+      chain: { state: 'intact', to: lastEntry },
+      checkpoint: signed ? { seq: SIGNED, at: signed.at } : undefined,
+    };
+  };
   // A decided run's evidence pack, from its receipt and its entries in the chain (§7.16).
   const evidencePackOf = (runId: string): EvidencePack | undefined => {
     const events = runs.get(runId)?.events ?? [];
@@ -1872,27 +1895,34 @@ export function createFakeSource({
       const { name, size, classification } = pack;
       return { file: { name, kind: 'zip', size, hash, classification, state: 'ready' }, ledger };
     },
-    // The chain hashed as the ledger hashes it; the fake's own chain is intact by construction.
     async listLedger() {
-      const entries: LedgerRecord[] = [];
-      let prev = CHAIN_BEFORE;
-      for (const one of chain) {
-        const hash = await sha256(JSON.stringify(sortedKeys({ ...one, prev })));
-        entries.push({
-          ...structuredClone(one),
-          group: groupOf(one.type),
-          prev,
-          hash,
-          sealed: one.seq <= SIGNED,
-        });
-        prev = hash;
+      return ledgerView();
+    },
+    // A release's fingerprint is on its receipt; its decision's entry is where it was recorded.
+    async verifyRelease(fingerprint, at) {
+      const view = await ledgerView();
+      if (view.chain.state === 'unchecked') return { fingerprint, result: 'unchecked' };
+      for (const [runId, run] of runs) {
+        const receipt = run.events.find((one) => one.type === 'receipt');
+        if (receipt?.type !== 'receipt' || receipt.receipt.fingerprint !== fingerprint) continue;
+        const entry = view.entries.find(
+          (one) =>
+            one.type === 'approval.decision' &&
+            one.run === runId &&
+            one.refs.outcome === 'released',
+        );
+        if (!entry || (at !== undefined && entry.seq !== at)) continue;
+        const subject = CASES.cases.find((one) => one.id === entry.case)?.identifier;
+        return {
+          fingerprint,
+          result: 'released',
+          entry: entry.seq,
+          chain: view.chain,
+          checkpoint: view.checkpoint,
+          ...(user ? { release: { runId, subject, approver: entry.actor, at: entry.at } } : {}),
+        };
       }
-      const signed = chain.find((one) => one.type === 'checkpoint');
-      return {
-        entries,
-        chain: { state: 'intact', to: lastEntry },
-        checkpoint: signed ? { seq: SIGNED, at: signed.at } : undefined,
-      };
+      return { fingerprint, result: 'unknown' };
     },
     // A run waiting at the gate is a pending approval for a Reviewer, asked for by its starter.
     async listApprovals() {

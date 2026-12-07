@@ -1223,6 +1223,40 @@ describe('fake evidence pack', () => {
   });
 });
 
+describe('fake verification', () => {
+  const fingerprint = '0604685d984d94b44870bea051662d5c981671e220f8073eae5ab3c26543b5f7';
+
+  it("finds the stored run's release at entry 1042, with its details", async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.verifyRelease(fingerprint, 1042)).toMatchObject({
+      fingerprint,
+      result: 'released',
+      entry: 1042,
+      chain: { state: 'intact', to: 1042 },
+      checkpoint: { seq: 1038 },
+      release: { runId: 'run-0142', subject: 'CASE-0142', approver: 'Asha Rao' },
+    });
+    expect((await source.verifyRelease(fingerprint)).result).toBe('released');
+  });
+
+  it('has no record of another fingerprint, or of this one at another position', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.verifyRelease('a'.repeat(64))).toEqual({
+      fingerprint: 'a'.repeat(64),
+      result: 'unknown',
+    });
+    expect((await source.verifyRelease(fingerprint, 1041)).result).toBe('unknown');
+  });
+
+  it('leaves the release out for someone signed out', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.signOut();
+    const found = await source.verifyRelease(fingerprint, 1042);
+    expect(found.result).toBe('released');
+    expect(found.release).toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });

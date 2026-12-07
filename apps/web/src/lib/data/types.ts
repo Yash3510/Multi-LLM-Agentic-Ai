@@ -493,6 +493,20 @@ export interface EvidencePack {
   policy: { allowed: true } | { allowed: false; policy: string; reason: string };
 }
 
+/** A release looked up by its fingerprint (web-screens.md, /verify/[fingerprint]). */
+export interface Verification {
+  fingerprint: string;
+  /** Released and unchanged, no record of it, or the ledger couldn't be checked. */
+  result: 'released' | 'unknown' | 'unchecked';
+  /** The release's ledger entry, and the chain checked from it. */
+  entry?: number;
+  chain?: { state: 'intact'; to: number } | { state: 'broken'; at: number };
+  /** The latest signed checkpoint: the entry it signed, and when. */
+  checkpoint?: { seq: number; at: string };
+  /** For a signed-in person: the run, its subject, who approved it and when. */
+  release?: { runId: string; subject?: string; approver: string; at: string };
+}
+
 /** One admin change, kept so every change can be traced (who, what, to whom). */
 export interface LedgerEntry {
   at: Date;
@@ -890,6 +904,8 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** Looks a release up by its fingerprint, at the ledger position its code carries if given. */
+  verifyRelease(fingerprint: string, at?: number): Promise<Verification>;
   /** A decided run's evidence pack, or undefined for a run not yet decided. */
   getEvidencePack(runId: string): Promise<EvidencePack | undefined>;
   /** Builds the pack, writing an `export` ledger entry; a denied export is refused, saying why. */
