@@ -1105,6 +1105,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-11, part 1 (`wp/WP-UI-11-verify`). **Reviewer:** R3. **Size:** one branch, planned at about 420 changed lines.
 
+### WP-UI-14, part 2: the rule editor
+
+**In progress** on `wp/WP-UI-14-rule-editor`, stacked on WP-UI-14, part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+
+**Goal:** change one rule, a band's limit, and see at once which tests pass or fail (web-screens.md, `/studio/[packId]/rules/[ruleId]`; demo step 6's edit).
+
+**Interface:**
+
+- `setBandLimit(packId, ruleId, band, upTo)` changes one band's limit in the draft and gives back the draft, its tests rerun. A limit that isn't a number, or that doesn't sit between its neighbours' limits (the bands would overlap or leave a gap), is refused as a `FieldError` on the limit; so is a rule that isn't a band rule, and the last band, which has no limit.
+- `/studio/[packId]/rules/[ruleId]`: the rule's parameter and type; one row per band with its limit and unit, verdict mark, clause and disposition, the limits editable and applied with Apply; the rule's tests beside it with the verdict each got; the rule's changes against the signed version as marks (the old limit struck through, the new one beside it). A refused limit says why on its field.
+- The workspace's band rules link to their editor.
+
+**Acceptance tests:**
+
+- Vitest: raising R2's limit keeps its tests passing and records the change; lowering it past a test's value fails that test, named; a limit out of order, not a number, or on a band without one is refused; the editor shows each band, applies a limit, shows the tests and the change, and a refusal on the field.
+- Playwright (`e2e/studio.spec.ts`): in a draft of Core, R2's limit raised to 90 % keeps the tests passing and shows 85 % → 90 %; lowered to 75 %, two tests fail, named.
+
+**Ledger:** nothing; a draft isn't recorded until it's signed (part 3). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/[packId]/` (`+page.svelte`, and `rules/[ruleId]/` with its page and test) and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** adding or removing bands, changing a band's verdict, clause or disposition; rule types other than bands; signing (part 3).
+
+**Depends on:** WP-UI-14, part 1 (`wp/WP-UI-14-studio`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
