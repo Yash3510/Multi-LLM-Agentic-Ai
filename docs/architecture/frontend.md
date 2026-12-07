@@ -1132,6 +1132,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** WP-UI-14, part 1 (`wp/WP-UI-14-studio`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
+### WP-UI-14, part 3: saving and signing a version
+
+**In progress** on `wp/WP-UI-14-sign`, stacked on WP-UI-14, part 2, with no pull request for now (the owner asked for none, 2026-11-30). The author's signature; the Pack Approver's, which makes a version installable, comes in a later part.
+
+**Goal:** turn a draft whose tests all pass into a new version signed by its author, recorded in the ledger (web-screens.md, `/studio/[packId]/sign`; demo step 6's last step).
+
+**Interface:**
+
+- `signDraft(packId, version)` signs the draft as a new version by its author and gives its version, hash and ledger entry. It's refused when nothing changed, when a test fails (naming it), or without Pack Author; a version that isn't three numbers or doesn't come after the base is refused as a `FieldError`. The draft closes, and the version joins the pack's versions, signed by its author and waiting for an approver.
+- `/studio/[packId]/sign`: the draft's changes; the test summary (all must pass, a failing one named); the new version, proposed as the next minor one; Sign. Once signed: the version, its hash, and a link to its ledger entry, with the note that it becomes installable once a Pack Approver signs it. The workspace links to it.
+- The fake writes the signature as a `pack.sign` entry (refs: pack, version, role), with the version's hash in its outputs. The ledger doesn't document a type for this yet; `pack.sign` is the fake's proposal, for WP-PK-03 to settle.
+
+**Acceptance tests:**
+
+- Vitest: the fake signs a changed draft whose tests pass as 1.1.0, writes a `pack.sign` entry and lists the version on the pack, signed by its author; it refuses an unchanged draft, a failing test, and a version that isn't after the base; the page shows the changes, the tests, the proposed version, signs, and shows the version, hash and entry, and blocks signing on a failing test.
+- Playwright (`e2e/studio.spec.ts`): R2's limit raised to 90 %, then Save and sign gives version 1.1.0 and its ledger entry, which the ledger shows as `pack.sign`.
+
+**Ledger:** `pack.sign` (proposed; see above). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/[packId]/` (`+page.svelte`, and `sign/` with its page and test) and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the Pack Approver's signature with the typed word `approve` (a later part); installing or activating the new version; a signature failing (nothing saved), which the fake never does.
+
+**Depends on:** WP-UI-14, part 2 (`wp/WP-UI-14-rule-editor`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
