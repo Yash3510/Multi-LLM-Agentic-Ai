@@ -64,14 +64,13 @@
   {:else}
     <p class="quiet">Reading what the pack holds…</p>
   {/if}
-  {#snippet actions({ close })}
+  {#snippet actions()}
     <Button
       variant="primary"
       loading={building}
       disabled={!pack || denied !== undefined || building || done !== undefined}
       onclick={exportPack}>Export</Button
     >
-    <Button onclick={close}>Close</Button>
   {/snippet}
 </Dialog>
 
