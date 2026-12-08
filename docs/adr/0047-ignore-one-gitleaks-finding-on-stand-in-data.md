@@ -48,4 +48,4 @@ Changing the line can't clear the finding: the scan reads every commit, and `38a
 
 ## Status
 
-Accepted on 2026-12-08: the project owner approved this one-finding exception and its ADR ("Yes, approve"), asked through the reviewing session. Implemented on `fix/ADR-0047-gitleaks-exception`.
+Accepted on 2026-12-08: the project owner approved this one-finding exception and its ADR ("Yes, approve"), asked through the reviewing session. Implemented on `fix/ADR-0047-gitleaks-exception` ([work log](../log/2026/12/2026-12-08-fix-adr-0047-gitleaks-exception.md)).

@@ -55,7 +55,7 @@ On macOS (arm64), Node 24.21.0, on this branch, from the trunk at `577a9f2`:
 - The file at the root, where gitleaks reads it by itself, so the hook, its configuration and CI don't change; the repo check's list of root files gains it, with a test.
 - `'4ce0'.repeat(16)` keeps the id's length, so the ledger's detail wraps as before. Its entropy is 2 bits, and in the source it's a four-character literal the rule can't match.
 - ADR-0047, not 0045: another branch, not yet merged, holds ADR-0045 (company sign-in).
-- No row in the log index yet. The notices branches add theirs beside the same top row, so git would see the two branches' rows as one conflict, whichever merged second; the row follows with the next docs change.
+- No row in the log index yet. The notices branches add theirs beside the same top row, so git would see the two branches' rows as one conflict, whichever merged second; the row follows with the next docs change, and the state page and the ADR link this entry meanwhile.
 
 ## Known limits and follow-ups
 
