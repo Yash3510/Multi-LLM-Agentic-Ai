@@ -16,7 +16,7 @@
     href?: PathnameWithSearchOrHash;
   };
 
-  let { external, stale = false, href = '/#sovereignty' }: Props = $props();
+  let { external, stale = false, href = '/sovereignty' }: Props = $props();
 
   const locale = toIntlLocale(getLocale());
   const plural = new Intl.PluralRules(locale);

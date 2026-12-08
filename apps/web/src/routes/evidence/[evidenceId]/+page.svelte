@@ -4,7 +4,7 @@
   import { invalidateAll } from '$app/navigation';
   import { data as source, type Observation } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import EvidenceViewer from '$lib/ui/components/EvidenceViewer.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import { toast } from '$lib/ui/toast.svelte';
@@ -34,7 +34,7 @@
 <div class="evidence">
   <TopBar title={data.evidence.name}>
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
   <div class="page">

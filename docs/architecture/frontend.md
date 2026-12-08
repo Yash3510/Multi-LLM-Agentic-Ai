@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-30
+updated: 2026-12-08
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -605,6 +605,624 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** opening the workbook (deliverables can't be opened yet); NO DATA blocking release in tier 3 (no tiers in the fake); the loading, error, live and decided states.
 
 **Depends on:** WP-UI-08, part 1 (`wp/WP-UI-08-assessment-verdicts`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
+### WP-UI-01, part 2: the case list
+
+**Built** on `wp/WP-UI-01-cases`, with no pull request ([log](../log/2026/11/2026-11-30-wp-wp-ui-01-cases.md)), stacked on WP-UI-08, part 2; the owner asked for no pull requests for now (2026-11-30). Step 7 of the build order (cases), in parts: the case list, then the case page (part 3).
+
+**Goal:** find a `<Subject>` and its case at `/cases`.
+
+**Interface:**
+
+- `CaseList` and `CaseSummary` in `types.ts`: the pack's word for its subject (one and many), and per case its id, identifier, subject type, pack, latest verdict, whether it awaits sign-off, and its last activity. `listCases()` gives them.
+- `/cases`: the cases as a table at default density (identifier linking to the case, type, pack, latest verdict's `StatusMark`, awaiting sign-off, last activity), newest activity first, with a filter for those awaiting sign-off; the page and the shell's destination take the pack's word. With no cases, an empty state.
+- The fake has three cases, among them the stored run's.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists its cases with the pack's word; the page shows each case's identifier, type, pack, verdict, sign-off and activity, filters to those awaiting sign-off, and shows the empty state.
+- Playwright (`e2e/cases.spec.ts`): the shell's Cases opens the list, and the filter narrows it.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the pack's word is "Case".
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/cases/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/cases.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the case page (part 3); filter chips by pack and type (with more packs, M2); the "New `<Subject>`" dialog, which needs the pack's subject schema; loading and error states.
+
+**Depends on:** WP-UI-08, part 2 (`wp/WP-UI-08-assessment-calculations`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
+### WP-UI-01, part 3: the case page
+
+**Built** on `wp/WP-UI-01-case-page`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-01-case-page.md)), stacked on WP-UI-01, part 2; the owner asked for no pull requests for now (2026-11-30). Its Observations and Deliverables tabs follow in part 4.
+
+**Goal:** a `<Subject>`'s history in one place at `/cases/[caseId]`: its evidence and runs, and what happened when.
+
+**Interface:**
+
+- `Case` in `types.ts`: a case's identifier, subject type and pack, its attributes as the pack names them, its timeline (evidence added, runs, verdicts and approvals, each with its time and what it points at), its evidence (name, the `<Document kind>` it was read as, pages, observations read) and its runs (question, outcome, time). `getCase(id)` gives one, or none.
+- `/cases/[caseId]`: a header with the identifier, type, pack and attributes; the timeline, newest first, with the `case-history` glyph, each entry linking to its run or evidence; and tabs for Evidence (each piece linking to its review) and Runs (each linking to its run view). A case with no evidence says so.
+- The case list's identifiers link to their case.
+- The fake's `CASE-0142` holds the stored run and its evidence; the other two cases have no evidence yet.
+- Proposed endpoint for the backend: `GET /api/cases/{case_id}`.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives a case with its timeline, evidence and runs, and none for an unknown id; the page shows the header, the timeline newest first with its links, each tab's items with their links, and the empty state.
+- Playwright (`e2e/cases.spec.ts`): from the list to `CASE-0142`, then from its Runs tab to the run view.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/cases/` (`+page.svelte`, `cases.test.ts`, `[caseId]/` with its page and test) and `e2e/cases.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** the Observations and Deliverables tabs (part 4); the classification banner (not built yet); "Add evidence" with camera capture; compact rails in the Runs tab; the loading, error, live and sealed states.
+
+**Depends on:** WP-UI-01, part 2 (`wp/WP-UI-01-cases`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### WP-UI-01, part 4: the case's observations and deliverables
+
+**Built** on `wp/WP-UI-01-case-tabs`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-01-case-tabs.md)), stacked on WP-UI-01, part 3; the owner asked for no pull requests for now (2026-11-30). The last part of step 7 (cases).
+
+**Goal:** the case page's Observations and Deliverables tabs, at `/cases/[caseId]`.
+
+**Interface:**
+
+- A `Case` gains its `observations`, each with the evidence and box it was read from, the parameter, the value and unit, and the rule that judged it with its verdict, and its `deliverables`, as file cards (`FileInfo`).
+- Observations: a compact table (parameter, value and unit linking to its evidence box, rule applied, verdict). Deliverables: the run's deliverables as file cards.
+- The fake's `CASE-0142` joins its evidence's observations with the stored run's verdicts, and takes its deliverables from the stored run's receipt, so neither is written twice.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives `CASE-0142`'s observations with their rules and verdicts, and its deliverables; the page shows both tabs with their links and cards.
+- Playwright (`e2e/cases.spec.ts`): from `CASE-0142`'s Observations tab to an evidence box.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/cases/[caseId]/` (`+page.svelte` and its test) and `e2e/cases.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** revision cards with each version's diff (one version per deliverable in the fake); opening a deliverable; "Add evidence".
+
+**Depends on:** WP-UI-01, part 3 (`wp/WP-UI-01-case-page`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
+### WP-UI-04, part 1: the Sovereignty page
+
+**Built** on `wp/WP-UI-04-sovereignty`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-04-sovereignty.md)), stacked on WP-UI-01, part 4; the owner asked for no pull requests for now (2026-11-30). Step 8 of the build order; the compact sovereignty view on receipts, the live count and the pitch demo's first step follow in part 2.
+
+**Goal:** show that nothing is leaving the building, at `/sovereignty`.
+
+**Interface:**
+
+- `Sovereignty` in `types.ts`: the external connections counted (none given when the egress monitor isn't running) and when it last sampled; the canary's last result and time; the surface audit, each surface with its verdict, and when it ran; whether outbound traffic is denied by default; and any connector or web broker switched on, with where it may reach. `getSovereignty()` gives it.
+- `/sovereignty`: the sovereignty view, large: the count with the `sovereignty` glyph (`globe-simple-x`), the canary's result and the last sample's time; the surface audit as a list with each verdict's `StatusMark`; the default-deny state; connectors switched on, in amber with their destinations. A monitor that isn't running says "could not check", never zero.
+- The shell gets a Sovereignty destination, and the egress indicator links to the page.
+- The icon registry follows the design system: `sovereignty` is `globe-simple-x`, and `subject` is `cube-focus` (`cube` is banned).
+- The fake: no external connections, the canary blocked, every surface passing, default deny on, no connectors.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives its sovereignty; the page shows the count, the canary, the audit and the firewall, says "could not check" without a count, and shows a connector in amber.
+- Playwright (`e2e/sovereignty.spec.ts`): the shell's Sovereignty opens the page, with no external connections and the canary blocked.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/sovereignty/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte`, `EgressIndicator.svelte`, `src/lib/ui/icons/registry.json` and `e2e/sovereignty.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the compact view on receipts, the live count and polling, Admin's re-running of the canary and the audit, and the pitch demo's first step (part 2); the loading state.
+
+**Depends on:** WP-UI-01, part 4 (`wp/WP-UI-01-case-tabs`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
+### WP-UI-04, part 2: sovereignty kept live, on receipts, and the pitch demo's first step
+
+**Built** on `wp/WP-UI-04-sovereignty-live`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-04-sovereignty-live.md)), stacked on WP-UI-04, part 1; the owner asked for no pull requests for now (2026-11-30). The last part of step 8.
+
+**Goal:** the sovereignty facts kept current wherever they show, the compact view on every receipt, and the pitch demo as a browser test, starting with its first step.
+
+**Interface:**
+
+- A live sovereignty store asks the data source every 3 seconds while anything shows it and the tab is in view, and stops when nothing does or the tab is hidden; a tab shown again asks at once. The Sovereignty page's count and last sample follow it, and a wrapper gives the egress pill in each top bar the live count; the pill itself stays presentational, as its caller polls.
+- The receipt strip's external-calls line is the compact sovereignty view: the `sovereignty` glyph and the count, linking to the Sovereignty page.
+- `e2e/pitch-demo.spec.ts`, the pitch demo script as a browser test (ADR-0035 §13), with its first step: the Sovereignty page shows no external connections, the canary blocked and every surface passing.
+
+**Acceptance tests:**
+
+- Vitest: the store asks on a 3-second beat while watched and stops when not, or while the tab is hidden; the wrapper shows the live count; the receipt strip links its count to the Sovereignty page.
+- Playwright: the pitch demo's first step; the egress pill shows 0 in a top bar.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/ui/sovereignty.svelte.ts` and its test, `src/lib/ui/components/LiveEgress.svelte` and its test, `ReceiptStrip.svelte`, the pages that show the egress pill, `src/routes/sovereignty/+page.svelte`, and `e2e/pitch-demo.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** Admin's re-running of the canary and the audit (they need the server's actions and a person's role in the session); the demo's later steps, added as their screens are built.
+
+**Depends on:** WP-UI-04, part 1 (`wp/WP-UI-04-sovereignty`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
+### WP-UI-13, part 1: the pack registry
+
+**Built** on `wp/WP-UI-13-pack-registry`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-13-pack-registry.md)), stacked on WP-UI-04, part 2; the owner asked for no pull requests for now (2026-11-30). Step 10 of the build order, the first of M2; step 9, knowledge, waits, as the owner decided (2026-11-25). The switcher (part 2) and the pack detail (part 3) follow.
+
+**Goal:** the installed packs, whether each can be trusted, and which are active, at `/packs`.
+
+**Interface:**
+
+- `Pack` in `types.ts`: id, title, kind (sector or cross-sector), version, risk tier, its signatures (author and approver), its tests (passed, and the names of any failing), whether it is active, and the packs it depends on. `listPacks()` gives them; `setPackActive(id, active)` switches one and gives back the pack and the ledger entry it wrote (`pack.activate` or `pack.deactivate`). Activating a pack without its approver's signature, with a failing test or with a missing dependency is refused, saying why (§7.1).
+- `/packs`: the packs as a table at default density (the `pack` glyph and title, kind, version, risk tier, signatures, tests, active, dependencies). Activate and Deactivate ask for confirmation first, naming the ledger entry they write, and a refusal shows as an error with its reason. They show to an Admin only; the server decides in the end.
+- The shell gets a Packs destination.
+- The fake has four packs: Core, active; one ready to activate; one without its approver's signature; one with a failing test.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists its packs, activates one and gives the ledger entry, and refuses the unsigned and the failing ones with their reasons; the page shows each column, confirms before activating, and shows a refusal.
+- Playwright (`e2e/packs.spec.ts`): the shell's Packs opens the registry, and activating the ready pack asks, then shows it active with its ledger entry.
+
+**Ledger:** the backend writes `pack.activate` and `pack.deactivate`; the fake numbers them after the stored run's entry. **Neutrality:** no sector terms; the packs' names are neutral.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/packs/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/packs.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the switcher (part 2); the pack detail (part 3); installing or upgrading a pack (later); tests running live on activation.
+
+**Depends on:** WP-UI-04, part 2 (`wp/WP-UI-04-sovereignty-live`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### WP-UI-13, part 2: the pack switcher
+
+**Built** on `wp/WP-UI-13-pack-switcher`, with no pull request ([log](../log/2026/12/2026-12-01-wp-wp-ui-13-pack-switcher.md)), stacked on WP-UI-13, part 1; the owner asked for no pull requests for now (2026-11-30). The pack detail follows in part 3.
+
+**Goal:** switch the working pack live, with no restart and no code change, so the labels across the screens follow the chosen pack.
+
+**Interface:**
+
+- A `Pack` gains its `vocabulary`, for now its word for the subject (one and many). `getWorkingPack()` gives the working pack and `setWorkingPack(id)` switches it, refusing a pack that isn't active. The case list's word for its subject is the working pack's.
+- A working-pack store: switching asks the data source, reloads the pages' data in the new vocabulary, and only then swaps the shell's labels, so no screen shows two vocabularies; a switch that fails leaves the previous pack.
+- The switcher, at the top of the sidebar: the working pack's title and risk tier; with more than one active pack, a menu to choose one. The shell's subject destination takes the working pack's word, and the page crossfades once on a switch (`slow`, at most 120 ms under reduced motion).
+- Activating or deactivating a pack in the registry refreshes the switcher's list.
+
+**Acceptance tests:**
+
+- Vitest: the fake switches the working pack and the case list follows its word, and refuses an inactive pack; the store reloads before it swaps; the switcher shows the title alone with one active pack and a menu with more.
+- Playwright (`e2e/packs.spec.ts`): activating Batch checks and choosing it in the switcher turns the shell's Cases into Batches, and the case list's title with it.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the packs' words are neutral.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/working-pack.svelte.ts` and its test, `src/lib/ui/components/PackSwitcher.svelte` and its test, `AppShell.svelte`, `src/routes/packs/+page.svelte` and `e2e/packs.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the rest of a pack's vocabulary (document kinds, intents) as screens come to use it; the pack detail (part 3).
+
+**Depends on:** WP-UI-13, part 1 (`wp/WP-UI-13-pack-registry`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
+### WP-UI-13, part 3: the pack detail
+
+**Built** on `wp/WP-UI-13-pack-detail`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-13-pack-detail.md)), stacked on WP-UI-13, part 2; the owner asked for no pull requests for now (2026-11-30). The last part of step 10: step 10 is built.
+
+**Goal:** what one pack contains and proves, at `/packs/[packId]`.
+
+**Interface:**
+
+- `PackDetail` in `types.ts`: a `Pack` with its locales, minimum profile and hash, its rules (id, parameter, limits, clause, effective date, last fired), its calculators (name, inputs, output), its named tests with their results, and its versions (version, hash, signers, ledger position). `getPack(id)` gives one, or none.
+- `/packs/[packId]`: a header with the title, version, risk tier, locales and minimum profile; tabs for Rules (a compact table with `pack@version` and the hash), Vocabulary, Calculators, Tests (a failing test named) and Versions. A tab with nothing in it says so.
+- The registry's pack titles open their detail.
+- The fake's Core detail is built from what it already holds: the stored run's rules and calculations, and its pack hash.
+
+**Acceptance tests:**
+
+- Vitest: the fake gives Core's detail with its rules, calculators, tests and versions, and none for an unknown id; the page shows the header and each tab, and an empty tab says so.
+- Playwright (`e2e/packs.spec.ts`): from the registry to Core's detail, and its Versions tab.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/packs/` (`+page.svelte`, `[packId]/` with its page and test) and `e2e/packs.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** installing or upgrading a pack (later); tests running live; Pack Studio's editing (step 13).
+
+**Depends on:** WP-UI-13, part 2 (`wp/WP-UI-13-pack-switcher`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
+### WP-UI-15, part 1: users and their access roles
+
+**Built** on `wp/WP-UI-15-users`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-15-users.md)), stacked on WP-UI-13, part 3; the owner asked for no pull requests for now (2026-11-30). Step 11 of the build order, "the second person". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source, with no change to sign-in or to the session's role checks. Part 2 adds the packs' names for the roles.
+
+**Goal:** who holds which access role, and who can't sign in, at `/admin/users/access`.
+
+**Interface:**
+
+- `AccessRole` in `types.ts`: the plan's eight access roles (§7.3): Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver and Skill Approver. `UserAccess`: a person's id, name and email, their access roles, the groups they're in, their last sign-in and whether they're locked. `listAccess()` gives everyone. `setAccessRoles(id, roles)` and `setLocked(id, locked)` change one person and give back the person and the `config.change` ledger entry written. Taking Admin from the last unlocked Admin, or locking them, is refused, saying why.
+- `/admin/users/access`, a third tab beside People's Overview and Groups: the people as a table at default density (name and email, access roles, groups, last sign-in, locked). Each row's Edit roles opens a dialog with the eight roles as checkboxes. Lock and Unlock ask first, naming the ledger entry. The entry written, or the refusal's reason, shows on the page, as on the pack registry.
+- The account's own role (`admin`, `user` or `pending`), which sign-in and the admin pages' guard read, stays as it is. A person's access roles start from it (an admin is an Admin, a user an Author) until changed.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists each person's access, sets roles and locks with a ledger entry, and refuses taking Admin from, or locking, the last unlocked Admin; the tab shows each column, saves roles from the dialog, asks before locking, and shows a refusal.
+- Playwright (`e2e/users.spec.ts`): from People to Access roles; giving a person the Reviewer role shows it in their row, with the ledger entry.
+
+**Ledger:** the backend writes `config.change`; the fake numbers it after the stored run's entry, as it numbers packs' entries. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/admin/users/[tab]/` (`+page.ts`, `+page.svelte`), `src/lib/ui/components/` (the access table and its test) and `e2e/users.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** the packs' names for the roles, and the read-only map of each active pack's role names onto the core roles (part 2); resetting a password (the Overview's edit dialog already sends a new one); the session carrying access roles and the shell filtering its destinations by them, which wait for the accounts backend (WP-ID-02).
+
+**Depends on:** WP-UI-13, part 3 (`wp/WP-UI-13-pack-detail`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
+### WP-UI-15, part 2: the packs' names for the roles
+
+**Built** on `wp/WP-UI-15-role-names`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-15-role-names.md)), stacked on WP-UI-15, part 1; the owner asked for no pull requests for now (2026-11-30).
+
+**Goal:** the roles in the working pack's words, and how each active pack names them, at `/admin/users/roles` (web-screens.md: "Packs rename them; the UI always shows the pack's label").
+
+**Interface:**
+
+- A `Pack`'s `vocabulary` gains `roles`: its names for any of the core access roles, such as its `<Gate role>` for Reviewer. A role it doesn't name keeps the core name.
+- The Access roles tab and its dialog show the working pack's names; the dialog gives the core role under a renamed one.
+- `/admin/users/roles`, a read-only Role names tab beside Access roles: a row per core role and a column per active pack, each cell that pack's name for the role.
+- The fake: Core keeps the core names; Batch checks names its Reviewer "Release reviewer", Document checks "Document checker" and Dimension checks "Part checker".
+
+**Acceptance tests:**
+
+- Vitest: the fake's packs carry their names; the access list shows the working pack's name for a role; the role map has a column per active pack, with a pack's own name where it renames a role and the core name where it doesn't.
+- Playwright (`e2e/users.spec.ts`): after Batch checks is activated, People's Role names shows its name for the Reviewer.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms; the packs' names for the roles are neutral.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/` (`AccessList.svelte`, a role map and their tests), `src/routes/admin/users/[tab]/` and `e2e/users.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** other screens taking the pack's names for roles, such as the sign-off panel's `<Gate role>` (WP-UI-10, next); editing a pack's names, which is Pack Studio's (step 13).
+
+**Depends on:** WP-UI-15, part 1 (`wp/WP-UI-15-users`). **Reviewer:** R3. **Size:** one branch, planned at about 300 changed lines.
+
+### WP-UI-10, part 1: the approval queue
+
+**Built** on `wp/WP-UI-10-approvals`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-10-approvals.md)), stacked on WP-UI-15, part 2; the owner asked for no pull requests for now (2026-11-30). Step 11 of the build order, its second half. Part 2 brings the sign-off panel's maker-checker, two-person and authority states.
+
+**Goal:** every pending approval the signed-in person may see, oldest first, at `/approvals`.
+
+**Interface:**
+
+- `Approval` in `types.ts`: the run, what is waiting (the run's question, and its subject's identifier when there is one), the pack and version, the classification when there is one, the gate role that must decide (an `AccessRole`, shown in the working pack's name), who asked for it, since when (the time the run reached the gate), its state (pending, needs a second person, or needs a higher gate role), whether it's for the signed-in person to decide (they hold the gate role) and whether they asked for it. `listApprovals()` gives an `ApprovalQueue`: the approvals, oldest first, and the person's access roles that were checked.
+- `/approvals`: a table at comfortable density (what, pack, classification, gate role, requested by, waiting since, state), shown as All, For me to decide or I asked for. What opens the run's sign-off page. When nothing waits, the page says so and names the roles it checked.
+- The shell gets an Approvals destination with the `sign-off` glyph.
+- The fake: a run waiting at the gate is a pending approval for a Reviewer, asked for by whoever started it; a decided run leaves the queue.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists a run at the gate as pending, asked for by its starter, and drops it once decided; the page shows each column, filters to what's for the person and what they asked for, links each one to its sign-off page, and says when nothing waits, naming the roles checked.
+- Playwright (`e2e/approvals.spec.ts`): a run that reaches the gate shows in the shell's Approvals, and its link opens the sign-off page.
+
+**Ledger:** nothing new; deciding is the sign-off page's. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/approvals/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/approvals.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the panel's maker-checker, two-person and authority states (part 2); a pending count on the destination, and new requests arriving live; routing by the policy engine (§7.4, no WP id yet).
+
+**Depends on:** WP-UI-15, part 2 (`wp/WP-UI-15-role-names`). **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
+### WP-UI-10, part 2: maker-checker in the sign-off panel
+
+**Built** on `wp/WP-UI-10-maker-checker`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-10-maker-checker.md)), stacked on WP-UI-10, part 1; the owner asked for no pull requests for now (2026-11-30). Part 3 brings the two-person and authority states.
+
+**Goal:** a person can't approve work they started when the pack needs a second person (web-screens.md, the sign-off panel's M2 states: "you started this run, so someone else must approve").
+
+**Interface:**
+
+- `Gate` in `types.ts`, on a run's `SignOffRequest`: the gate role that must decide, who started the run, and whether maker-checker applies. `decide` refuses its starter's approval when it applies, saying why; withholding and returning stay theirs.
+- The sign-off panel, told who is signed in: when maker-checker applies and they started the run, it says so and keeps Approve disabled. It names the gate role in the working pack's words.
+- The approval queue: under maker-checker, a run the person started isn't theirs to decide, whatever their roles.
+- The fake, standing in for the policy engine (§7.4): maker-checker applies to a run asked while the working pack is tier 2 or above (§4.5 makes it always-on at tier 3), so the demo's second sector pack needs a second person. Under Core (tier 1) nothing changes.
+
+**Acceptance tests:**
+
+- Vitest: a run asked under Batch checks carries the gate with maker-checker, refuses its starter's approval and isn't theirs to decide in the queue; under Core the gate has no maker-checker; the panel shows the starter's state with Approve disabled, and is as before without one.
+- Playwright (`e2e/approvals.spec.ts`): with Batch checks the working pack, the run's starter is told someone else must approve.
+
+**Ledger:** nothing new; a refused approval writes nothing. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/SignOffPanel.svelte` and its test, the two pages that dock it (`src/routes/c/[id]/`, `src/routes/runs/[runId]/`) and `e2e/approvals.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the two-person and authority states (part 3); a second person signing in during the demo (step 15); the policy engine itself.
+
+**Depends on:** WP-UI-10, part 1 (`wp/WP-UI-10-approvals`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
+### WP-UI-10, part 3: the two-person and authority states
+
+**Built** on `wp/WP-UI-10-gate-states`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-10-gate-states.md)), stacked on WP-UI-10, part 2; the owner asked for no pull requests for now (2026-11-30). The last part of step 11: step 11 is built.
+
+**Goal:** the sign-off panel's other two M2 states: "approved once, waiting for a second person" (two-person rule) and "this needs a higher `<Gate role>`" (authority, demo step 4).
+
+**Interface:**
+
+- A `Gate` gains who has approved so far under the two-person rule, and the authority rule's result (`AuthorityResult`) when one routes the approval to a higher role. Under the two-person rule `decide`'s first approval doesn't release: the run stays at the gate and announces the approval; the same person can't give the second. Under an authority result the approval waits for the higher role, so `decide` refuses to release; withholding and returning still work.
+- The sign-off panel: "Approved once, by Asha Rao; yours is the second approval", or for that person "You approved this once; it waits for a second person", with Approve disabled. Under authority: "This needs a higher role: Approver", with the rule, its clause and the matrix row that matched, and Approve disabled.
+- The approval queue: the state says "Needs a second person" or "Needs a higher role: Approver".
+- The fake, as it does for its other demo runs, picks these by the question: one asking for two people plays under the two-person rule; one about the batch size carries the stored run's authority result (R7).
+
+**Acceptance tests:**
+
+- Vitest: under the two-person rule, the first approval holds the run at the gate with the approver named, the same person's second is refused, and another person's releases it; under authority, the release is refused and withholding works; the queue shows each state; the panel shows each state, for the first approver and for anyone else.
+- Playwright (`e2e/approvals.spec.ts`): a question about the batch size reaches the gate needing a higher role.
+
+**Ledger:** nothing new; the backend records each approval as `approval.decision`. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/SignOffPanel.svelte` and its test, `src/routes/approvals/` (`+page.svelte` and its test) and `e2e/approvals.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** who holds a higher role (the session carries access roles only); routing by the policy engine; delegation (WP-UI-18, later).
+
+**Depends on:** WP-UI-10, part 2 (`wp/WP-UI-10-maker-checker`). **Reviewer:** R3. **Size:** one branch, planned at about 350 changed lines.
+
+### WP-UI-12, part 1: the ledger
+
+**Built** on `wp/WP-UI-12-ledger`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-12-ledger.md)), stacked on WP-UI-10, part 3; the owner asked for no pull requests for now (2026-11-30). Step 12 of the build order, "proof". The owner agreed on 2026-12-02 to build steps 11 and 12 as UI on the fake source. Part 2 adds the filters and new entries arriving live; part 3 the evidence-pack export.
+
+**Goal:** read the hash chain at `/ledger`: every recorded action, in order, with its hashes, and whether the chain is intact.
+
+**Interface:**
+
+- `LedgerRecord` in `types.ts`, as the [ledger](ledger.md#entries) records an entry: its sequence, time, type, actor, run and case, input and output hashes, refs, the previous entry's hash and its own, and whether a signed checkpoint covers it. `listLedger()` gives a `LedgerView`: the latest entries in order, the chain's state (intact up to an entry, broken at one, or not checked) and the latest checkpoint.
+- `/ledger`: the chain status line, then the entries as a compact table (sequence, time with zone, actor, type, run, input and output hash, the previous hash linking to the entry before, sealed). A row opens inline to its hashes in full, in groups of four, and its refs. `?at=` opens with that entry open. A broken entry is a `stop` row, never hidden.
+- The shell gets a Ledger destination with the `ledger` glyph.
+- The fake keeps its own chain, hashed as the ledger hashes (SHA-256 of the canonical fields): a slice ending at the stored run's decision (1042), with a checkpoint, then the entries this source writes when a pack or a person's access changes. Only entry types the ledger already documents are used.
+
+**Acceptance tests:**
+
+- Vitest: the fake's chain links each entry to the one before by hash, ends at 1042, is intact, and grows when a pack is activated; the page shows the status line and each column, opens a row to its full hashes and refs, opens `?at=`'s entry, and shows a broken entry as a `stop` row.
+- Playwright (`e2e/ledger.spec.ts`): the shell's Ledger shows the chain intact, and the stored run's decision opens to its refs.
+
+**Ledger:** nothing new is written; this reads it. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/ledger/` (`+page.ts`, `+page.svelte` and its test), `src/lib/ui/components/AppShell.svelte` and `e2e/ledger.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** filters and live entries (part 2); the evidence-pack export (part 3); paging back through older entries and virtualising the table, which the fake's short chain doesn't need yet; signed checkpoints' list (WP-UI-23, later).
+
+**Depends on:** WP-UI-10, part 3 (`wp/WP-UI-10-gate-states`). **Reviewer:** R3. **Size:** one branch, planned at about 420 changed lines.
+
+### WP-UI-12, part 2: the ledger's filters
+
+**Built** on `wp/WP-UI-12-ledger-filters`, with no pull request ([log](../log/2026/12/2026-12-02-wp-wp-ui-12-ledger-filters.md)), stacked on WP-UI-12, part 1; the owner asked for no pull requests for now (2026-11-30).
+
+**Goal:** narrow the ledger to one kind of entry, one run, one case or one pack (web-screens.md, `/ledger`: "filter chips by entry group (Appendix B: run, decisions, calls, evidence, sign-off, packs, skills, administration), run, case and pack").
+
+**Interface:**
+
+- A `LedgerRecord` gains its entry group, one of Appendix B's eight, which the backend gives with each entry.
+- `/ledger` filters by group, run, case and pack, each a select; the filters live in the address (`?group=`, `?run=`, `?case=`, `?pack=`, beside `?at=`), so a filtered view can be shared and the back button undoes a filter. With nothing matching, the page names the filters and offers every entry again.
+- The fake gives each of its entry types a group: identity entries, `config.change` and checkpoints are administration, file entries evidence, `approval.decision` sign-off, and pack entries packs.
+
+**Acceptance tests:**
+
+- Vitest: the fake's entries carry their groups; the page shows only the entries matching the address's filters, and names them when none match.
+- Playwright (`e2e/ledger.spec.ts`): choosing the Sign-off group leaves the stored run's decision and puts the filter in the address.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/ledger/` (`+page.ts`, `+page.svelte`, `ledger.test.ts`) and `e2e/ledger.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), `state.md` and a work-log entry.
+
+**Out of scope:** new entries arriving live, paging back and virtualising (they come with the server's paged ledger); the evidence-pack export (part 3).
+
+**Depends on:** WP-UI-12, part 1 (`wp/WP-UI-12-ledger`). **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
+
+### WP-UI-12, part 3: the evidence-pack export
+
+**Built** on `wp/WP-UI-12-evidence-pack`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-12-evidence-pack.md)), stacked on WP-UI-12, part 2; the owner asked for no pull requests for now (2026-11-30). The last part of WP-UI-12; the verification page (WP-UI-11) follows.
+
+**Goal:** from a released run's receipt, export an evidence pack an auditor can verify without 4CE running (web-screens.md, evidence-pack export; §7.16).
+
+**Interface:**
+
+- `EvidencePack` in `types.ts`: the zip's name, what it holds (the deliverables, the run's ledger slice, the rule pack and its hash, the model ids, the verification report, the standalone verifier), its classification and size, and the policy's decision (allowed, or denied naming the policy and why). `getEvidencePack(runId)` gives one for a decided run. `exportEvidencePack(runId)` builds it, writes an `export` ledger entry, and gives the zip's file card and the entry; a denied export is refused.
+- The run view's receipt gets Export evidence pack, opening a dialog: what the zip holds, its classification and size, and one Export button; once exported, the zip's file card with its hash, and the ledger entry. A denied export names the policy and why, and Export stays disabled.
+- The fake builds the manifest from the run's receipt and its entries in the chain, and denies a withheld run. The zip itself is the backend's (§7.16, Phase 2): the file card shows it, with nothing to download yet.
+
+**Acceptance tests:**
+
+- Vitest: the stored run's pack lists its deliverable, ledger slice (1041 to 1042), Core with its hash and the models, and is allowed; exporting writes an `export` entry and gives a zip's file card; a withheld run's export is denied; the dialog lists the contents, exports to a file card with the entry, and shows a denial.
+- Playwright (`e2e/ledger.spec.ts`): from the stored run's receipt, exporting shows the zip's file card, and the ledger then holds the `export` entry.
+
+**Ledger:** the backend writes `export`; the fake numbers it after its last entry. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/lib/ui/components/` (`ReceiptStrip.svelte`, an evidence-pack dialog and its test), `src/routes/runs/[runId]/+page.svelte` and `e2e/ledger.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** building and downloading the zip, and the standalone verifier (§7.16, Phase 2, no WP id); the chat's receipt (the run view's is enough for the demo); the export from the case page.
+
+**Depends on:** WP-UI-12, part 2 (`wp/WP-UI-12-ledger-filters`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### WP-UI-11, part 1: the verification page
+
+**Built** on `wp/WP-UI-11-verify`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-11-verify.md)), stacked on WP-UI-12, part 3; the owner asked for no pull requests for now (2026-11-30). The last of step 12. The QR codes on deliverables that open it wait for the owner's go; until then the page opens from its address.
+
+**Goal:** whether a released text is in the ledger, unchanged, and when and by whom it was released, at `/verify/[fingerprint]` (web-screens.md, demo step 5).
+
+**Interface:**
+
+- `Verification` in `types.ts`: the fingerprint; the result (released and unchanged, no record, or could not check); the release's ledger entry; the chain checked from that entry; the latest signed checkpoint; and, for a signed-in person, the release (run, subject, approver and time). `verifyRelease(fingerprint, at?)` gives one; `at` is the ledger position the code carries, and a release found elsewhere is no record at that position.
+- `/verify/[fingerprint]?at=`: one large result (`signature-verified` and "Released, unchanged" in `ok`, "No record of this fingerprint" in `stop`, or "Could not check"); the fingerprint in full, in groups of four, with Copy; the ledger entry, the chain from it, and whether a signed checkpoint covers it yet; the run, subject, approver and time; a broken chain as a `stop` row ("entry N was changed after it was written"). A malformed fingerprint says so, without asking. It reads well at tablet width.
+- The fake knows its released runs' fingerprint, released at entry 1042.
+
+**Acceptance tests:**
+
+- Vitest: the fake finds the stored run's release at 1042 with its details, and gives no record for another fingerprint or another position; the page shows each result, the fingerprint in groups of four, the entry and chain, the release's details, a broken chain and a malformed fingerprint.
+- Playwright (`e2e/verify.spec.ts`): the stored run's fingerprint at 1042 is released, unchanged, and links to its run.
+
+**Ledger:** nothing new; this reads it. **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/verify/[fingerprint]/` (`+page.ts`, `+page.svelte` and its test) and `e2e/verify.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the QR codes on deliverables (§7.16, waiting for the owner); opening the page signed out, which would change the sign-in guard (the spec's open question; the owner's go-ahead excluded sign-in changes); checking a checkpoint's signature in the browser.
+
+**Depends on:** WP-UI-12, part 3 (`wp/WP-UI-12-evidence-pack`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### WP-UI-14, part 1: Pack Studio's home and draft workspace
+
+**Built** on `wp/WP-UI-14-studio`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-studio.md)), stacked on WP-UI-11, part 1; the owner asked for no pull requests for now (2026-11-30). Step 13 of the build order, Pack Studio v1; the owner agreed on 2026-12-07 to build it as UI on the fake source. Part 2 is the rule editor, part 3 saving and signing a version.
+
+**Goal:** pick a pack to change and work on its draft, with its tests always in view (web-screens.md, `/studio` and `/studio/[packId]`; demo step 6).
+
+**Interface:**
+
+- In `types.ts`: a `StudioRule` (id, parameter, type, unit and, for a band rule, its bands: each one's upper limit, verdict, clause and disposition; the last band has no limit); a `PackTest` (a value for a rule, the verdict it should get, and the verdict it got); a `Draft` (the pack, its base version and hash, its rules and tests, and what changed against the base). `listStudio()` gives the packs the person may author, each with its signed version and any open draft, and whether they hold Pack Author. `startDraft(packId)` starts one from the signed version (refused without Pack Author); `getDraft(packId)` gives it.
+- `/studio`: the packs, each with its signed version and its draft (base version, changes, failing tests), and "Start a draft from version N" or "Continue the draft". Without Pack Author, it says the role is needed, in the working pack's words. The pack registry links to it.
+- `/studio/[packId]`: tabs for Rules and Tests; a test panel beside them, each test with its verdict mark and whether it passes; the changes against the base version, or "No changes yet".
+- The fake: Core's band rules (R2 and R3) and six tests, all passing at the signed limits. Core's test count becomes those six.
+
+**Acceptance tests:**
+
+- Vitest: the fake lists the packs for a Pack Author and none otherwise, starts a draft equal to its base with every test passing, and refuses a draft without the role; the home shows each pack and its action, and the role needed; the workspace shows the rules, the tests with their results, and "No changes yet".
+- Playwright (`e2e/studio.spec.ts`): given Pack Author in People, Pack Studio starts a draft of Core with its tests passing.
+
+**Ledger:** nothing yet; signing writes the entry (part 3). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/` (the home, `[packId]/` and their tests), `src/routes/packs/+page.svelte` and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** editing a rule (part 2); signing (part 3); the Vocabulary and Calculators tabs (read on the pack detail for now) and adding or editing tests; rule types other than bands; the pack's units registry; the Pack Studio service (Phase 2, no WP id).
+
+**Depends on:** WP-UI-11, part 1 (`wp/WP-UI-11-verify`). **Reviewer:** R3. **Size:** one branch, planned at about 420 changed lines.
+
+### WP-UI-14, part 2: the rule editor
+
+**Built** on `wp/WP-UI-14-rule-editor`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-rule-editor.md)), stacked on WP-UI-14, part 1; the owner asked for no pull requests for now (2026-11-30).
+
+**Goal:** change one rule, a band's limit, and see at once which tests pass or fail (web-screens.md, `/studio/[packId]/rules/[ruleId]`; demo step 6's edit).
+
+**Interface:**
+
+- `setBandLimit(packId, ruleId, band, upTo)` changes one band's limit in the draft and gives back the draft, its tests rerun. A limit that isn't a number, or that doesn't sit between its neighbours' limits (the bands would overlap or leave a gap), is refused as a `FieldError` on the limit; so is a rule that isn't a band rule, and the last band, which has no limit.
+- `/studio/[packId]/rules/[ruleId]`: the rule's parameter and type; one row per band with its limit and unit, verdict mark, clause and disposition, the limits editable and applied with Apply; the rule's tests beside it with the verdict each got; the rule's changes against the signed version as marks (the old limit struck through, the new one beside it). A refused limit says why on its field.
+- The workspace's band rules link to their editor.
+
+**Acceptance tests:**
+
+- Vitest: raising R2's limit keeps its tests passing and records the change; lowering it past a test's value fails that test, named; a limit out of order, not a number, or on a band without one is refused; the editor shows each band, applies a limit, shows the tests and the change, and a refusal on the field.
+- Playwright (`e2e/studio.spec.ts`): in a draft of Core, R2's limit raised to 90 % keeps the tests passing and shows 85 % → 90 %; lowered to 75 %, two tests fail, named.
+
+**Ledger:** nothing; a draft isn't recorded until it's signed (part 3). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/[packId]/` (`+page.svelte`, and `rules/[ruleId]/` with its page and test) and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** adding or removing bands, changing a band's verdict, clause or disposition; rule types other than bands; signing (part 3).
+
+**Depends on:** WP-UI-14, part 1 (`wp/WP-UI-14-studio`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### WP-UI-14, part 3: saving and signing a version
+
+**Built** on `wp/WP-UI-14-sign`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-sign.md)), stacked on WP-UI-14, part 2; the owner asked for no pull requests for now (2026-11-30). The author's signature; the Pack Approver's, which makes a version installable, comes in a later part.
+
+**Goal:** turn a draft whose tests all pass into a new version signed by its author, recorded in the ledger (web-screens.md, `/studio/[packId]/sign`; demo step 6's last step).
+
+**Interface:**
+
+- `signDraft(packId, version)` signs the draft as a new version by its author and gives its version, hash and ledger entry. It's refused when nothing changed, when a test fails (naming it), or without Pack Author; a version that isn't three numbers or doesn't come after the base is refused as a `FieldError`. The draft closes, and the version joins the pack's versions, signed by its author and waiting for an approver.
+- `/studio/[packId]/sign`: the draft's changes; the test summary (all must pass, a failing one named); the new version, proposed as the next minor one; Sign. Once signed: the version, its hash, and a link to its ledger entry, with the note that it becomes installable once a Pack Approver signs it. The workspace links to it.
+- The fake writes the signature as a `pack.sign` entry (refs: pack, version, role), with the version's hash in its outputs. The ledger doesn't document a type for this yet; `pack.sign` is the fake's proposal, for WP-PK-03 to settle.
+
+**Acceptance tests:**
+
+- Vitest: the fake signs a changed draft whose tests pass as 1.1.0, writes a `pack.sign` entry and lists the version on the pack, signed by its author; it refuses an unchanged draft, a failing test, and a version that isn't after the base; the page shows the changes, the tests, the proposed version, signs, and shows the version, hash and entry, and blocks signing on a failing test.
+- Playwright (`e2e/studio.spec.ts`): R2's limit raised to 90 %, then Save and sign gives version 1.1.0 and its ledger entry, which the ledger shows as `pack.sign`.
+
+**Ledger:** `pack.sign` (proposed; see above). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/[packId]/` (`+page.svelte`, and `sign/` with its page and test) and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** the Pack Approver's signature with the typed word `approve` (a later part); installing or activating the new version; a signature failing (nothing saved), which the fake never does.
+
+**Depends on:** WP-UI-14, part 2 (`wp/WP-UI-14-rule-editor`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
+
+### WP-UI-14, part 4: the approver's signature
+
+**Built** on `wp/WP-UI-14-approve`, with no pull request ([log](../log/2026/12/2026-12-07-wp-wp-ui-14-approve.md)), stacked on WP-UI-14, part 3; the owner asked for no pull requests for now (2026-11-30). The last part of Pack Studio v1.
+
+**Goal:** a Pack Approver adds the signature that makes a version installable (web-screens.md, `/studio/[packId]/sign`: "for the approver, the same fail-closed pattern as the sign-off panel (proposed: the typed word `approve`)"; `/studio`: "Pack Approver sees drafts waiting for a signature").
+
+**Interface:**
+
+- `StudioHome` gains whether the person holds Pack Approver, and the versions waiting for an approver's signature (pack, version, its author and its ledger entry). `approveVersion(packId, version)` adds the approver's signature and gives its ledger entry; it's refused without Pack Approver, from the version's own author, or for a version not waiting.
+- `/studio`, for a Pack Approver: "Waiting for an approver's signature", each version with Approve, opening a dialog that names its author and releases only on the typed word `approve`. The entry written, or the refusal's reason, shows in the dialog; an approved version leaves the list.
+- The fake writes the approver's signature as `pack.sign` with the role `approver` (proposed, as in part 3).
+
+**Acceptance tests:**
+
+- Vitest: a version signed by its author waits for an approver; its author's approval is refused, someone without the role is refused, and a second person with Pack Approver approves it, adding their name to its signers; the home lists the waiting versions for an approver, the dialog releases only on `approve`, and shows a refusal.
+- Playwright (`e2e/studio.spec.ts`): after signing 1.1.0, the home shows it waiting, and its author's approval is refused, saying why. (A second person can't sign in within the demo's page.)
+
+**Ledger:** `pack.sign` with the role `approver` (proposed). **Neutrality:** no sector terms.
+
+**Files:** `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `src/routes/studio/` (`+page.svelte`, `studio.test.ts`), `src/lib/ui/components/` (an approve dialog and its test) and `e2e/studio.spec.ts`, all under `apps/web/`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
+
+**Out of scope:** installing or upgrading to the approved version (`/packs/install`, later); a second person signing in within the demo (the pitch demo, step 15).
+
+**Depends on:** WP-UI-14, part 3 (`wp/WP-UI-14-sign`). **Reviewer:** R3. **Size:** one branch, planned at about 360 changed lines.
+
+### The pitch demo, part 1: steps 2 to 6 against the fake
+
+**Built** on `wp/ADR-0035-pitch-demo`, with no pull request ([log](../log/2026/12/2026-12-07-wp-adr-0035-pitch-demo.md)), stacked on WP-UI-14, part 4; the owner asked for no pull requests for now (2026-11-30). Step 15 of the build order; ADR-0035 §13: "The pitch demo script is a browser test". Step 14 waits: classification and skills were deferred by the owner, and the notices page needs a decision on where its list comes from.
+
+**Goal:** the pitch demo's six steps (web-screens.md, "the pitch demo") as one browser test against the demo build, each step through the screens it shows.
+
+**Interface:**
+
+- `e2e/pitch-demo.spec.ts` gains steps 2 to 6:
+  - 2: the evidence read into boxes, verdicts with their clauses and a calculation on the assessment, and a run the Challenger sends back once, replanned, then approved at the gate;
+  - 3: the second sector pack activated and made the working pack, the shell taking its word, and the run's starter told a second person must approve;
+  - 4: an authority rule routing an approval to the Approver;
+  - 5: the stored run's release verified, unchanged, and its evidence pack exported from the receipt (the QR code waits for the owner);
+  - 6: in Pack Studio a limit changes, the pack's tests run, and the new version is signed into the ledger.
+- No screen changes.
+
+**Acceptance tests:** the pitch demo's six steps pass on desktop and tablet against the demo build.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `e2e/pitch-demo.spec.ts`, under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md) (the demo steps), `state.md` and a work-log entry.
+
+**Out of scope:** the Playwright snapshots in light, dark, reduced motion, Hindi and print (ADR-0035 §13), which need baselines for each platform CI runs on, and so a decision on how they're made; running the demo against the real server (step 15's second half), which waits for the server's screens; a second person signing in within the demo.
+
+**Depends on:** WP-UI-14, part 4 (`wp/WP-UI-14-approve`). **Reviewer:** R3. **Size:** one branch, planned at about 200 changed lines.
+
+### Fix: Pack Studio's test results, empty limits and the way back
+
+**Built** on `fix/WP-UI-14-studio-polish`, with no pull request ([log](../log/2026/12/2026-12-08-fix-wp-ui-14-studio-polish.md)), stacked on the pitch demo, part 1. Found by looking at Pack Studio's screens while checking the pitch demo.
+
+**Problem:** in the tests panels, a passing test whose expected verdict is Fail showed a red "Fail" mark followed by "Passes", which read as a contradiction. A rule with no written limits left its cell empty. After signing, the sign page's "Back to the draft" led to a draft that had just closed.
+
+**Fix:** each test's result reads with the outcome first, "Passes: expected Fail, got" and the verdict mark, the same for a failing one. An empty limit shows the dash the rest of the app uses. Once a version is signed, the sign page links back to Pack Studio.
+
+**Tests:** the workspace's, the rule editor's and the sign page's unit tests, and `e2e/studio.spec.ts`, each failing before the change.
 
 ## When `apps/web` lands on `4ce-core`
 

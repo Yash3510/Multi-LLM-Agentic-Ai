@@ -1,8 +1,11 @@
 // A fake data source for building the screens before the 4CE API exists: a few stored chats and
 // a scripted answer replayed with realistic pacing. Nothing leaves the browser. The content is
-// sector-neutral (rules R2 to R6, ids like CASE-0142).
+// sector-neutral (rules R2 to R7, ids like CASE-0142).
 import type {
   Assessment,
+  Pack,
+  Case,
+  CaseList,
   Receipt,
   Chat,
   ChatSummary,
@@ -27,12 +30,24 @@ import type {
   Group,
   StoredPermissions,
   AdminUser,
+  AccessRole,
+  BandVerdict,
+  Draft,
+  StudioRule,
+  EvidencePack,
+  Approval,
+  Gate,
+  LedgerGroup,
+  LedgerRecord,
+  LedgerView,
+  UserAccess,
   LedgerEntry,
   Profile,
   Usage,
   UsageDay,
   Memory,
   Evidence,
+  FileInfo,
   Message,
   Run,
   RunEvent,
@@ -303,7 +318,8 @@ const EVIDENCE: Evidence[] = [
         label: 'Batch',
         value: 'Second',
         confidence: 1,
-        verified: { by: 'Asha Rao', at: '2026-10-08T08:20:00.000Z' },
+        // Verified before the stored run (two hours ago) read it.
+        verified: { by: 'Asha Rao', at: hoursAgo(2.1).toISOString() },
       },
       {
         id: 'ob-2',
@@ -429,6 +445,16 @@ const PACK = {
   version: '1.0.0',
   hash: '3f9a21c07be4d8152c6a0d9e4b7f13a8c5e2d6f9a1b4c7e0d3f6a9b2c5e8d1f4',
 };
+/** The stored run's deliverable, on its receipt and on its case. */
+const DELIVERABLE: FileInfo = {
+  name: 'CASE-0142 answer.docx',
+  kind: 'docx',
+  size: 18_874,
+  hash: '9c2e5b8f1a4d7c0e3b6f9a2d5c8e1b4f7a0d3c6e9b2f5a8d1c4e7b0a3d6f9c2e',
+  classification: 'Internal',
+  state: 'ready',
+};
+
 /** The stored run's assessment over its evidence, in the fixtures' neutral rules. */
 const ASSESSMENTS: Assessment[] = [
   {
@@ -436,24 +462,23 @@ const ASSESSMENTS: Assessment[] = [
     pack: PACK,
     verdicts: [
       {
-        rule: 'R1',
+        rule: 'R2',
         type: 'band',
         parameter: 'Ratio',
         value: '82.5',
         unit: '%',
         observation: { evidenceId: 'ev-0142-2', index: 2 },
-        limits: '80 to 90 %',
+        limits: 'Up to 85 %',
         verdict: 'PASS',
-        clause: '1.1',
+        clause: '2.1',
         disposition: 'ACCEPT',
         definition: [
-          'Below 80 %: FAIL, clause 1.2, REJECT',
-          '80 to 90 %: PASS, clause 1.1, ACCEPT',
-          'Above 90 %: REVIEW, clause 1.3, RECHECK',
+          'Up to 85 %: PASS, clause 2.1, ACCEPT',
+          'Above 85 %: FAIL, clause 2.2, REJECT',
         ],
       },
       {
-        rule: 'R2',
+        rule: 'R3',
         type: 'band',
         parameter: 'Duration',
         value: '42',
@@ -461,16 +486,16 @@ const ASSESSMENTS: Assessment[] = [
         observation: { evidenceId: 'ev-0142-2', index: 3 },
         limits: 'Up to 40 s, 5 s tolerance',
         verdict: 'REVIEW',
-        clause: '2.2',
+        clause: '3.2',
         disposition: 'RECHECK',
         definition: [
-          'Up to 40 s: PASS, clause 2.1, ACCEPT',
-          'Up to 45 s: REVIEW, clause 2.2, RECHECK',
-          'Otherwise: FAIL, clause 2.3, REJECT',
+          'Up to 40 s: PASS, clause 3.1, ACCEPT',
+          'Up to 45 s: REVIEW, clause 3.2, RECHECK',
+          'Otherwise: FAIL, clause 3.3, REJECT',
         ],
       },
       {
-        rule: 'R3',
+        rule: 'R4',
         type: 'expression',
         parameter: 'Temperature',
         value: '21',
@@ -478,42 +503,42 @@ const ASSESSMENTS: Assessment[] = [
         observation: { evidenceId: 'ev-0142-2', index: 4 },
         limits: '15 to 25 °C',
         verdict: 'PASS',
-        clause: '3.1',
+        clause: '4.1',
         definition: [
           'value >= 15 °C and value <= 25 °C',
-          'True: PASS, clause 3.1',
-          'False: FAIL, clause 3.1',
+          'True: PASS, clause 4.1',
+          'False: FAIL, clause 4.1',
         ],
       },
       {
-        rule: 'R4',
+        rule: 'R5',
         type: 'date',
         parameter: 'Checked on',
         value: '8 Oct 2026',
         observation: { evidenceId: 'ev-0142-2', index: 5 },
         limits: 'On or before the run date',
         verdict: 'PASS',
-        clause: '4.1',
-        definition: ['On or before the run date: PASS, clause 4.1', 'Otherwise: FAIL, clause 4.1'],
+        clause: '5.1',
+        definition: ['On or before the run date: PASS, clause 5.1', 'Otherwise: FAIL, clause 5.1'],
       },
       {
-        rule: 'R5',
+        rule: 'R6',
         type: 'presence',
         parameter: 'Signature',
         verdict: 'NO DATA',
-        clause: '5.1',
-        definition: ['Present: PASS, clause 5.1', 'Absent: FAIL, clause 5.1', 'Not read: NO DATA'],
+        clause: '6.1',
+        definition: ['Present: PASS, clause 6.1', 'Absent: FAIL, clause 6.1', 'Not read: NO DATA'],
       },
     ],
     calculations: [
       {
-        name: 'Margin to the upper limit',
+        name: 'Margin to the limit',
         inputs: [
           { name: 'Ratio', value: '82.5', unit: '%' },
-          { name: 'Upper limit', value: '90', unit: '%' },
+          { name: 'Limit', value: '85', unit: '%' },
         ],
-        steps: ['margin = upper limit − ratio', 'margin = 90 % − 82.5 %', 'margin = 7.5 %'],
-        output: { value: '7.5', unit: '%' },
+        steps: ['margin = limit − ratio', 'margin = 85 % − 82.5 %', 'margin = 2.5 %'],
+        output: { value: '2.5', unit: '%' },
       },
       {
         name: 'Duration in minutes',
@@ -523,14 +548,350 @@ const ASSESSMENTS: Assessment[] = [
       },
     ],
     authority: {
-      rule: 'R6',
+      rule: 'R7',
       parameter: 'Batch size',
       value: '1,200',
       unit: 'units',
       row: 'Up to 10,000 units: Approver',
-      clause: '6.2',
+      clause: '7.2',
       role: 'Approver',
     },
+  },
+];
+
+/** The cases, among them the stored run's, in the pack's word "Case"; times follow its clock. */
+const CASES: CaseList = {
+  subject: { one: 'Case', many: 'Cases' },
+  cases: [
+    {
+      id: 'case-0143',
+      identifier: 'CASE-0143',
+      type: 'Batch',
+      pack: { name: PACK.name, version: PACK.version },
+      awaiting: true,
+      activity: hoursAgo(0.5).toISOString(),
+    },
+    {
+      id: 'case-0142',
+      identifier: 'CASE-0142',
+      type: 'Batch',
+      pack: { name: PACK.name, version: PACK.version },
+      verdict: 'REVIEW',
+      awaiting: false,
+      activity: hoursAgo(1.98).toISOString(),
+    },
+    {
+      id: 'case-0141',
+      identifier: 'CASE-0141',
+      type: 'Batch',
+      pack: { name: PACK.name, version: PACK.version },
+      verdict: 'PASS',
+      awaiting: false,
+      activity: hoursAgo(72).toISOString(),
+    },
+  ],
+};
+
+/** What each case holds beyond its line in the list; CASE-0142 has the stored run and its evidence. */
+const CASE_DETAIL: Record<
+  string,
+  Pick<Case, 'attributes' | 'timeline' | 'evidence' | 'runs' | 'observations' | 'deliverables'>
+> = {
+  'case-0142': {
+    attributes: [
+      { label: 'Batch', value: 'Second' },
+      { label: 'Line', value: '2' },
+    ],
+    timeline: [
+      {
+        at: hoursAgo(1.98).toISOString(),
+        kind: 'approval',
+        text: 'Released by Asha Rao',
+        runId: 'run-0142',
+      },
+      {
+        at: hoursAgo(1.99).toISOString(),
+        kind: 'verdict',
+        text: 'R3 · Duration: REVIEW, clause 3.2',
+        runId: 'run-0142',
+      },
+      {
+        at: hoursAgo(2).toISOString(),
+        kind: 'run',
+        text: 'Asked: Is R2 · Ratio within the limit for CASE-0142?',
+        runId: 'run-0142',
+      },
+      {
+        at: hoursAgo(2.25).toISOString(),
+        kind: 'evidence',
+        text: 'Added CASE-0142 second batch report',
+        evidenceId: 'ev-0142-2',
+      },
+    ],
+    evidence: EVIDENCE.map((one) => ({
+      id: one.id,
+      name: one.name,
+      kind: one.kind,
+      pages: one.pages.length,
+      observations: one.observations.length,
+    })),
+    runs: [
+      {
+        id: 'run-0142',
+        question: 'Is R2 · Ratio within the limit for CASE-0142?',
+        outcome: 'released',
+        at: hoursAgo(2).toISOString(),
+      },
+    ],
+    // What was read, joined with the verdict each observation got.
+    observations: EVIDENCE.flatMap((evidence) =>
+      evidence.observations.map((one) => {
+        const judged = ASSESSMENTS[0]?.verdicts.find(
+          (verdict) =>
+            verdict.observation?.evidenceId === evidence.id &&
+            verdict.observation.index === one.index,
+        );
+        return {
+          evidenceId: evidence.id,
+          index: one.index,
+          parameter: one.label,
+          value: one.value,
+          unit: one.unit,
+          rule: judged?.rule,
+          verdict: judged?.verdict,
+        };
+      }),
+    ),
+    deliverables: [DELIVERABLE],
+  },
+  'case-0141': {
+    attributes: [{ label: 'Batch', value: 'First' }],
+    timeline: [],
+    evidence: [],
+    runs: [],
+    observations: [],
+    deliverables: [],
+  },
+  'case-0143': {
+    attributes: [{ label: 'Batch', value: 'Third' }],
+    timeline: [],
+    evidence: [],
+    runs: [],
+    observations: [],
+    deliverables: [],
+  },
+};
+
+/** Each pack's hash, and Core's previous version's; Core's own is the receipt's (PACK). */
+type Unhashed = Omit<LedgerRecord, 'prev' | 'hash' | 'sealed' | 'group'>;
+// The hash of the entry before the ones shown, and the entry the latest checkpoint signed.
+const CHAIN_BEFORE = 'e28e8eb868167d9677c1b37c9067e7efcecef7e60b1a13a75ef5308c96d84f45';
+const SIGNED = 1038;
+/**
+ * The ledger's latest entries before this source's own (docs/architecture/ledger.md): sign-ins,
+ * the stored run's evidence and answer written, an account created, a checkpoint signing 1038, and
+ * the stored run's decision at 1042. Only entry types the ledger documents; hashed when listed.
+ */
+const CHAIN_SEED: Unhashed[] = [
+  {
+    seq: 1035,
+    at: hoursAgo(2.6).toISOString(),
+    type: 'identity.signin.success',
+    actor: 'Asha Rao',
+    refs: { user: 'u-asha' },
+  },
+  {
+    seq: 1036,
+    at: hoursAgo(2.5).toISOString(),
+    type: 'file.write',
+    actor: 'Asha Rao',
+    case: 'case-0142',
+    outputs: '57f7cfecf3df14eea2cd3119342367a2fcc044f0b962ee7b0709c6df81b87719',
+    refs: { file: 'ev-0142-1', size: '412308', content_type: 'image/png' },
+  },
+  {
+    seq: 1037,
+    at: hoursAgo(2.45).toISOString(),
+    type: 'file.write',
+    actor: 'Asha Rao',
+    case: 'case-0142',
+    outputs: '8befbcfca4d8c3318862f17ae9ebbe56e4ef5f494d6caef6cee4750a57522bf3',
+    refs: { file: 'ev-0142-2', size: '398114', content_type: 'image/png' },
+  },
+  {
+    seq: 1038,
+    at: hoursAgo(2.4).toISOString(),
+    type: 'identity.user.create',
+    actor: 'Asha Rao',
+    refs: { user: 'u-admin', roles: 'Admin' },
+  },
+  {
+    seq: 1039,
+    at: hoursAgo(2.3).toISOString(),
+    type: 'checkpoint',
+    actor: 'system',
+    refs: { seq: '1038', key: 'b915d84a0bfecc7a5476c681290060c4c1160973c7dcfb41388b9dc13eb9c991' },
+  },
+  {
+    seq: 1040,
+    at: hoursAgo(2.05).toISOString(),
+    type: 'identity.signin.success',
+    actor: 'Asha Rao',
+    refs: { user: 'u-asha' },
+  },
+  {
+    seq: 1041,
+    at: hoursAgo(2).toISOString(),
+    type: 'file.write',
+    actor: 'system',
+    run: 'run-0142',
+    case: 'case-0142',
+    outputs: DELIVERABLE.hash,
+    refs: {
+      file: 'deliverable-0142',
+      size: String(DELIVERABLE.size),
+      content_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    },
+  },
+  {
+    seq: 1042,
+    at: hoursAgo(1.99).toISOString(),
+    type: 'approval.decision',
+    actor: 'Asha Rao',
+    run: 'run-0142',
+    case: 'case-0142',
+    refs: { outcome: 'released' },
+  },
+];
+
+// Core's rules as Pack Studio shows them: the stored run's rules, with R2's and R3's bands as
+// their limits say ("Up to 85 %"; "Up to 40 s, 5 s tolerance"). The others aren't edited in v1.
+const BANDS: Record<string, { unit: string; bands: StudioRule['bands'] }> = {
+  R2: {
+    unit: '%',
+    bands: [
+      { upTo: 85, verdict: 'PASS', clause: '2.1', disposition: 'ACCEPT' },
+      { verdict: 'FAIL', clause: '2.1' },
+    ],
+  },
+  R3: {
+    unit: 's',
+    bands: [
+      { upTo: 40, verdict: 'PASS', clause: '3.2' },
+      { upTo: 45, verdict: 'REVIEW', clause: '3.2', disposition: 'RECHECK' },
+      { verdict: 'FAIL', clause: '3.2' },
+    ],
+  },
+};
+// Core's tests, all passing at the signed limits.
+const CORE_TESTS: { id: string; name: string; rule: string; value: number; expect: BandVerdict }[] =
+  [
+    { id: 'T1', name: 'R2 passes at 80 %', rule: 'R2', value: 80, expect: 'PASS' },
+    { id: 'T2', name: 'R2 passes at its limit, 85 %', rule: 'R2', value: 85, expect: 'PASS' },
+    { id: 'T3', name: 'R2 fails at 95 %', rule: 'R2', value: 95, expect: 'FAIL' },
+    { id: 'T4', name: 'R3 passes at 38 s', rule: 'R3', value: 38, expect: 'PASS' },
+    { id: 'T5', name: 'R3 is reviewed at 43 s', rule: 'R3', value: 43, expect: 'REVIEW' },
+    { id: 'T6', name: 'R3 fails at 50 s', rule: 'R3', value: 50, expect: 'FAIL' },
+  ];
+const studioRules = (): StudioRule[] =>
+  (ASSESSMENTS[0]?.verdicts ?? []).map((one) => ({
+    id: one.rule,
+    parameter: one.parameter,
+    type: one.type,
+    limits: one.limits ?? '',
+    ...structuredClone(BANDS[one.rule] ?? {}),
+  }));
+// A band rule's verdict for a value: the first band whose limit the value is within.
+const verdictOf = (rule: StudioRule | undefined, value: number): BandVerdict =>
+  rule?.bands?.find((band) => band.upTo === undefined || value <= band.upTo)?.verdict ?? 'FAIL';
+
+// Each entry type's group (Appendix B), given with the entry rather than stored in it.
+const groupOf = (type: string): LedgerGroup =>
+  type.startsWith('file.') || type === 'export'
+    ? 'evidence'
+    : type === 'approval.decision'
+      ? 'sign-off'
+      : type.startsWith('pack.')
+        ? 'packs'
+        : 'administration';
+
+// The ledger's hash (ledger.md): SHA-256 in hex of the fields as JSON with sorted keys.
+const sortedKeys = (value: unknown): unknown =>
+  value !== null && typeof value === 'object'
+    ? Object.fromEntries(
+        Object.entries(value)
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([key, inner]) => [key, sortedKeys(inner)]),
+      )
+    : value;
+const sha256 = async (text: string) => {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
+const PACK_HASHES: Record<string, string> = {
+  core: PACK.hash,
+  previous: 'a07c3e91d25b4f86c1e0937ab45d2c8f6e19b70d34a8c52e9f1b6d03c7a4e82b',
+  'batch-checks': '5e2b9c04a7f13d68e0b4c91f2a7d36e8b5c0f9142d6a3e7b80c1f45d9a2e63b7',
+  'document-checks': 'c39d1a76e04b25f8a9c3d6e17b2f40a85d93c6e1f07b4a28c5e9d03b6f1a74e2',
+  'dimension-checks': '8f4a2d61c9e03b75a1d8f46c2e9b03a7d5f16c84e2b9a07d3c6f15e8a04b29d6',
+};
+
+/** The installed packs: Core active, one ready, one without its approver, one failing a test. */
+const PACKS: Pack[] = [
+  {
+    id: 'core',
+    title: 'Core',
+    vocabulary: { subject: { one: 'Case', many: 'Cases' } },
+    kind: 'cross-sector',
+    version: PACK.version,
+    tier: 1,
+    signatures: { author: '4CE', approver: 'Asha Rao' },
+    tests: { passed: 6, failed: [] },
+    active: true,
+    dependencies: [],
+  },
+  {
+    id: 'batch-checks',
+    title: 'Batch checks',
+    vocabulary: {
+      subject: { one: 'Batch', many: 'Batches' },
+      roles: { reviewer: 'Release reviewer' },
+    },
+    kind: 'sector',
+    version: '0.3.0',
+    tier: 2,
+    signatures: { author: 'Example Labs', approver: 'Asha Rao' },
+    tests: { passed: 18, failed: [] },
+    active: false,
+    dependencies: ['core'],
+  },
+  {
+    id: 'document-checks',
+    title: 'Document checks',
+    vocabulary: {
+      subject: { one: 'Document', many: 'Documents' },
+      roles: { reviewer: 'Document checker' },
+    },
+    kind: 'sector',
+    version: '0.1.0',
+    tier: 2,
+    signatures: { author: 'Example Labs' },
+    tests: { passed: 9, failed: [] },
+    active: false,
+    dependencies: ['core'],
+  },
+  {
+    id: 'dimension-checks',
+    title: 'Dimension checks',
+    vocabulary: { subject: { one: 'Part', many: 'Parts' }, roles: { reviewer: 'Part checker' } },
+    kind: 'cross-sector',
+    version: '0.2.1',
+    tier: 3,
+    signatures: { author: 'Example Labs', approver: 'Asha Rao' },
+    tests: { passed: 11, failed: ['T3 · a limit with no unit'] },
+    active: false,
+    dependencies: ['core'],
   },
 ];
 
@@ -567,16 +928,7 @@ function closing(
           routing: ROUTING,
           skills: [],
           ledger: 1042,
-          deliverables: [
-            {
-              name: 'CASE-0142 answer.docx',
-              kind: 'docx',
-              size: 18_874,
-              hash: '9c2e5b8f1a4d7c0e3b6f9a2d5c8e1b4f7a0d3c6e9b2f5a8d1c4e7b0a3d6f9c2e',
-              classification: 'Internal',
-              state: 'ready',
-            },
-          ],
+          deliverables: [DELIVERABLE],
         },
       },
     },
@@ -901,9 +1253,17 @@ export function createFakeSource({
     stop: AbortController;
     decided?: boolean;
     drop?: number;
+    /** Who asked, for the approval queue. */
+    by?: { id: string; name: string };
+    gate?: Gate;
   };
   const runs = new Map<string, Kept>();
   const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
+  // This source's own packs, and the last ledger entry written (the stored run's is 1042).
+  const packs = structuredClone(PACKS);
+  let workingId = 'core';
+  const workingPack = () => packs.find((one) => one.id === workingId) ?? packs[0];
+  let lastEntry = 1042;
   // This source's own copy of the evidence, so a verification lasts until the page reloads.
   const evidence = structuredClone(EVIDENCE);
   const observation = (evidenceId: string, observationId: string) => {
@@ -1068,6 +1428,196 @@ export function createFakeSource({
   const ledger: LedgerEntry[] = [];
   const record = (action: string, target: string) =>
     ledger.unshift({ at: new Date(), by: user?.email ?? '', action, target });
+  // This source's own chain: the seeded entries, then each one it writes (a pack activated, a
+  // person's access changed), numbered after the last.
+  const chain: Unhashed[] = structuredClone(CHAIN_SEED);
+  const write = (
+    type: string,
+    refs: Record<string, string>,
+    more: Pick<Unhashed, 'run' | 'outputs'> = {},
+  ) => {
+    lastEntry += 1;
+    chain.push({
+      seq: lastEntry,
+      at: new Date().toISOString(),
+      type,
+      actor: user?.name ?? 'system',
+      refs,
+      ...more,
+    });
+    return lastEntry;
+  };
+  // The chain hashed as the ledger hashes it; the fake's own chain is intact by construction.
+  const ledgerView = async (): Promise<LedgerView> => {
+    const entries: LedgerRecord[] = [];
+    let prev = CHAIN_BEFORE;
+    for (const one of chain) {
+      const hash = await sha256(JSON.stringify(sortedKeys({ ...one, prev })));
+      entries.push({
+        ...structuredClone(one),
+        group: groupOf(one.type),
+        prev,
+        hash,
+        sealed: one.seq <= SIGNED,
+      });
+      prev = hash;
+    }
+    const signed = chain.find((one) => one.type === 'checkpoint');
+    return {
+      entries,
+      chain: { state: 'intact', to: lastEntry },
+      checkpoint: signed ? { seq: SIGNED, at: signed.at } : undefined,
+    };
+  };
+  // Pack Studio's drafts, by pack: their rules; the tests rerun and the changes are worked out
+  // against the base each time a draft is read.
+  const drafts = new Map<
+    string,
+    { base: { version: string; hash: string }; rules: StudioRule[] }
+  >();
+  // Versions signed by their author here, by pack, newest first.
+  const signedVersions = new Map<
+    string,
+    { version: string; hash: string; signers: string[]; ledger: number }[]
+  >();
+  const holds = (role: AccessRole) => {
+    const self = user ? accounts()[0] : undefined;
+    return self ? accessOf(self).roles.includes(role) : false;
+  };
+  const isPackAuthor = () => holds('pack-author');
+  // Who signed each version as its author, by `pack@version`, so they can't also approve it.
+  const versionAuthors = new Map<string, string>();
+  const baseRules = (packId: string) => (packId === 'core' ? studioRules() : []);
+  const draftOf = (packId: string): Draft | undefined => {
+    const kept = drafts.get(packId);
+    const pack = packs.find((one) => one.id === packId);
+    if (!kept || !pack) return undefined;
+    const tests = (packId === 'core' ? CORE_TESTS : []).map((one) => ({
+      ...one,
+      got: verdictOf(
+        kept.rules.find((rule) => rule.id === one.rule),
+        one.value,
+      ),
+    }));
+    const before = baseRules(packId);
+    const changes = kept.rules.flatMap((rule) =>
+      (rule.bands ?? []).flatMap((band, index) => {
+        const was = before.find((one) => one.id === rule.id)?.bands?.[index]?.upTo;
+        return was === band.upTo
+          ? []
+          : [
+              {
+                rule: rule.id,
+                what: `Band ${index + 1}'s limit`,
+                before: `${was ?? 'none'} ${rule.unit ?? ''}`.trim(),
+                after: `${band.upTo ?? 'none'} ${rule.unit ?? ''}`.trim(),
+              },
+            ];
+      }),
+    );
+    return structuredClone({
+      packId,
+      title: pack.title,
+      base: kept.base,
+      rules: kept.rules,
+      tests,
+      changes,
+    });
+  };
+  // A decided run's evidence pack, from its receipt and its entries in the chain (§7.16).
+  const evidencePackOf = (runId: string): EvidencePack | undefined => {
+    const events = runs.get(runId)?.events ?? [];
+    const decision = events.find((one) => one.type === 'decision');
+    const receipt = events.find((one) => one.type === 'receipt');
+    if (decision?.type !== 'decision' || receipt?.type !== 'receipt') return undefined;
+    const { deliverables = [], pack, routing = [], classification, model } = receipt.receipt;
+    const seqs = chain.filter((one) => one.run === runId).map((one) => one.seq);
+    const slice =
+      seqs.length > 1
+        ? `Entries ${seqs[0]} to ${seqs.at(-1)}`
+        : seqs.length
+          ? `Entry ${seqs[0]}`
+          : 'No entries yet';
+    return {
+      runId,
+      name: `${runId} evidence pack.zip`,
+      holds: [
+        { part: 'Deliverables', detail: deliverables.map((one) => one.name).join(', ') || 'None' },
+        { part: 'Ledger slice', detail: slice },
+        pack
+          ? { part: 'Rule pack', detail: `${pack.name}@${pack.version}`, hash: pack.hash }
+          : { part: 'Rule pack', detail: 'None' },
+        {
+          part: 'Models',
+          detail: [...new Set(routing.map((one) => one.model))].join(', ') || model,
+        },
+        {
+          part: 'Verification report',
+          detail: 'How each hash and signature in the pack checks out',
+        },
+        { part: 'Verifier', detail: 'Checks the pack without 4CE running' },
+      ],
+      classification,
+      // A stand-in size: the deliverables, and 64 KB for the rest.
+      size: deliverables.reduce((sum, one) => sum + one.size, 0) + 65_536,
+      policy:
+        decision.outcome === 'released'
+          ? { allowed: true }
+          : {
+              allowed: false,
+              policy: 'Released work only',
+              reason: 'This run was withheld, so nothing from it leaves 4CE.',
+            },
+    };
+  };
+  // Everyone with an account, the signed-in person first.
+  const accounts = (): AdminUser[] => [
+    ...(user ? [{ ...user, created: joined, lastActive: new Date() }] : []),
+    ...people,
+  ];
+  // Access roles and locks set on the users screen (WP-UI-15). Until set, a person's roles start
+  // from their account's role, which sign-in reads and these never change.
+  const access = new Map<string, { roles: AccessRole[]; locked: boolean }>();
+  const STARTING: Record<User['role'], AccessRole[]> = {
+    admin: ['admin'],
+    user: ['author'],
+    pending: [],
+  };
+  const accessOf = (one: AdminUser): UserAccess => {
+    const held = access.get(one.id);
+    return {
+      id: one.id,
+      name: one.name,
+      email: one.email,
+      roles: [...(held?.roles ?? STARTING[one.role])],
+      groups: groups.filter((group) => group.members.includes(one.id)).map((group) => group.name),
+      // The fake keeps no sign-ins, so a person's last activity stands in for their last sign-in.
+      lastSignIn: one.lastActive,
+      locked: held?.locked ?? false,
+    };
+  };
+  // A change keeps at least one unlocked Admin, and writes a numbered config.change entry.
+  const changeAccess = (id: string, change: { roles?: AccessRole[]; locked?: boolean }) => {
+    const everyone = accounts().map(accessOf);
+    const found = everyone.find((one) => one.id === id);
+    if (!found) throw new Error('No such person.');
+    const next = { ...found, ...change, roles: [...(change.roles ?? found.roles)] };
+    const admins = everyone
+      .map((one) => (one.id === id ? next : one))
+      .filter((one) => one.roles.includes('admin') && !one.locked);
+    if (admins.length === 0) {
+      throw new Error(
+        `${found.name} is the last unlocked Admin; make someone else an Admin first.`,
+      );
+    }
+    access.set(id, { roles: [...next.roles], locked: next.locked });
+    record('config.change', found.email);
+    const ledger = write('config.change', {
+      user: found.id,
+      change: change.roles ? 'roles' : 'lock',
+    });
+    return { person: next, ledger };
+  };
   const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const person = (name: string, email: string, role: User['role']): User => ({
     id: `u-${email}`,
@@ -1429,8 +1979,224 @@ export function createFakeSource({
       return chat && { ...chat, messages: chat.messages.map(answered) };
     },
     async listUsers() {
-      const self: AdminUser[] = user ? [{ ...user, created: joined, lastActive: new Date() }] : [];
-      return [...self, ...people.map((one) => ({ ...one }))];
+      return accounts().map((one) => ({ ...one }));
+    },
+    async listStudio() {
+      const approver = holds('pack-approver');
+      // Versions signed by their author alone wait for an approver.
+      const waiting = approver
+        ? [...signedVersions].flatMap(([packId, versions]) =>
+            versions
+              .filter((one) => one.signers.length === 1)
+              .map((one) => ({
+                packId,
+                title: packs.find((pack) => pack.id === packId)?.title ?? packId,
+                version: one.version,
+                author: one.signers[0],
+                ledger: one.ledger,
+              })),
+          )
+        : [];
+      if (!isPackAuthor()) return { packs: [], author: false, approver, waiting };
+      return {
+        author: true,
+        approver,
+        waiting,
+        packs: packs.map(({ id, title, version }) => {
+          const draft = draftOf(id);
+          return {
+            id,
+            title,
+            version,
+            ...(draft
+              ? {
+                  draft: {
+                    base: draft.base.version,
+                    changes: draft.changes.length,
+                    failing: draft.tests.filter((one) => one.got !== one.expect).length,
+                  },
+                }
+              : {}),
+          };
+        }),
+      };
+    },
+    async startDraft(packId) {
+      if (!isPackAuthor()) throw new Error('Pack Studio needs the Pack Author role.');
+      const pack = packs.find((one) => one.id === packId);
+      if (!pack) throw new Error('That pack is not installed.');
+      if (!drafts.has(packId))
+        drafts.set(packId, {
+          base: { version: pack.version, hash: PACK_HASHES[packId] ?? PACK.hash },
+          rules: baseRules(packId),
+        });
+      const draft = draftOf(packId);
+      if (!draft) throw new Error('That pack is not installed.');
+      return draft;
+    },
+    async getDraft(packId) {
+      return draftOf(packId);
+    },
+    // A draft becomes a version signed by its author only when it changed and every test passes.
+    // The ledger has no documented type for the signature yet: `pack.sign` is the fake's proposal.
+    async signDraft(packId, version) {
+      if (!isPackAuthor()) throw new Error('Pack Studio needs the Pack Author role.');
+      const draft = draftOf(packId);
+      if (!draft) throw new Error('There is no draft of that pack.');
+      if (!draft.changes.length) throw new Error('Nothing changed, so there is nothing to sign.');
+      const failing = draft.tests.filter((one) => one.got !== one.expect).map((one) => one.id);
+      if (failing.length) {
+        const named =
+          failing.length > 1
+            ? `${failing.slice(0, -1).join(', ')} and ${failing.at(-1)} fail`
+            : `${failing[0]} fails`;
+        throw new Error(`${named}, so the draft can't be signed.`);
+      }
+      const chosen = version.trim();
+      const parts = /^(\d+)\.(\d+)\.(\d+)$/.exec(chosen)?.slice(1).map(Number);
+      if (!parts) throw new FieldError('version', 'A version is three numbers, like 1.1.0.');
+      const base = draft.base.version.split('.').map(Number);
+      const first = parts.findIndex((one, index) => one !== base[index]);
+      if (first < 0 || parts[first] < base[first])
+        throw new FieldError('version', `The new version must come after ${draft.base.version}.`);
+      const hash = await sha256(
+        JSON.stringify(sortedKeys({ packId, version: chosen, rules: draft.rules })),
+      );
+      const ledger = write(
+        'pack.sign',
+        { pack: packId, version: chosen, role: 'author' },
+        { outputs: hash },
+      );
+      const signed = { version: chosen, hash, signers: [user?.name ?? 'system'], ledger };
+      signedVersions.set(packId, [signed, ...(signedVersions.get(packId) ?? [])]);
+      if (user) versionAuthors.set(`${packId}@${chosen}`, user.id);
+      drafts.delete(packId);
+      return { version: chosen, hash, ledger };
+    },
+    // The approver's signature makes a version installable (§7.1); its author can't give it.
+    async approveVersion(packId, version) {
+      if (!holds('pack-approver'))
+        throw new Error('Approving a version needs the Pack Approver role.');
+      const found = signedVersions.get(packId)?.find((one) => one.version === version);
+      if (!found || found.signers.length > 1)
+        throw new Error("That version isn't waiting for an approver.");
+      if (versionAuthors.get(`${packId}@${version}`) === user?.id)
+        throw new Error("Its author can't also approve it.");
+      found.signers.push(user?.name ?? 'system');
+      const ledger = write(
+        'pack.sign',
+        { pack: packId, version, role: 'approver' },
+        { outputs: found.hash },
+      );
+      return { ledger };
+    },
+    // One band's limit; it has to sit between its neighbours', so the bands never overlap or
+    // leave a gap.
+    async setBandLimit(packId, ruleId, band, upTo) {
+      const kept = drafts.get(packId);
+      if (!kept) throw new Error('There is no draft of that pack.');
+      const bands = kept.rules.find((one) => one.id === ruleId)?.bands;
+      if (!bands) throw new Error("Only a band rule's limits change here.");
+      if (band < 0 || band >= bands.length - 1)
+        throw new Error('The last band has no limit: it covers the rest.');
+      if (!Number.isFinite(upTo)) throw new FieldError('upTo', 'A limit must be a number.');
+      const unit = kept.rules.find((one) => one.id === ruleId)?.unit;
+      const shown = (limit: number) => [limit, unit].filter(Boolean).join(' ');
+      const below = bands[band - 1]?.upTo;
+      const above = bands[band + 1]?.upTo;
+      if (below !== undefined && upTo <= below)
+        throw new FieldError('upTo', `A limit must be above the band before's, ${shown(below)}.`);
+      if (above !== undefined && upTo >= above)
+        throw new FieldError('upTo', `A limit must be below the next band's, ${shown(above)}.`);
+      bands[band] = { ...bands[band], upTo };
+      const draft = draftOf(packId);
+      if (!draft) throw new Error('There is no draft of that pack.');
+      return draft;
+    },
+    async getEvidencePack(runId) {
+      return evidencePackOf(runId);
+    },
+    // The zip is the backend's (§7.16); the fake gives its file card, hashing the manifest.
+    async exportEvidencePack(runId) {
+      const pack = evidencePackOf(runId);
+      if (!pack) throw new Error('This run has not been decided yet.');
+      if (!pack.policy.allowed) throw new Error(pack.policy.reason);
+      const hash = await sha256(JSON.stringify(sortedKeys(pack)));
+      const ledger = write('export', {}, { run: runId, outputs: hash });
+      const { name, size, classification } = pack;
+      return { file: { name, kind: 'zip', size, hash, classification, state: 'ready' }, ledger };
+    },
+    async listLedger() {
+      return ledgerView();
+    },
+    // A release's fingerprint is on its receipt; its decision's entry is where it was recorded.
+    async verifyRelease(fingerprint, at) {
+      const view = await ledgerView();
+      if (view.chain.state === 'unchecked') return { fingerprint, result: 'unchecked' };
+      for (const [runId, run] of runs) {
+        const receipt = run.events.find((one) => one.type === 'receipt');
+        if (receipt?.type !== 'receipt' || receipt.receipt.fingerprint !== fingerprint) continue;
+        const entry = view.entries.find(
+          (one) =>
+            one.type === 'approval.decision' &&
+            one.run === runId &&
+            one.refs.outcome === 'released',
+        );
+        if (!entry || (at !== undefined && entry.seq !== at)) continue;
+        const subject = CASES.cases.find((one) => one.id === entry.case)?.identifier;
+        return {
+          fingerprint,
+          result: 'released',
+          entry: entry.seq,
+          chain: view.chain,
+          checkpoint: view.checkpoint,
+          ...(user ? { release: { runId, subject, approver: entry.actor, at: entry.at } } : {}),
+        };
+      }
+      return { fingerprint, result: 'unknown' };
+    },
+    // A run waiting at the gate is a pending approval for a Reviewer, asked for by its starter.
+    async listApprovals() {
+      const self = user ? accounts()[0] : undefined;
+      const roles = self ? accessOf(self).roles : [];
+      const approvals = [...runs.values()]
+        .filter((run) => !run.finished && !run.decided && run.events.at(-1)?.type === 'sign-off')
+        .map((run): Approval => {
+          const mine = run.by !== undefined && run.by.id === user?.id;
+          return {
+            runId: run.id,
+            question: run.question,
+            pack: { name: PACK.name, version: PACK.version },
+            gateRole: 'reviewer',
+            requestedBy: run.by?.name ?? '',
+            since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
+            state: run.gate?.authority
+              ? 'higher-role'
+              : run.gate?.approvedBy?.length
+                ? 'second-person'
+                : 'pending',
+            higherRole: run.gate?.authority?.role,
+            // Not the person's to decide when they started it under maker-checker, already gave
+            // the first of two approvals, or an authority rule routed it to a higher role.
+            forMe:
+              roles.includes('reviewer') &&
+              !(run.gate?.makerChecker && mine) &&
+              !run.gate?.approvedBy?.some((one) => one.id === user?.id) &&
+              !run.gate?.authority,
+            mine,
+          };
+        })
+        .sort((a, b) => a.since.localeCompare(b.since));
+      return { approvals, roles };
+    },
+    async listAccess() {
+      return accounts().map(accessOf);
+    },
+    async setAccessRoles(id, roles) {
+      return changeAccess(id, { roles });
+    },
+    async setLocked(id, locked) {
+      return changeAccess(id, { locked });
     },
     async addUser({ name, email, role }) {
       const taken = [user?.email ?? '', ...people.map((one) => one.email)];
@@ -1888,6 +2654,27 @@ export function createFakeSource({
     },
     async ask(chatId, question) {
       const run = keep({ id: crypto.randomUUID(), chatId, question, events: [], finished: false });
+      if (user) run.by = { id: user.id, name: user.name };
+      // Standing in for the policy engine (§7.4): §4.5 makes maker-checker always-on at tier 3;
+      // the fake turns it on from tier 2, so the demo's second sector pack needs a second person.
+      if (run.by)
+        run.gate = {
+          role: 'reviewer',
+          startedBy: run.by,
+          makerChecker: workingPack().tier >= 2,
+          // As for its other demo runs, the question picks the rest: one asking for two people
+          // plays under the two-person rule; one about the batch size carries the stored run's
+          // authority result (R7), routing the approval to a higher role.
+          ...(/two people/i.test(question) ? { approvedBy: [] } : {}),
+          ...(/batch size/i.test(question) ? { authority: ASSESSMENTS[0]?.authority } : {}),
+        };
+      const gate = run.gate;
+      const gated = (steps: Step[]) =>
+        steps.map((step) =>
+          gate && step.event.type === 'sign-off'
+            ? { ...step, event: { ...step.event, request: { ...step.event.request, gate } } }
+            : step,
+        );
       runs.set(run.id, run);
       // The question and its answer stay with the chat; getChat fills the answer in from the run.
       const at = new Date();
@@ -1904,9 +2691,126 @@ export function createFakeSource({
       // run error card can be seen without a backend.
       if (/server down/i.test(question)) void play(run, failing());
       // A question about rounding plays a run the Challenger sends back once.
-      else if (/rounded/i.test(question)) void play(run, replanned());
-      else void play(run, script());
+      else if (/rounded/i.test(question)) void play(run, gated(replanned()));
+      else void play(run, gated(script()));
       return run.id;
+    },
+    async listPacks() {
+      return structuredClone(packs);
+    },
+    async getPack(id) {
+      const found = packs.find((one) => one.id === id);
+      if (!found) return undefined;
+      // Core's detail is what the stored run used: its rules, its calculations and its hash.
+      const core = found.id === 'core';
+      const assessment = ASSESSMENTS[0];
+      const signers = [found.signatures.author, found.signatures.approver].filter(
+        (one): one is string => Boolean(one),
+      );
+      return structuredClone({
+        ...found,
+        locales: ['en', 'hi'],
+        profile: core ? 'Small' : 'Medium',
+        hash: PACK_HASHES[found.id] ?? PACK.hash,
+        rules: core
+          ? (assessment?.verdicts ?? []).map((one) => ({
+              id: one.rule,
+              parameter: one.parameter,
+              limits: one.limits ?? '',
+              clause: one.clause,
+              effective: '2026-10-01',
+              lastFired: hoursAgo(1.99).toISOString(),
+            }))
+          : [],
+        calculators: core
+          ? (assessment?.calculations ?? []).map((one) => ({
+              name: one.name,
+              inputs: one.inputs.map((input) => input.name),
+              output: one.output.unit ?? '',
+            }))
+          : [],
+        versions: [
+          // Versions signed in Pack Studio here, newest first, then the ones the pack came with.
+          ...(signedVersions.get(found.id) ?? []),
+          ...(core
+            ? [
+                { version: '1.0.0', hash: PACK.hash, signers, ledger: 1001 },
+                { version: '0.9.0', hash: PACK_HASHES.previous ?? PACK.hash, signers, ledger: 980 },
+              ]
+            : [
+                {
+                  version: found.version,
+                  hash: PACK_HASHES[found.id] ?? PACK.hash,
+                  signers,
+                  ledger: 1010,
+                },
+              ]),
+        ],
+      });
+    },
+    async setPackActive(id, active) {
+      const found = packs.find((one) => one.id === id);
+      if (!found) throw new Error('That pack is not installed.');
+      if (active) {
+        if (!found.signatures.approver)
+          throw new Error(`${found.title} has no approver's signature, so it can't be trusted.`);
+        if (found.tests.failed.length)
+          throw new Error(`${found.title} fails its test ${found.tests.failed.join(', ')}.`);
+        const missing = found.dependencies.filter(
+          (needed) => !packs.some((one) => one.id === needed && one.active),
+        );
+        if (missing.length)
+          throw new Error(`${found.title} needs ${missing.join(', ')} active first.`);
+      }
+      found.active = active;
+      const ledger = write(active ? 'pack.activate' : 'pack.deactivate', {
+        pack: found.id,
+        version: found.version,
+      });
+      return { pack: structuredClone(found), ledger };
+    },
+    async getWorkingPack() {
+      const found = workingPack();
+      if (!found) throw new Error('No pack is installed.');
+      return structuredClone(found);
+    },
+    async setWorkingPack(id) {
+      const found = packs.find((one) => one.id === id);
+      if (!found) throw new Error('That pack is not installed.');
+      if (!found.active) throw new Error(`${found.title} is not active.`);
+      workingId = id;
+      return structuredClone(found);
+    },
+    async getSovereignty() {
+      // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.
+      return {
+        external: 0,
+        sampledAt: new Date().toISOString(),
+        canary: { result: 'blocked', at: hoursAgo(0.5).toISOString() },
+        audit: [
+          { surface: "4CE's configuration", verdict: 'PASS' },
+          { surface: 'Connectors', verdict: 'PASS' },
+          { surface: 'Installed packs', verdict: 'PASS' },
+          { surface: "Bundled services' silence settings", verdict: 'PASS' },
+        ],
+        auditedAt: hoursAgo(1).toISOString(),
+        defaultDeny: true,
+        connectors: [],
+      };
+    },
+    async listCases() {
+      // The pack names its subject: the list takes the working pack's word.
+      return structuredClone({
+        ...CASES,
+        subject: workingPack()?.vocabulary.subject ?? CASES.subject,
+      });
+    },
+    async getCase(id) {
+      const summary = CASES.cases.find((one) => one.id === id);
+      const detail = CASE_DETAIL[id];
+      if (!summary || !detail) return undefined;
+      const { identifier, type, pack } = summary;
+      return structuredClone({ id, identifier, type, pack, ...detail });
     },
     async getAssessment(runId) {
       const found = ASSESSMENTS.find((one) => one.runId === runId);
@@ -1974,6 +2878,24 @@ export function createFakeSource({
       if (!run || run.finished || run.decided || run.events.at(-1)?.type !== 'sign-off')
         throw new Error('This run is not waiting for sign-off.');
       if (reason !== undefined && !reason.trim()) throw new Error('A return needs a reason.');
+      const gate = run.gate;
+      if (outcome === 'released' && gate) {
+        if (gate.authority) throw new Error(`This needs a higher role: ${gate.authority.role}.`);
+        if (gate.makerChecker && gate.startedBy.id === user?.id)
+          throw new Error('You started this run, so someone else must approve it.');
+        if (gate.approvedBy && user) {
+          if (gate.approvedBy.some((one) => one.id === user?.id))
+            throw new Error('You approved this once; a second person must approve it.');
+          if (gate.approvedBy.length === 0) {
+            // The first of two approvals: the run stays at the gate and says who approved.
+            run.gate = { ...gate, approvedBy: [{ id: user.id, name: user.name }] };
+            const last = run.events.at(-1);
+            if (last?.type === 'sign-off')
+              append(run, { type: 'sign-off', request: { ...last.request, gate: run.gate } });
+            return;
+          }
+        }
+      }
       run.decided = true;
       const why = outcome === 'withheld' ? reason?.trim() : undefined;
       const seconds = working(run.events);

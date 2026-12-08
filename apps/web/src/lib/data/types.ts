@@ -102,6 +102,132 @@ export interface Assessment {
   authority?: AuthorityResult;
 }
 
+/** A case in the list: its subject's identifier and type, the pack, and where it stands. */
+export interface CaseSummary {
+  id: string;
+  /** The subject's identifier, as the pack names it. */
+  identifier: string;
+  /** The subject's type, from the pack. */
+  type: string;
+  pack: { name: string; version: string };
+  /** The latest verdict over its evidence, once rules have run. */
+  verdict?: RuleVerdict['verdict'];
+  /** A run on it is waiting for sign-off. */
+  awaiting: boolean;
+  /** Its last activity (an ISO time). */
+  activity: string;
+}
+
+/** The cases, newest activity first, and the pack's word for their subject. */
+export interface CaseList {
+  subject: { one: string; many: string };
+  cases: CaseSummary[];
+}
+
+/** Something that happened on a case, for its timeline. */
+export interface CaseEvent {
+  /** When (an ISO time). */
+  at: string;
+  kind: 'evidence' | 'run' | 'verdict' | 'approval';
+  /** What happened, in a line. */
+  text: string;
+  /** The run or evidence it points at, to open it. */
+  runId?: string;
+  evidenceId?: string;
+}
+
+/** An observation on a case: where it was read, what it says, and how a rule judged it. */
+export interface CaseObservation {
+  evidenceId: string;
+  /** Its box: the observation's number in its evidence. */
+  index: number;
+  parameter: string;
+  value: string;
+  unit?: string;
+  /** The rule that judged it and its verdict, once rules have run on it. */
+  rule?: string;
+  verdict?: RuleVerdict['verdict'];
+}
+
+/** A case: its subject and attributes, what happened on it, its evidence and its runs. */
+export interface Case {
+  id: string;
+  identifier: string;
+  type: string;
+  pack: { name: string; version: string };
+  /** The subject's attributes, as the pack names them. */
+  attributes: { label: string; value: string }[];
+  /** Newest first. */
+  timeline: CaseEvent[];
+  /** Each piece: its name, the `<Document kind>` it was read as, its pages, observations read. */
+  evidence: { id: string; name: string; kind: string; pages: number; observations: number }[];
+  runs: { id: string; question: string; outcome?: 'released' | 'withheld'; at: string }[];
+  /** What was read across its evidence, with the rule and verdict on each. */
+  observations: CaseObservation[];
+  /** Its deliverables, as file cards. */
+  deliverables: FileInfo[];
+}
+
+/** What the egress monitor, the canary and the surface audit say about anything leaving. */
+export interface Sovereignty {
+  /** External connections counted; absent when the egress monitor isn't running. */
+  external?: number;
+  /** When the monitor last sampled (an ISO time). */
+  sampledAt?: string;
+  /** The canary's last run: blocked, or it reached the outside. */
+  canary: { result: 'blocked' | 'reached'; at: string };
+  /** Each surface audited, with its verdict and, when it fails, why. */
+  audit: { surface: string; verdict: 'PASS' | 'FAIL'; detail?: string }[];
+  auditedAt: string;
+  /** Outbound traffic is denied unless a rule allows it. */
+  defaultDeny: boolean;
+  /** Connectors and the web broker switched on, with where each may reach. */
+  connectors: { name: string; destinations: string[] }[];
+}
+
+/** An installed pack: what it is, whether it can be trusted, and whether it is active. */
+export interface Pack {
+  id: string;
+  title: string;
+  kind: 'sector' | 'cross-sector';
+  version: string;
+  /** The risk tier its rules run at. */
+  tier: 1 | 2 | 3;
+  /** Who signed it as its author, and as its approver. */
+  signatures: { author?: string; approver?: string };
+  /** Its tests: how many passed, and the names of any failing. */
+  tests: { passed: number; failed: string[] };
+  active: boolean;
+  /** The ids of the packs it needs. */
+  dependencies: string[];
+  /** The words its screens use: its word for the subject, and its names for some roles. */
+  vocabulary: {
+    subject: { one: string; many: string };
+    /** Its names for any core access roles it renames, such as its `<Gate role>` for Reviewer. */
+    roles?: Partial<Record<AccessRole, string>>;
+  };
+}
+
+/** One pack in full: its manifest, rules, calculators and versions. */
+export interface PackDetail extends Pack {
+  locales: string[];
+  /** The smallest hardware profile it runs on. */
+  profile: string;
+  hash: string;
+  rules: {
+    id: string;
+    parameter: string;
+    limits: string;
+    clause: string;
+    /** When the rule took effect (an ISO date), and when it last decided a run. */
+    effective: string;
+    lastFired?: string;
+  }[];
+  calculators: { name: string; inputs: string[]; output: string }[];
+  /** Each signed version, newest first, with its hash, signers and ledger position. */
+  versions: { version: string; hash: string; signers: string[]; ledger: number }[];
+}
+
 /** A piece of evidence as read: its pages and what was read off them. */
 export interface Evidence {
   id: string;
@@ -137,6 +263,21 @@ export interface SignOffRequest {
   checks: { label: string; verdict: 'pass' | 'review' | 'fail'; cites?: number[] }[];
   /** Present when this draft is a later try after a send-back. */
   revision?: Revision;
+  /** Who may approve and why. */
+  gate?: Gate;
+}
+
+/** Who may approve a run at the gate, and why (web-screens.md, the sign-off panel's M2 states). */
+export interface Gate {
+  /** The core role that must decide; screens show the working pack's name for it. */
+  role: AccessRole;
+  startedBy: { id: string; name: string };
+  /** The run's starter may not approve it. */
+  makerChecker: boolean;
+  /** Under the two-person rule, who has approved so far; a second person's approval releases. */
+  approvedBy?: { id: string; name: string }[];
+  /** An authority rule's result, routing the approval to a higher role. */
+  authority?: AuthorityResult;
 }
 
 /** A file a run produced or a person added, as a file card shows it. */
@@ -248,6 +389,176 @@ export interface AdminUser extends User {
   lastActive: Date;
   /** The default picture or initials drawn from the name. */
   avatar?: 'default' | 'initials';
+}
+
+/** The plan's access roles (§7.3); packs rename them, and the screens show the pack's name. */
+export type AccessRole =
+  | 'admin'
+  | 'author'
+  | 'reviewer'
+  | 'viewer'
+  | 'auditor'
+  | 'pack-author'
+  | 'pack-approver'
+  | 'skill-approver';
+
+/** A person as the users and roles screen shows them (web-screens.md, /admin/users). */
+export interface UserAccess {
+  id: string;
+  name: string;
+  email: string;
+  roles: AccessRole[];
+  /** The names of the groups they are in. */
+  groups: string[];
+  lastSignIn?: Date;
+  /** A locked person can't sign in. */
+  locked: boolean;
+}
+
+/** A pending approval as the queue shows it (web-screens.md, /approvals). */
+export interface Approval {
+  runId: string;
+  /** What is waiting: the run's question, and its subject's identifier when there is one. */
+  question: string;
+  subject?: string;
+  pack: { name: string; version: string };
+  classification?: string;
+  /** The core role that must decide; screens show the working pack's name for it. */
+  gateRole: AccessRole;
+  requestedBy: string;
+  /** When the run reached the gate (an ISO time). */
+  since: string;
+  state: 'pending' | 'second-person' | 'higher-role';
+  /** The higher role an authority rule routed it to. */
+  higherRole?: string;
+  /** The signed-in person holds the gate role, so it's theirs to decide. */
+  forMe: boolean;
+  /** The signed-in person asked for it. */
+  mine: boolean;
+}
+
+/** The approvals the signed-in person may see, oldest first, and the access roles checked. */
+export interface ApprovalQueue {
+  approvals: Approval[];
+  roles: AccessRole[];
+}
+
+/** The ledger's entry groups (master plan, Appendix B), by which its page filters. */
+export type LedgerGroup =
+  'run' | 'decisions' | 'calls' | 'evidence' | 'sign-off' | 'packs' | 'skills' | 'administration';
+
+/** One ledger entry as the ledger page shows it (docs/architecture/ledger.md, Entries). */
+export interface LedgerRecord {
+  seq: number;
+  /** UTC time with milliseconds. */
+  at: string;
+  /** One of the ledger's entry types, such as `approval.decision` or `checkpoint`. */
+  type: string;
+  group: LedgerGroup;
+  /** Who acted: a person's name, or `system`. */
+  actor: string;
+  run?: string;
+  case?: string;
+  /** SHA-256 of what went in and of what came out, when the entry records one. */
+  inputs?: string;
+  outputs?: string;
+  /** Short named strings: ids, reasons, times. */
+  refs: Record<string, string>;
+  /** The previous entry's hash, and this entry's. */
+  prev: string;
+  hash: string;
+  /** A signed checkpoint covers it. */
+  sealed: boolean;
+}
+
+/** The ledger as its page reads it: the latest entries in order, the chain's state, the checkpoint. */
+export interface LedgerView {
+  entries: LedgerRecord[];
+  chain: { state: 'intact'; to: number } | { state: 'broken'; at: number } | { state: 'unchecked' };
+  /** The latest signed checkpoint: the entry it signed, and when. */
+  checkpoint?: { seq: number; at: string };
+}
+
+/** A decided run's evidence pack, as its export dialog shows it (web-screens.md, §7.16). */
+export interface EvidencePack {
+  runId: string;
+  /** The zip's name. */
+  name: string;
+  /** What it holds: each part, what it is, and its hash when it has one. */
+  holds: { part: string; detail: string; hash?: string }[];
+  classification?: string;
+  /** Its size in bytes. */
+  size: number;
+  /** The policy's decision on exporting it. */
+  policy: { allowed: true } | { allowed: false; policy: string; reason: string };
+}
+
+/** A release looked up by its fingerprint (web-screens.md, /verify/[fingerprint]). */
+export interface Verification {
+  fingerprint: string;
+  /** Released and unchanged, no record of it, or the ledger couldn't be checked. */
+  result: 'released' | 'unknown' | 'unchecked';
+  /** The release's ledger entry, and the chain checked from it. */
+  entry?: number;
+  chain?: { state: 'intact'; to: number } | { state: 'broken'; at: number };
+  /** The latest signed checkpoint: the entry it signed, and when. */
+  checkpoint?: { seq: number; at: string };
+  /** For a signed-in person: the run, its subject, who approved it and when. */
+  release?: { runId: string; subject?: string; approver: string; at: string };
+}
+
+/** A verdict a band gives, or a test expects. */
+export type BandVerdict = 'PASS' | 'REVIEW' | 'FAIL';
+
+/** A rule as Pack Studio shows it (web-screens.md, /studio/[packId]); v1 edits band rules. */
+export interface StudioRule {
+  id: string;
+  parameter: string;
+  /** band, enum, presence, expression, date or authority. */
+  type: string;
+  unit?: string;
+  /** How it reads, as written. */
+  limits: string;
+  /**
+   * A band rule's bands, in order: each covers the values up to its limit, and the last, with no
+   * limit, the rest; each gives a verdict, with its clause and disposition.
+   */
+  bands?: { upTo?: number; verdict: BandVerdict; clause: string; disposition?: string }[];
+}
+
+/** One of a pack's tests: a value for a rule, the verdict it should get and the one it got. */
+export interface PackTest {
+  id: string;
+  name: string;
+  rule: string;
+  value: number;
+  expect: BandVerdict;
+  got: BandVerdict;
+}
+
+/** A pack's draft: its base version, its rules and tests, and what changed against the base. */
+export interface Draft {
+  packId: string;
+  title: string;
+  base: { version: string; hash: string };
+  rules: StudioRule[];
+  tests: PackTest[];
+  changes: { rule: string; what: string; before: string; after: string }[];
+}
+
+/** Pack Studio's home: the packs the person may author, and whether they hold Pack Author. */
+export interface StudioHome {
+  packs: {
+    id: string;
+    title: string;
+    /** The signed version, and any open draft: its base, how many changes, how many failing. */
+    version: string;
+    draft?: { base: string; changes: number; failing: number };
+  }[];
+  author: boolean;
+  /** Whether the person holds Pack Approver, and the versions waiting for an approver. */
+  approver: boolean;
+  waiting: { packId: string; title: string; version: string; author: string; ledger: number }[];
 }
 
 /** One admin change, kept so every change can be traced (who, what, to whom). */
@@ -647,6 +958,50 @@ export interface DataSource {
   activeUsers(): Promise<number>;
   /** Everyone with an account, the signed-in admin first (admin only). */
   listUsers(): Promise<AdminUser[]>;
+  /** The packs the signed-in person may author, with their drafts (Pack Studio's home). */
+  listStudio(): Promise<StudioHome>;
+  /** Starts a draft from a pack's signed version; refused without the Pack Author role. */
+  startDraft(packId: string): Promise<Draft>;
+  /** A pack's open draft, or undefined. */
+  getDraft(packId: string): Promise<Draft | undefined>;
+  /**
+   * Changes one band's limit in a draft, giving the draft back with its tests rerun. A limit that
+   * isn't a number or doesn't sit between its neighbours' is refused as a `FieldError`.
+   */
+  setBandLimit(packId: string, ruleId: string, band: number, upTo: number): Promise<Draft>;
+  /**
+   * Signs a draft whose tests all pass as a new version by its author, giving its version, hash
+   * and ledger entry; refused when nothing changed or a test fails. A version that isn't three
+   * numbers or doesn't come after the base is refused as a `FieldError`.
+   */
+  signDraft(
+    packId: string,
+    version: string,
+  ): Promise<{ version: string; hash: string; ledger: number }>;
+  /**
+   * Adds a Pack Approver's signature to a version its author signed, making it installable, and
+   * gives the ledger entry; refused without the role, from its author, or for a version not waiting.
+   */
+  approveVersion(packId: string, version: string): Promise<{ ledger: number }>;
+  /** Looks a release up by its fingerprint, at the ledger position its code carries if given. */
+  verifyRelease(fingerprint: string, at?: number): Promise<Verification>;
+  /** A decided run's evidence pack, or undefined for a run not yet decided. */
+  getEvidencePack(runId: string): Promise<EvidencePack | undefined>;
+  /** Builds the pack, writing an `export` ledger entry; a denied export is refused, saying why. */
+  exportEvidencePack(runId: string): Promise<{ file: FileInfo; ledger: number }>;
+  /** The ledger's latest entries, the chain's state and the latest checkpoint. */
+  listLedger(): Promise<LedgerView>;
+  /** The pending approvals the signed-in person may see, oldest first (the approval queue). */
+  listApprovals(): Promise<ApprovalQueue>;
+  /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */
+  listAccess(): Promise<UserAccess[]>;
+  /**
+   * Sets a person's access roles, giving them back with the `config.change` ledger entry written.
+   * Taking Admin from the last unlocked Admin is refused, saying why.
+   */
+  setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger: number }>;
+  /** Locks or unlocks a person, as setAccessRoles does; locking the last unlocked Admin is refused. */
+  setLocked(id: string, locked: boolean): Promise<{ person: UserAccess; ledger: number }>;
   /** The password goes only to the backend: never logged, stored or put in a URL. */
   addUser(person: {
     name: string;
@@ -896,6 +1251,25 @@ export interface DataSource {
   getRun(id: string): Promise<Run | undefined>;
   /** A piece of evidence with its pages and observations, or undefined. */
   getEvidence(id: string): Promise<Evidence | undefined>;
+  /** The cases, newest activity first, with the pack's word for their subject. */
+  listCases(): Promise<CaseList>;
+  /** What the egress monitor, the canary and the surface audit say now. */
+  getSovereignty(): Promise<Sovereignty>;
+  /** The installed packs. */
+  listPacks(): Promise<Pack[]>;
+  /** One pack in full, or undefined. */
+  getPack(id: string): Promise<PackDetail | undefined>;
+  /**
+   * Activates or deactivates a pack, giving it back with the ledger entry written. Activating one
+   * without its approver's signature, with a failing test or a missing dependency is refused.
+   */
+  setPackActive(id: string, active: boolean): Promise<{ pack: Pack; ledger: number }>;
+  /** The working pack, whose words the screens use. */
+  getWorkingPack(): Promise<Pack>;
+  /** Makes an active pack the working pack; an inactive one is refused. */
+  setWorkingPack(id: string): Promise<Pack>;
+  /** A case with its history, or undefined. */
+  getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */
   getAssessment(runId: string): Promise<Assessment | undefined>;
   /** Accepts an observation as read, recording who and when; an earlier record stays. */

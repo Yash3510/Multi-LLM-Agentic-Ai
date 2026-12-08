@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
@@ -189,17 +190,18 @@ describe('fake source', () => {
     const assessment = await source.getAssessment('run-0142');
     expect(assessment?.pack).toMatchObject({ name: 'Core', version: '1.0.0' });
     expect(assessment?.verdicts.map((one) => [one.rule, one.parameter, one.verdict])).toEqual([
-      ['R1', 'Ratio', 'PASS'],
-      ['R2', 'Duration', 'REVIEW'],
-      ['R3', 'Temperature', 'PASS'],
-      ['R4', 'Checked on', 'PASS'],
-      ['R5', 'Signature', 'NO DATA'],
+      ['R2', 'Ratio', 'PASS'],
+      ['R3', 'Duration', 'REVIEW'],
+      ['R4', 'Temperature', 'PASS'],
+      ['R5', 'Checked on', 'PASS'],
+      ['R6', 'Signature', 'NO DATA'],
     ]);
     expect(assessment?.verdicts[0]).toMatchObject({
       value: '82.5',
       unit: '%',
       observation: { evidenceId: 'ev-0142-2', index: 2 },
-      clause: '1.1',
+      clause: '2.1',
+      limits: 'Up to 85 %',
     });
     expect(assessment?.verdicts[4]?.value).toBeUndefined();
     expect(await source.getAssessment('run-demo')).toBeUndefined();
@@ -209,7 +211,7 @@ describe('fake source', () => {
     const source = createFakeSource({ pace: 0 });
     const assessment = await source.getAssessment('run-0142');
     expect(assessment?.calculations?.map((one) => [one.name, one.output])).toEqual([
-      ['Margin to the upper limit', { value: '7.5', unit: '%' }],
+      ['Margin to the limit', { value: '2.5', unit: '%' }],
       ['Duration in minutes', { value: '0.7', unit: 'min' }],
     ]);
     expect(assessment?.calculations?.[1]?.steps).toEqual([
@@ -218,11 +220,140 @@ describe('fake source', () => {
       'minutes = 0.7 min',
     ]);
     expect(assessment?.authority).toMatchObject({
-      rule: 'R6',
+      rule: 'R7',
       row: 'Up to 10,000 units: Approver',
-      clause: '6.2',
+      clause: '7.2',
       role: 'Approver',
     });
+  });
+
+  it("lists its cases, newest activity first, in the pack's word for them", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const list = await source.listCases();
+    expect(list.subject).toEqual({ one: 'Case', many: 'Cases' });
+    expect(list.cases.map((one) => [one.identifier, one.verdict, one.awaiting])).toEqual([
+      ['CASE-0143', undefined, true],
+      ['CASE-0142', 'REVIEW', false],
+      ['CASE-0141', 'PASS', false],
+    ]);
+    expect(list.cases[1]).toMatchObject({
+      type: 'Batch',
+      pack: { name: 'Core', version: '1.0.0' },
+    });
+  });
+
+  it('gives a case with its timeline newest first, its evidence and runs, and none for an unknown id', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const found = await source.getCase('case-0142');
+    expect(found).toMatchObject({ identifier: 'CASE-0142', type: 'Batch', pack: { name: 'Core' } });
+    expect(found?.timeline.map((one) => one.kind)).toEqual([
+      'approval',
+      'verdict',
+      'run',
+      'evidence',
+    ]);
+    const times = found?.timeline.map((one) => Date.parse(one.at)) ?? [];
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    expect(found?.evidence).toEqual([
+      {
+        id: 'ev-0142-2',
+        name: 'CASE-0142 second batch report',
+        kind: 'Batch report',
+        pages: 2,
+        observations: 5,
+      },
+    ]);
+    expect(found?.runs.map((one) => [one.id, one.outcome])).toEqual([['run-0142', 'released']]);
+    expect(await source.getCase('case-0141')).toMatchObject({
+      identifier: 'CASE-0141',
+      evidence: [],
+      runs: [],
+    });
+    expect(await source.getCase('nope')).toBeUndefined();
+  });
+
+  it("gives CASE-0142's observations with the rule and verdict on each, and its deliverables", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const found = await source.getCase('case-0142');
+    expect(
+      found?.observations.map((one) => [one.index, one.parameter, one.rule, one.verdict]),
+    ).toEqual([
+      [1, 'Batch', undefined, undefined],
+      [2, 'Ratio', 'R2', 'PASS'],
+      [3, 'Duration', 'R3', 'REVIEW'],
+      [4, 'Temperature', 'R4', 'PASS'],
+      [5, 'Checked on', 'R5', 'PASS'],
+    ]);
+    expect(found?.observations[1]).toMatchObject({
+      evidenceId: 'ev-0142-2',
+      value: '82.5',
+      unit: '%',
+    });
+    expect(found?.deliverables.map((one) => one.name)).toEqual(['CASE-0142 answer.docx']);
+    expect((await source.getCase('case-0141'))?.observations).toEqual([]);
+  });
+
+  it('reports nothing leaving: no external connections, the canary blocked, every surface passing', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const state = await source.getSovereignty();
+    expect(state).toMatchObject({
+      external: 0,
+      canary: { result: 'blocked' },
+      defaultDeny: true,
+      connectors: [],
+    });
+    expect(state.audit.map((one) => one.verdict)).toEqual(['PASS', 'PASS', 'PASS', 'PASS']);
+    expect(Number.isNaN(Date.parse(state.sampledAt ?? ''))).toBe(false);
+  });
+
+  it('lists its packs, activates a ready one with its ledger entry, and refuses an untrusted one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const packs = await source.listPacks();
+    expect(packs.map((one) => [one.id, one.active])).toEqual([
+      ['core', true],
+      ['batch-checks', false],
+      ['document-checks', false],
+      ['dimension-checks', false],
+    ]);
+    const done = await source.setPackActive('batch-checks', true);
+    expect(done.pack.active).toBe(true);
+    expect(done.ledger).toBe(1043);
+    expect((await source.listPacks())[1]?.active).toBe(true);
+    await expect(source.setPackActive('document-checks', true)).rejects.toThrow(/approver/);
+    await expect(source.setPackActive('dimension-checks', true)).rejects.toThrow(/T3/);
+    await expect(source.setPackActive('nope', true)).rejects.toThrow();
+  });
+
+  it('switches the working pack, the case list taking its word, and refuses an inactive pack', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect((await source.getWorkingPack()).id).toBe('core');
+    expect((await source.listCases()).subject).toEqual({ one: 'Case', many: 'Cases' });
+    await expect(source.setWorkingPack('batch-checks')).rejects.toThrow(/not active/);
+    await source.setPackActive('batch-checks', true);
+    const chosen = await source.setWorkingPack('batch-checks');
+    expect(chosen.vocabulary.subject).toEqual({ one: 'Batch', many: 'Batches' });
+    expect((await source.getWorkingPack()).id).toBe('batch-checks');
+    expect((await source.listCases()).subject).toEqual({ one: 'Batch', many: 'Batches' });
+  });
+
+  it("gives Core's detail: the stored run's rules, its calculators, tests and versions", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const core = await source.getPack('core');
+    expect(core).toMatchObject({ title: 'Core', locales: ['en', 'hi'], profile: 'Small' });
+    expect(core?.rules.map((one) => one.id)).toEqual(['R2', 'R3', 'R4', 'R5', 'R6']);
+    expect(core?.rules[0]).toMatchObject({
+      parameter: 'Ratio',
+      limits: 'Up to 85 %',
+      clause: '2.1',
+    });
+    expect(core?.calculators.map((one) => one.name)).toEqual([
+      'Margin to the limit',
+      'Duration in minutes',
+    ]);
+    expect(core?.versions.map((one) => one.version)).toEqual(['1.0.0', '0.9.0']);
+    expect(core?.hash).toBe(core?.versions[0]?.hash);
+    expect((await source.getPack('document-checks'))?.calculators).toEqual([]);
+    expect(await source.getPack('nope')).toBeUndefined();
   });
 
   it('keeps what was read when an observation is corrected, and refuses a wrong correction', async () => {
@@ -864,6 +995,500 @@ describe('fake analytics', () => {
       messages: 3,
       tokens: 4400,
     });
+  });
+});
+
+describe('fake approvals', () => {
+  it('lists a run at the gate as pending, asked for by its starter, until it is decided', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.listApprovals()).toEqual({ approvals: [], roles: ['admin'] });
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    const { approvals } = await source.listApprovals();
+    expect(approvals).toEqual([
+      expect.objectContaining({
+        runId: id,
+        question: 'Is the ratio within the limit?',
+        pack: { name: 'Core', version: '1.0.0' },
+        gateRole: 'reviewer',
+        requestedBy: 'Asha Rao',
+        state: 'pending',
+        forMe: false,
+        mine: true,
+      }),
+    ]);
+    expect(Date.parse(approvals[0].since)).not.toBeNaN();
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'reviewer']);
+    expect((await source.listApprovals()).approvals[0].forMe).toBe(true);
+    await source.decide(id, 'released');
+    expect((await source.listApprovals()).approvals).toEqual([]);
+  });
+});
+
+describe('fake maker-checker', () => {
+  const lastGate = (events: RunEvent[]) => {
+    const last = events.at(-1);
+    return last?.type === 'sign-off' ? last.request.gate : undefined;
+  };
+
+  it("under a tier-2 pack, refuses the starter's approval and keeps it out of their queue", async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'reviewer']);
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    expect(lastGate(await toSignOff(source.followRun(id, 0)))).toEqual({
+      role: 'reviewer',
+      startedBy: { id: 'u-asha', name: 'Asha Rao' },
+      makerChecker: true,
+    });
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({ forMe: false, mine: true });
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'You started this run, so someone else must approve it.',
+    );
+    await expect(source.decide(id, 'withheld', 'Not yet.')).resolves.toBeUndefined();
+  });
+
+  it('under Core, the gate has no maker-checker and the starter may approve', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    expect(lastGate(await toSignOff(source.followRun(id, 0)))?.makerChecker).toBe(false);
+    await expect(source.decide(id, 'released')).resolves.toBeUndefined();
+  });
+});
+
+describe('fake two-person and authority', () => {
+  const lastGate = (events: RunEvent[]) => {
+    const last = events.at(-1);
+    return last?.type === 'sign-off' ? last.request.gate : undefined;
+  };
+
+  it("holds the run after one approval, and releases it on a second person's", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Does this need two people?');
+    const first = await toSignOff(source.followRun(id, 0));
+    expect(lastGate(first)?.approvedBy).toEqual([]);
+    await source.decide(id, 'released');
+    const held = await toSignOff(source.followRun(id, first.length));
+    expect(lastGate(held)?.approvedBy).toEqual([{ id: 'u-asha', name: 'Asha Rao' }]);
+    expect((await source.listApprovals()).approvals[0].state).toBe('second-person');
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'You approved this once; a second person must approve it.',
+    );
+    await source.signIn('ravi@example.test', 'demo-only-1');
+    await source.decide(id, 'released');
+    const rest = await collect(source.followRun(id, first.length + held.length));
+    expect(rest.map((event) => event.type)).toEqual(['decision', 'receipt', 'done']);
+  });
+
+  it('routes a question about the batch size to a higher role, and refuses to release', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the batch size within the limit?');
+    expect(lastGate(await toSignOff(source.followRun(id, 0)))?.authority).toMatchObject({
+      rule: 'R7',
+      clause: '7.2',
+      role: 'Approver',
+    });
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({
+      state: 'higher-role',
+      higherRole: 'Approver',
+    });
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'This needs a higher role: Approver.',
+    );
+    await expect(source.decide(id, 'withheld', 'Not mine to decide.')).resolves.toBeUndefined();
+  });
+});
+
+describe('fake ledger', () => {
+  it("keeps a hash chain ending at the stored run's decision, intact and sealed to its checkpoint", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const { entries, chain, checkpoint } = await source.listLedger();
+    expect(entries.at(-1)).toMatchObject({
+      seq: 1042,
+      type: 'approval.decision',
+      actor: 'Asha Rao',
+      run: 'run-0142',
+      refs: { outcome: 'released' },
+    });
+    entries.slice(1).forEach((one, index) => expect(one.prev).toBe(entries[index].hash));
+    // Each hash is SHA-256 of the entry's other fields, as JSON with sorted keys (ledger.md).
+    const sorted = (value: unknown): unknown =>
+      value !== null && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => (a < b ? -1 : 1))
+              .map(([key, inner]) => [key, sorted(inner)]),
+          )
+        : value;
+    for (const { hash, sealed, group, ...fields } of entries) {
+      void [sealed, group];
+      expect(hash).toBe(
+        createHash('sha256')
+          .update(JSON.stringify(sorted(fields)))
+          .digest('hex'),
+      );
+    }
+    expect(chain).toEqual({ state: 'intact', to: 1042 });
+    expect(checkpoint?.seq).toBe(1038);
+    expect(entries.filter((one) => one.sealed).every((one) => one.seq <= 1038)).toBe(true);
+    expect(entries.find((one) => one.seq === 1040)?.sealed).toBe(false);
+  });
+
+  it('gives each entry its group (Appendix B)', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    const { entries } = await source.listLedger();
+    expect(Object.fromEntries(entries.map((one) => [one.seq, one.group]))).toMatchObject({
+      1035: 'administration',
+      1036: 'evidence',
+      1039: 'administration',
+      1042: 'sign-off',
+      1043: 'packs',
+    });
+  });
+
+  it('grows by an entry when this source writes one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    const { entries, chain } = await source.listLedger();
+    expect(entries.at(-1)).toMatchObject({
+      seq: 1043,
+      type: 'pack.activate',
+      actor: 'Asha Rao',
+      refs: { pack: 'batch-checks', version: '0.3.0' },
+    });
+    expect(entries.at(-1)?.prev).toBe(entries.at(-2)?.hash);
+    expect(chain).toEqual({ state: 'intact', to: 1043 });
+  });
+});
+
+describe('fake evidence pack', () => {
+  it("lists what the stored run's pack holds, allows it, and writes an export entry", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const pack = await source.getEvidencePack('run-0142');
+    expect(pack).toMatchObject({
+      runId: 'run-0142',
+      name: 'run-0142 evidence pack.zip',
+      classification: 'Internal',
+      policy: { allowed: true },
+    });
+    const holds = Object.fromEntries((pack?.holds ?? []).map((one) => [one.part, one]));
+    expect(Object.keys(holds)).toEqual([
+      'Deliverables',
+      'Ledger slice',
+      'Rule pack',
+      'Models',
+      'Verification report',
+      'Verifier',
+    ]);
+    expect(holds['Deliverables'].detail).toBe('CASE-0142 answer.docx');
+    expect(holds['Ledger slice'].detail).toBe('Entries 1041 to 1042');
+    expect(holds['Rule pack']).toMatchObject({ detail: 'Core@1.0.0' });
+    expect(holds['Rule pack'].hash).toMatch(/^[0-9a-f]{64}$/);
+    const { file, ledger } = await source.exportEvidencePack('run-0142');
+    expect(file).toMatchObject({
+      name: 'run-0142 evidence pack.zip',
+      kind: 'zip',
+      classification: 'Internal',
+      state: 'ready',
+    });
+    expect(file.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(ledger).toBe(1043);
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: 1043,
+      type: 'export',
+      group: 'evidence',
+      run: 'run-0142',
+      outputs: file.hash,
+    });
+  });
+
+  it('denies exporting a withheld run, naming the policy', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.decide(id, 'withheld');
+    await collect(source.followRun(id, 0));
+    const reason = 'This run was withheld, so nothing from it leaves 4CE.';
+    expect((await source.getEvidencePack(id))?.policy).toEqual({
+      allowed: false,
+      policy: 'Released work only',
+      reason,
+    });
+    await expect(source.exportEvidencePack(id)).rejects.toThrow(reason);
+    expect(await source.getEvidencePack('nope')).toBeUndefined();
+  });
+});
+
+describe('fake verification', () => {
+  const fingerprint = '0604685d984d94b44870bea051662d5c981671e220f8073eae5ab3c26543b5f7';
+
+  it("finds the stored run's release at entry 1042, with its details", async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.verifyRelease(fingerprint, 1042)).toMatchObject({
+      fingerprint,
+      result: 'released',
+      entry: 1042,
+      chain: { state: 'intact', to: 1042 },
+      checkpoint: { seq: 1038 },
+      release: { runId: 'run-0142', subject: 'CASE-0142', approver: 'Asha Rao' },
+    });
+    expect((await source.verifyRelease(fingerprint)).result).toBe('released');
+  });
+
+  it('has no record of another fingerprint, or of this one at another position', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.verifyRelease('a'.repeat(64))).toEqual({
+      fingerprint: 'a'.repeat(64),
+      result: 'unknown',
+    });
+    expect((await source.verifyRelease(fingerprint, 1041)).result).toBe('unknown');
+  });
+
+  it('leaves the release out for someone signed out', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.signOut();
+    const found = await source.verifyRelease(fingerprint, 1042);
+    expect(found.result).toBe('released');
+    expect(found.release).toBeUndefined();
+  });
+});
+
+describe('fake pack studio', () => {
+  it('lists no packs to author without the Pack Author role, and refuses a draft', async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.listStudio()).toEqual({
+      packs: [],
+      author: false,
+      approver: false,
+      waiting: [],
+    });
+    await expect(source.startDraft('core')).rejects.toThrow(
+      'Pack Studio needs the Pack Author role.',
+    );
+  });
+
+  it("starts a draft from a pack's signed version, equal to it, with every test passing", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author']);
+    const home = await source.listStudio();
+    expect(home.author).toBe(true);
+    expect(home.packs.find((one) => one.id === 'core')).toEqual({
+      id: 'core',
+      title: 'Core',
+      version: '1.0.0',
+    });
+    const draft = await source.startDraft('core');
+    expect(draft).toMatchObject({ packId: 'core', title: 'Core', base: { version: '1.0.0' } });
+    expect(draft.changes).toEqual([]);
+    expect(draft.rules.map((one) => one.id)).toEqual(['R2', 'R3', 'R4', 'R5', 'R6']);
+    expect(draft.rules[0].bands).toEqual([
+      { upTo: 85, verdict: 'PASS', clause: '2.1', disposition: 'ACCEPT' },
+      { verdict: 'FAIL', clause: '2.1' },
+    ]);
+    expect(draft.tests).toHaveLength(6);
+    expect(draft.tests.every((one) => one.got === one.expect)).toBe(true);
+    expect((await source.listStudio()).packs[0].draft).toEqual({
+      base: '1.0.0',
+      changes: 0,
+      failing: 0,
+    });
+    expect(await source.getDraft('core')).toEqual(draft);
+    expect(await source.getDraft('batch-checks')).toBeUndefined();
+  });
+});
+
+describe('fake rule editing', () => {
+  const drafting = async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author']);
+    await source.startDraft('core');
+    return source;
+  };
+
+  it("changes a band's limit, reruns the tests and records the change", async () => {
+    const source = await drafting();
+    const raised = await source.setBandLimit('core', 'R2', 0, 90);
+    expect(raised.rules[0].bands?.[0].upTo).toBe(90);
+    expect(raised.tests.every((one) => one.got === one.expect)).toBe(true);
+    expect(raised.changes).toEqual([
+      { rule: 'R2', what: "Band 1's limit", before: '85 %', after: '90 %' },
+    ]);
+    const lowered = await source.setBandLimit('core', 'R2', 0, 75);
+    expect(lowered.tests.filter((one) => one.got !== one.expect).map((one) => one.id)).toEqual([
+      'T1',
+      'T2',
+    ]);
+    expect((await source.listStudio()).packs[0].draft).toEqual({
+      base: '1.0.0',
+      changes: 1,
+      failing: 2,
+    });
+  });
+
+  it('refuses a limit out of order, not a number, or on a band without one', async () => {
+    const source = await drafting();
+    await expect(source.setBandLimit('core', 'R3', 0, 46)).rejects.toThrow(
+      "A limit must be below the next band's, 45 s.",
+    );
+    await expect(source.setBandLimit('core', 'R3', 1, 39)).rejects.toThrow(
+      "A limit must be above the band before's, 40 s.",
+    );
+    await expect(source.setBandLimit('core', 'R2', 0, Number.NaN)).rejects.toBeInstanceOf(
+      FieldError,
+    );
+    await expect(source.setBandLimit('core', 'R2', 1, 99)).rejects.toThrow(
+      'The last band has no limit: it covers the rest.',
+    );
+    await expect(source.setBandLimit('core', 'R5', 0, 1)).rejects.toThrow(
+      "Only a band rule's limits change here.",
+    );
+    await expect(source.setBandLimit('batch-checks', 'R2', 0, 1)).rejects.toThrow(
+      'There is no draft of that pack.',
+    );
+  });
+});
+
+describe('fake signing', () => {
+  const drafting = async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author']);
+    await source.startDraft('core');
+    return source;
+  };
+
+  it('signs a changed draft whose tests pass as a new version, with a pack.sign entry', async () => {
+    const source = await drafting();
+    await source.setBandLimit('core', 'R2', 0, 90);
+    const signed = await source.signDraft('core', '1.1.0');
+    expect(signed).toMatchObject({ version: '1.1.0', ledger: 1044 });
+    expect(signed.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: 1044,
+      type: 'pack.sign',
+      group: 'packs',
+      refs: { pack: 'core', version: '1.1.0', role: 'author' },
+      outputs: signed.hash,
+    });
+    expect((await source.getPack('core'))?.versions[0]).toEqual({
+      version: '1.1.0',
+      hash: signed.hash,
+      signers: ['Asha Rao'],
+      ledger: 1044,
+    });
+    expect(await source.getDraft('core')).toBeUndefined();
+  });
+
+  it('refuses an unchanged draft, a failing test, and a version not after the base', async () => {
+    const source = await drafting();
+    await expect(source.signDraft('core', '1.1.0')).rejects.toThrow(
+      'Nothing changed, so there is nothing to sign.',
+    );
+    await source.setBandLimit('core', 'R2', 0, 75);
+    await expect(source.signDraft('core', '1.1.0')).rejects.toThrow(
+      "T1 and T2 fail, so the draft can't be signed.",
+    );
+    await source.setBandLimit('core', 'R2', 0, 90);
+    await expect(source.signDraft('core', '1.0.0')).rejects.toThrow(
+      'The new version must come after 1.0.0.',
+    );
+    await expect(source.signDraft('core', 'next')).rejects.toBeInstanceOf(FieldError);
+  });
+});
+
+describe('fake approving a version', () => {
+  it("waits for an approver, refuses its author and anyone without the role, then takes a second person's", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'pack-author', 'pack-approver']);
+    await source.startDraft('core');
+    await source.setBandLimit('core', 'R2', 0, 90);
+    await source.signDraft('core', '1.1.0');
+    expect((await source.listStudio()).waiting).toEqual([
+      { packId: 'core', title: 'Core', version: '1.1.0', author: 'Asha Rao', ledger: 1044 },
+    ]);
+    await expect(source.approveVersion('core', '1.1.0')).rejects.toThrow(
+      "Its author can't also approve it.",
+    );
+    const other = await source.signIn('ravi@example.test', 'demo-only-1');
+    await expect(source.approveVersion('core', '1.1.0')).rejects.toThrow(
+      'Approving a version needs the Pack Approver role.',
+    );
+    await source.setAccessRoles(other.id, ['pack-approver']);
+    expect(await source.approveVersion('core', '1.1.0')).toEqual({ ledger: 1046 });
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      type: 'pack.sign',
+      refs: { pack: 'core', version: '1.1.0', role: 'approver' },
+    });
+    expect((await source.getPack('core'))?.versions[0].signers).toEqual(['Asha Rao', 'ravi']);
+    expect((await source.listStudio()).waiting).toEqual([]);
+    await expect(source.approveVersion('core', '1.1.0')).rejects.toThrow(
+      "That version isn't waiting for an approver.",
+    );
+  });
+});
+
+describe('fake access roles', () => {
+  it("lists each person's access, their roles starting from their account's role", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self, other] = await source.listAccess();
+    expect(self).toMatchObject({ roles: ['admin'], groups: [], locked: false });
+    expect(other).toMatchObject({ name: '4CE Administrator', roles: ['admin'], locked: false });
+    const group = await source.createGroup({
+      name: 'Reviewers',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await source.setGroupMember(group.id, other.id, true);
+    const added = await source.addUser({
+      name: 'Ravi Kumar',
+      email: 'ravi@example.test',
+      password: 'demo-only-2',
+      role: 'user',
+    });
+    const people = await source.listAccess();
+    expect(people.find((one) => one.id === other.id)?.groups).toEqual(['Reviewers']);
+    expect(people.find((one) => one.id === added.id)?.roles).toEqual(['author']);
+  });
+
+  it("gives the packs' names for the roles; Core keeps the core names", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const names = Object.fromEntries(
+      (await source.listPacks()).map((one) => [one.id, one.vocabulary.roles]),
+    );
+    expect(names).toEqual({
+      core: undefined,
+      'batch-checks': { reviewer: 'Release reviewer' },
+      'document-checks': { reviewer: 'Document checker' },
+      'dimension-checks': { reviewer: 'Part checker' },
+    });
+  });
+
+  it('sets roles and locks with a config.change entry, and keeps the last unlocked Admin', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [self, other] = await source.listAccess();
+    const given = await source.setAccessRoles(other.id, ['admin', 'reviewer']);
+    expect(given).toMatchObject({ person: { roles: ['admin', 'reviewer'] }, ledger: 1043 });
+    expect(await source.setLocked(other.id, true)).toMatchObject({
+      person: { locked: true },
+      ledger: 1044,
+    });
+    await expect(source.setAccessRoles(self.id, ['author'])).rejects.toThrow(
+      /is the last unlocked Admin/,
+    );
+    await expect(source.setLocked(self.id, true)).rejects.toThrow(/is the last unlocked Admin/);
+    await source.setLocked(other.id, false);
+    const taken = await source.setAccessRoles(self.id, ['author']);
+    expect(taken.person.roles).toEqual(['author']);
+    expect((await source.listAccess())[0].roles).toEqual(['author']);
+    await expect(source.setLocked('nobody', true)).rejects.toThrow(/No such person/);
   });
 });
 

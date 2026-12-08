@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-11-30
+updated: 2026-12-08
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,29 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-08 | [apps/web: Pack Studio's test results, empty limits and the way back](2026/12/2026-12-08-fix-wp-ui-14-studio-polish.md) | WP-UI-14 (fix) |
+| 2026-12-07 | [apps/web: the pitch demo's six steps](2026/12/2026-12-07-wp-adr-0035-pitch-demo.md) | ADR-0035 §13 (step 15, part 1) |
+| 2026-12-07 | [apps/web: the approver's signature](2026/12/2026-12-07-wp-wp-ui-14-approve.md) | WP-UI-14 (part 4) |
+| 2026-12-07 | [apps/web: saving and signing a version](2026/12/2026-12-07-wp-wp-ui-14-sign.md) | WP-UI-14 (part 3) |
+| 2026-12-07 | [apps/web: the rule editor](2026/12/2026-12-07-wp-wp-ui-14-rule-editor.md) | WP-UI-14 (part 2) |
+| 2026-12-07 | [apps/web: Pack Studio's home and draft workspace](2026/12/2026-12-07-wp-wp-ui-14-studio.md) | WP-UI-14 (part 1) |
+| 2026-12-07 | [apps/web: the verification page](2026/12/2026-12-07-wp-wp-ui-11-verify.md) | WP-UI-11 (part 1) |
+| 2026-12-07 | [apps/web: the evidence-pack export](2026/12/2026-12-07-wp-wp-ui-12-evidence-pack.md) | WP-UI-12 (part 3) |
+| 2026-12-02 | [apps/web: the ledger's filters](2026/12/2026-12-02-wp-wp-ui-12-ledger-filters.md) | WP-UI-12 (part 2) |
+| 2026-12-02 | [apps/web: the ledger](2026/12/2026-12-02-wp-wp-ui-12-ledger.md) | WP-UI-12 (part 1) |
+| 2026-12-02 | [apps/web: the two-person and authority states](2026/12/2026-12-02-wp-wp-ui-10-gate-states.md) | WP-UI-10 (part 3) |
+| 2026-12-02 | [apps/web: maker-checker in the sign-off panel](2026/12/2026-12-02-wp-wp-ui-10-maker-checker.md) | WP-UI-10 (part 2) |
+| 2026-12-02 | [apps/web: the approval queue](2026/12/2026-12-02-wp-wp-ui-10-approvals.md) | WP-UI-10 (part 1) |
+| 2026-12-02 | [apps/web: the packs' names for the roles](2026/12/2026-12-02-wp-wp-ui-15-role-names.md) | WP-UI-15 (part 2) |
+| 2026-12-02 | [apps/web: users and their access roles](2026/12/2026-12-02-wp-wp-ui-15-users.md) | WP-UI-15 (part 1) |
+| 2026-12-02 | [apps/web: the pack detail](2026/12/2026-12-02-wp-wp-ui-13-pack-detail.md) | WP-UI-13 (part 3) |
+| 2026-12-01 | [apps/web: the pack switcher](2026/12/2026-12-01-wp-wp-ui-13-pack-switcher.md) | WP-UI-13 (part 2) |
+| 2026-12-01 | [apps/web: the pack registry](2026/12/2026-12-01-wp-wp-ui-13-pack-registry.md) | WP-UI-13 (part 1) |
+| 2026-12-01 | [apps/web: sovereignty kept live, on receipts, and the pitch demo's first step](2026/12/2026-12-01-wp-wp-ui-04-sovereignty-live.md) | WP-UI-04 (part 2) |
+| 2026-12-01 | [apps/web: the Sovereignty page](2026/12/2026-12-01-wp-wp-ui-04-sovereignty.md) | WP-UI-04 (part 1) |
+| 2026-12-01 | [apps/web: the case's observations and deliverables](2026/12/2026-12-01-wp-wp-ui-01-case-tabs.md) | WP-UI-01 (part 4) |
+| 2026-12-01 | [apps/web: the case page](2026/12/2026-12-01-wp-wp-ui-01-case-page.md) | WP-UI-01 (part 3) |
+| 2026-11-30 | [apps/web: the case list](2026/11/2026-11-30-wp-wp-ui-01-cases.md) | WP-UI-01 (part 2) |
 | 2026-11-30 | [apps/web: the assessment's calculations and authority result](2026/11/2026-11-30-wp-wp-ui-08-assessment-calculations.md) | WP-UI-08 (part 2) |
 | 2026-11-30 | [apps/web: in-app links keep an id as it is](2026/11/2026-11-30-fix-wp-ui-07-id-links.md) | WP-UI-07 (fix) |
 | 2026-11-30 | [apps/web: the assessment's verdicts](2026/11/2026-11-30-wp-wp-ui-08-assessment-verdicts.md) | WP-UI-08 (part 1) |

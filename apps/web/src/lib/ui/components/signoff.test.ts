@@ -13,6 +13,15 @@ const request = {
 const sources = [
   { index: 1, title: 'Rule R2 · Ratio', passage: 'The ratio shall not exceed 85 %.' },
 ];
+const model = 'qwen/qwen3-8b';
+const gated = {
+  ...request,
+  gate: {
+    role: 'reviewer' as const,
+    startedBy: { id: 'u-asha', name: 'Asha Rao' },
+    makerChecker: true,
+  },
+};
 
 describe('SignOffPanel', () => {
   it('releases only once the person types approve', async () => {
@@ -27,6 +36,98 @@ describe('SignOffPanel', () => {
     await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
     await fireEvent.click(approve);
     expect(ondecide).toHaveBeenCalledWith('released');
+  });
+
+  it("under maker-checker, tells the run's starter someone else must approve", async () => {
+    const ondecide = vi.fn();
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: { request: gated, draft: 'Yes [1].', sources, model, ondecide, you: 'u-asha' },
+    });
+    expect(getByText('You started this run, so someone else must approve it.')).toBeTruthy();
+    const approve = getByRole('button', { name: 'Approve' });
+    expect(approve.hasAttribute('disabled')).toBe(true);
+    await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
+    await fireEvent.click(approve);
+    expect(ondecide).not.toHaveBeenCalled();
+    await fireEvent.click(getByRole('button', { name: 'Withhold' }));
+    expect(ondecide).toHaveBeenCalledWith('withheld');
+  });
+
+  it('names who approves, and lets anyone but the starter approve under maker-checker', async () => {
+    const ondecide = vi.fn();
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: { request: gated, draft: 'Yes [1].', sources, model, ondecide, you: 'u-ravi' },
+    });
+    expect(getByText('Who approves: Reviewer, not Asha Rao, who started it')).toBeTruthy();
+    await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
+    await fireEvent.click(getByRole('button', { name: 'Approve' }));
+    expect(ondecide).toHaveBeenCalledWith('released');
+  });
+
+  it('under the two-person rule, names the first approver and lets someone else approve', async () => {
+    const twice = {
+      ...request,
+      gate: {
+        ...gated.gate,
+        makerChecker: false,
+        approvedBy: [{ id: 'u-asha', name: 'Asha Rao' }],
+      },
+    };
+    const first = render(SignOffPanel, {
+      props: {
+        request: twice,
+        draft: 'Yes [1].',
+        sources,
+        model,
+        ondecide: vi.fn(),
+        you: 'u-asha',
+      },
+    });
+    expect(first.getByText('You approved this once; it waits for a second person.')).toBeTruthy();
+    expect(first.getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(true);
+    first.unmount();
+    const ondecide = vi.fn();
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: { request: twice, draft: 'Yes [1].', sources, model, ondecide, you: 'u-ravi' },
+    });
+    expect(getByText('Approved once, by Asha Rao; yours is the second approval.')).toBeTruthy();
+    await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
+    await fireEvent.click(getByRole('button', { name: 'Approve' }));
+    expect(ondecide).toHaveBeenCalledWith('released');
+  });
+
+  it('under an authority result, says it needs a higher role, with the rule that routed it', () => {
+    const routed = {
+      ...request,
+      gate: {
+        ...gated.gate,
+        makerChecker: false,
+        authority: {
+          rule: 'R7',
+          parameter: 'Batch size',
+          value: '1,200',
+          unit: 'units',
+          row: 'Up to 10,000 units: Approver',
+          clause: '7.2',
+          role: 'Approver',
+        },
+      },
+    };
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: {
+        request: routed,
+        draft: 'Yes [1].',
+        sources,
+        model,
+        ondecide: vi.fn(),
+        you: 'u-ravi',
+      },
+    });
+    expect(getByText('This needs a higher role: Approver.')).toBeTruthy();
+    expect(
+      getByText('R7 · Batch size 1,200 units · Up to 10,000 units: Approver · clause 7.2'),
+    ).toBeTruthy();
+    expect(getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('withholds on Withhold and keeps Esc as a no', async () => {
@@ -69,6 +170,19 @@ describe('SignOffPanel', () => {
 });
 
 describe('ReceiptStrip', () => {
+  it('offers the evidence-pack export when asked to', async () => {
+    const onexport = vi.fn();
+    const { getByRole } = render(ReceiptStrip, {
+      props: {
+        receipt: { fingerprint: 'f'.repeat(64), model: 'qwen/qwen3-8b', seconds: 3, sources: 1 },
+        checks: [],
+        onexport,
+      },
+    });
+    await fireEvent.click(getByRole('button', { name: 'Export evidence pack' }));
+    expect(onexport).toHaveBeenCalled();
+  });
+
   const receipt = {
     fingerprint: '3f9a21c0b7e4d815',
     model: 'qwen/qwen3-8b',
@@ -107,6 +221,10 @@ describe('ReceiptStrip', () => {
     ]);
     expect(container.querySelector('[data-label="grounded"]')?.getAttribute('title')).toBe(
       'Cited: Rule R2 · Ratio',
+    );
+    // The compact sovereignty view: the count opens the Sovereignty page.
+    expect(getByRole('link', { name: /0 external calls, observed/ }).getAttribute('href')).toBe(
+      '/sovereignty',
     );
   });
 

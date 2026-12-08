@@ -21,7 +21,7 @@
   "sign-off-returned": { "phosphor": "arrow-u-up-left" },
   "challenger": { "phosphor": "sword" },
 
-  "subject": { "phosphor": "cube" },
+  "subject": { "phosphor": "cube-focus" },
   "case-history": { "phosphor": "clock-counter-clockwise" },
   "calculation": { "phosphor": "calculator" },
   "fingerprint": { "phosphor": "fingerprint" },
@@ -32,7 +32,7 @@
   "file-ppt": { "phosphor": "file-ppt" },
   "signature-verified": { "phosphor": "seal-check" },
   "globe-simple": { "phosphor": "globe-simple" },
-  "sovereignty": { "phosphor": "shield-check" },
+  "sovereignty": { "phosphor": "globe-simple-x" },
 
   "caret-down": { "phosphor": "caret-down", "weight": "bold" },
   "caret-left": { "phosphor": "caret-left", "weight": "bold" },

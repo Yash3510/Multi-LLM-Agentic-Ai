@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-11-30
+updated: 2026-12-08
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -31,6 +31,8 @@ Section numbers (§) refer to the master plan (v3.8). Work package ids (WP) are 
 4. Cross-sector pack: an `authority` rule (§7.9) routes the approval to a higher `<Gate role>`.
 5. Verification: a QR code opens the verification page; an evidence pack verifies offline on a second machine.
 6. Pack Studio: a limit changes, the pack's tests run, and the new version is signed into the ledger.
+
+The pitch demo's browser test (`apps/web/e2e/pitch-demo.spec.ts`, ADR-0035 §13) runs all six steps against the demo build ([the pitch demo, part 1](frontend.md#the-pitch-demo-part-1-steps-2-to-6-against-the-fake)). It shows where they meet the fake today: in step 3 the run's starter is told a second person must approve, since a second person can't sign in within the demo's page; step 5 opens the verification page from its address, as the QR codes wait for the owner. Not yet: the snapshots in light, dark, reduced motion, Hindi and print, and running against the real server.
 
 **Who uses a screen** is given two ways, because the plan uses "role" for both:
 
@@ -275,6 +277,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the list failed to load; a create refused by the pack's schema, shown on the field.
   - live: n/a.
   - decided: n/a; per-row status shows each case's latest decision.
+- **Built so far** ([WP-UI-01, part 2](frontend.md#wp-ui-01-part-2-the-case-list)), on the fake source: the cases as a table at default density (identifier, type, pack, latest verdict, awaiting sign-off, last activity), a filter for those awaiting sign-off, and the empty state, in the pack's word; the shell's Cases destination. Each identifier opens its case ([part 3](frontend.md#wp-ui-01-part-3-the-case-page)). Not yet: filter chips by pack and type, the "New `<Subject>`" dialog, and the loading and error states.
 - **Milestone:** M1. **Demo step:** 2, 3 (the working pack's word replaces "`<Subjects>`" when the pack switches). **Tablet:** yes, for review.
 
 ### `/cases/[caseId]`: Case
@@ -293,6 +296,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - error: the case failed to load; no access to it (the no-access page).
   - live: a run on this case is in progress (its compact rail moves); evidence uploading or being read.
   - decided: released items carry the sealed icon and are read-only.
+- **Built so far** ([WP-UI-01, part 3](frontend.md#wp-ui-01-part-3-the-case-page)), on the fake source: the header with the identifier, type, pack and attributes; the history newest first with the `case-history` glyph, each entry opening its run or evidence; tabs for Evidence (each opening its review), Observations (a compact table with the rule and verdict on each, each value opening its evidence box; [part 4](frontend.md#wp-ui-01-part-4-the-cases-observations-and-deliverables)), Runs (each opening the run view) and Deliverables (file cards); and the empty state. Not yet: revision cards with each version's diff, the classification banner, "Add evidence", compact rails, and the loading, error, live and sealed states.
 - **Milestone:** M1. **Demo step:** 2, 3. **Tablet:** yes, for review and capturing evidence.
 
 ### `/cases/[caseId]/trends`: Trends over a case's history (later)
@@ -366,7 +370,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - decided: approved (ink ring with tick, then the receipt) or returned (the `sign-off-returned` glyph and the reason).
 - **M2 states (WP-UI-10):** "you started this run, so someone else must approve" (maker-checker); "approved once, waiting for a second person" (two-person rule); "this needs a higher `<Gate role>`" (authority).
 - **Milestone:** M1 for the fail-closed panel; M2 for the maker-checker, two-person and authority states. **Demo step:** 2, 3, 4. **Tablet:** yes.
-- **Built so far** ([WP-UI-02, part 1](frontend.md#wp-ui-02-part-1-the-sign-off-page)), on the fake source: the run view with the chat's sign-off panel docked while the run waits at the gate, linked from the run view's Sign-off stage. `approve` releases, Withhold withholds and Return sends the work back with a reason ([part 2](frontend.md#wp-ui-02-part-2-return-with-a-reason)), on the run the chat shows; the chat's panel has Return too, and a refused decision says nothing was released. Not yet: the classification and risk tier, and the M2 states.
+- **Built so far** ([WP-UI-02, part 1](frontend.md#wp-ui-02-part-1-the-sign-off-page)), on the fake source: the run view with the chat's sign-off panel docked while the run waits at the gate, linked from the run view's Sign-off stage. `approve` releases, Withhold withholds and Return sends the work back with a reason ([part 2](frontend.md#wp-ui-02-part-2-return-with-a-reason)), on the run the chat shows; the chat's panel has Return too, and a refused decision says nothing was released. With [WP-UI-10, part 2](frontend.md#wp-ui-10-part-2-maker-checker-in-the-sign-off-panel): who approves, in the working pack's words; under maker-checker the run's starter is told someone else must approve, with Approve disabled. With [part 3](frontend.md#wp-ui-10-part-3-the-two-person-and-authority-states): the two-person rule (the first approver named, and the same person unable to give the second) and the authority state (the higher role, with the rule, row and clause that routed it). Not yet: the classification and risk tier.
 
 ### `/approvals`: Approval queue
 
@@ -381,6 +385,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the queue failed to load.
   - live: a new request arrives as one new row; a decided row leaves.
   - decided: decided approvals leave the queue; their record is on the run's receipt.
+- **Built so far** ([WP-UI-10, part 1](frontend.md#wp-ui-10-part-1-the-approval-queue)), on the fake source: the pending approvals at comfortable density (what, pack, classification, the gate role in the working pack's name, requested by, waiting, state), oldest first, shown as All, For me to decide or I asked for; each opens its run's sign-off page; with nothing waiting, the roles checked are named; under maker-checker, a run the person started isn't theirs to decide; the state says whether it needs a second person or a higher role, and which. The shell's Approvals destination. Not yet: the pending count and new requests arriving live, routing by the policy engine, and the loading and error states.
 - **Milestone:** M2. **Demo step:** 3 (a second person finds and approves the work), 4 (the approval waits for a higher `<Gate role>`). **Tablet:** yes.
 
 ### `/approvals/delegation`: Delegation (later)
@@ -408,7 +413,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - live: deliverables rendering after approval, each on its file card.
   - decided: the receipt is sealed and copyable; it never changes after release.
 - **Milestone:** M1; QR code and evidence-pack export at M2. **Demo step:** 2 (a signed deliverable with a QR code), 3 (the second pack's deliverable), 5 (export the evidence pack). **Tablet:** yes, for review.
-- **Built so far** ([WP-UI-03, part 1](frontend.md#wp-ui-03-part-1-the-full-receipt)), on the fake source: the whole record in the details panel's Receipt tab, in the chat and the run view. Deliverables show as file cards under the receipt ([part 2](frontend.md#wp-ui-03-part-2-deliverables-as-file-cards)). Not yet: opening or downloading them, the QR code and evidence pack (M2), and the receipt for a withheld run.
+- **Built so far** ([WP-UI-03, part 1](frontend.md#wp-ui-03-part-1-the-full-receipt)), on the fake source: the whole record in the details panel's Receipt tab, in the chat and the run view. Deliverables show as file cards under the receipt ([part 2](frontend.md#wp-ui-03-part-2-deliverables-as-file-cards)). The receipt's external-calls line is the compact sovereignty view, opening the Sovereignty page (WP-UI-04). Not yet: opening or downloading them, the QR code and evidence pack (M2), and the receipt for a withheld run.
 
 ### `/runs/[runId]/audit`: Audit sheet
 
@@ -441,6 +446,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the server unreachable (could not check, never "valid"); a malformed fingerprint.
   - live: n/a; the check runs once per visit.
   - decided: matched and unchanged; not found; or chain broken.
+- **Built so far** ([WP-UI-11, part 1](frontend.md#wp-ui-11-part-1-the-verification-page)), on the fake source, opened from its address: one large result (released and unchanged, no record, changed after it was written, or could not check, never valid on a failed lookup); the fingerprint in full in groups of four with Copy; the ledger entry linking to the ledger, the chain from it, and whether a signed checkpoint covers it yet; the run, subject, approver and time for a signed-in person; a malformed fingerprint not looked up. One column, read at tablet and phone widths. Not yet: the QR codes on deliverables (waiting for the owner), opening it signed out (an open question; it would change the sign-in guard), and the loading state.
 - **Milestone:** M2. **Demo step:** 5. **Tablet:** yes; it is likely opened on a scanning device (see the open questions on phone width).
 
 ## Ledger and evidence pack
@@ -461,6 +467,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the chain broken (the `stop` row, never hidden); the verification could not run (could not check).
   - live: new entries append at the end while the person is at the end; otherwise a "new entries" marker.
   - decided: every entry is sealed by nature.
+- **Built so far** ([WP-UI-12, part 1](frontend.md#wp-ui-12-part-1-the-ledger)), on the fake source: the chain status line (intact through an entry with the latest checkpoint, broken at one as an alert, or not checked); the entries as a compact table (sequence, time with zone, actor, type, run, input and output hashes, the previous hash linking to the entry before, sealed); a row opening inline to its full hashes in groups of four and its refs; `?at=` opening an entry; a broken entry as a `stop` row. The shell's Ledger destination. The fake keeps a real hash chain. With [part 2](frontend.md#wp-ui-12-part-2-the-ledgers-filters): selects for the entry group, run, case and pack, kept in the address (`?group=`, `?run=`, `?case=`, `?pack=`), and with nothing matching, the filters named and every entry offered again. Not yet: new entries arriving live, paging back and virtualising, and the loading state.
 - **Milestone:** M2. **Demo step:** 5 (the release entry behind the QR code), 6 (the pack version signed into the ledger). **Tablet:** no.
 
 ### Evidence-pack export (from the receipt)
@@ -471,6 +478,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Data:** the evidence pack's manifest and size; the policy decision for the export (allow, deny with reason).
 - **Depends on:** evidence-pack export and verifier (§7.16, Phase 2; no WP id), WP-LG-01 (`export` entry).
 - **States:** empty: n/a. loading: building the zip on its file card. error: denied by policy, naming the policy; the build failed. live: building. decided: exported, with the zip's hash.
+- **Built so far** ([WP-UI-12, part 3](frontend.md#wp-ui-12-part-3-the-evidence-pack-export)), on the fake source: Export evidence pack on the run view's receipt, opening a dialog of what the zip holds, its classification and size, and one Export; once exported, the zip's file card with its hash and the `export` ledger entry; a denied export naming the policy and why. Not yet: building and downloading the zip (the backend's, §7.16), the chat's receipt, and the build failing.
 - **Milestone:** M2. **Demo step:** 5. The offline check on a second machine uses the standalone verifier, not `apps/web`. **Tablet:** no.
 
 ### `/ledger/checkpoints`: Signed checkpoints (later)
@@ -499,6 +507,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the monitor not running ("could not check", never zero); a surface failing its audit (`stop`, named).
   - live: the count updating as samples arrive; a canary run in progress.
   - decided: the last audit's result, with its time.
+- **Built so far** ([WP-UI-04, part 1](frontend.md#wp-ui-04-part-1-the-sovereignty-page)), on the fake source: the sovereignty view, large (the count, the canary's result, the last sample's time, "Could not check" when the monitor isn't running); the surface audit with a verdict per surface; the default-deny state; connectors switched on in amber; the shell's Sovereignty destination and the egress indicator's link. Kept live ([part 2](frontend.md#wp-ui-04-part-2-sovereignty-kept-live-on-receipts-and-the-pitch-demos-first-step)): the count and the last sample follow a 3-second sample while the page shows and its tab is in view, and the egress pill in each top bar shows the live count. The pitch demo's browser test starts here with its first step. Not yet: Admin's re-running of the canary and the audit, and the loading state.
 - **Milestone:** M1. **Demo step:** 1. **Tablet:** no.
 
 ## Knowledge
@@ -550,6 +559,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: a pack refused because it is unsigned or a test fails (§7.1), with which test; a dependency missing.
   - live: tests running on activation.
   - decided: active packs; each activation is in the ledger.
+- **Built so far** ([WP-UI-13, part 1](frontend.md#wp-ui-13-part-1-the-pack-registry)), on the fake source: the packs as a table (the `pack` glyph and title, kind, version, risk tier, signatures, tests, active, what each needs); an Admin's Activate and Deactivate after a question naming the ledger entry, with the entry written or the refusal's reason shown; the shell's Packs destination. Not yet: the empty, loading and live states (tests running on activation).
 - **Milestone:** M2 (§11.2 puts the full registry page in Phase 3; the M2 version lists and activates only, see the open questions). **Demo step:** 3. **Tablet:** no.
 
 ### Pack switcher (in the shell)
@@ -560,6 +570,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Data:** active packs; the chosen pack's vocabulary per locale.
 - **Depends on:** WP-PK-02, WP-PK-04, WP-RT-02.
 - **States:** empty: one active pack (the switcher shows its title, no menu). loading: the new labels load before the swap, so no screen shows mixed vocabulary. error: the pack could not load; the previous pack stays. live: n/a. decided: n/a.
+- **Built so far** ([WP-UI-13, part 2](frontend.md#wp-ui-13-part-2-the-pack-switcher)), on the fake source: the switcher at the top of the open sidebar, with the working pack's title and risk tier, and a menu of the active packs when there are more; choosing one reloads the pages in its words before the shell's change, with one crossfade, and a failed switch keeps the previous pack. The shell's subject destination and the case list take the working pack's word. Not yet: the switcher in the collapsed rail, and the rest of a pack's words (document kinds, intents).
 - **Milestone:** M2. **Demo step:** 3. **Tablet:** yes.
 
 ### `/packs/[packId]`: Pack detail
@@ -570,6 +581,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Data:** the manifest (Appendix D), contents, test results and version history.
 - **Depends on:** WP-PK-01, WP-PK-02, WP-PK-03, WP-RL-01, WP-CA-01.
 - **States:** empty: a tab with nothing in it (a pack with no calculators). loading: header and tab skeletons. error: failed to load; a failing test, named. live: tests running. decided: signed versions, read-only.
+- **Built so far** ([WP-UI-13, part 3](frontend.md#wp-ui-13-part-3-the-pack-detail)), on the fake source: the header with the version, risk tier, locales and minimum profile; tabs for Rules (a compact table: id, parameter, limits, clause, `pack@version` and the short hash, effective date, last fired), Vocabulary (for now the pack's word for its subject), Calculators, Tests (a failing test named) and Versions (each with its short hash, signers and ledger entry). A tab with nothing in it says so. The registry's pack titles open it. Not yet: the full hash with Show all and Copy, tests running live, and the loading and error states.
 - **Milestone:** M2. **Demo step:** 3, 6 (the new version appears with its signature). **Tablet:** no.
 
 ### `/packs/install`: Install or upgrade a pack (later)
@@ -591,6 +603,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** packs the person may author; drafts with their base version and test state.
 - **Depends on:** WP-PK-02; the Pack Studio service (Phase 2), which has no WP id in §12.
 - **States:** empty: no packs this person may author, naming the role needed. loading: skeleton list. error: failed to load. live: n/a. decided: n/a.
+- **Built so far** ([WP-UI-14, part 1](frontend.md#wp-ui-14-part-1-pack-studios-home-and-draft-workspace)), on the fake source: the packs to author with their signed version and draft (its base, changes and failing tests), Start a draft from version N or Continue the draft, and the role needed for someone without Pack Author; the pack registry links here. Not yet: the Pack Approver's view of drafts waiting for a signature, and the loading state.
 - **Milestone:** M2. **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]`: Draft workspace
@@ -609,6 +622,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
   - error: a field refused by the pack schema, on the field; a unit in the wrong dimension; a test failing, named, which blocks signing.
   - live: tests running after an edit (the test panel's working state; the edited row keeps focus).
   - decided: n/a; a draft becomes decided only by signing.
+- **Built so far** ([WP-UI-14, part 1](frontend.md#wp-ui-14-part-1-pack-studios-home-and-draft-workspace)), on the fake source: tabs for Rules (a band rule read from its bands, an empty limit as a dash) and Tests; the test panel docked beside them, each test reading whether it passes, what it expected and the verdict mark it got; the changes against the base version, or "No changes yet". Not yet: the Vocabulary and Calculators tabs, adding and editing tests, the units registry, and the loading state.
 - **Milestone:** M2. **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]/rules/[ruleId]`: Rule editor
@@ -619,6 +633,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the rule; the parameter's unit; tests that reference the rule and their live results.
 - **Depends on:** WP-RL-01, WP-PK-04; the Pack Studio service (no WP id).
 - **States:** empty: n/a. loading: field skeletons. error: a limit with no unit or the wrong dimension; overlapping or missing bands; a test now failing. live: the rule's tests re-running. decided: n/a.
+- **Built so far** ([WP-UI-14, part 2](frontend.md#wp-ui-14-part-2-the-rule-editor)), on the fake source: the rule's parameter and type; each band with its limit and unit, verdict mark, clause and disposition, each limit applied on its own; the rule's tests beside it, rerun after each change; the changes against the signed version marked; a refused limit (not a number, or out of order with its neighbours) said on its field. The draft's band rules open it. Not yet: adding or removing bands, changing a band's verdict, clause or disposition, rule types other than bands, and the loading state.
 - **Milestone:** M2 (the demo's edit: one limit in one rule). **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]/sign`: Save and sign a version
@@ -629,6 +644,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the draft's diff and test results; the signing result: version, hash, signers, ledger entry.
 - **Depends on:** WP-PK-03, WP-LG-01; the Pack Studio service (no WP id).
 - **States:** empty: nothing changed, so nothing to sign. loading: signing in progress on the button. error: a failing test blocks signing; the signature failed (nothing saved). live: tests re-run once more before signing. decided: signed, with the hash and a link to its ledger entry.
+- **Built so far** ([WP-UI-14, part 3](frontend.md#wp-ui-14-part-3-saving-and-signing-a-version)), on the fake source: the draft's changes, the test summary (a failing test named, which blocks signing), the next minor version proposed, and Sign as author; once signed, the version, its hash and a link to its ledger entry, with the note that a Pack Approver's signature makes it installable, and a link back to Pack Studio as the draft has closed; an unchanged draft says there's nothing to sign. The workspace links here. With [part 4](frontend.md#wp-ui-14-part-4-the-approvers-signature): a Pack Approver approves a version from Pack Studio's home, in a dialog that names its author and signs only on the typed word `approve`; its author can't approve it. Not yet: the tests rerunning once more before signing, and a signature failing.
 - **Milestone:** M2. **Demo step:** 6 (the new version is signed into the ledger). **Tablet:** no.
 
 ### Pack Studio v2 and Skill Studio (later)
@@ -678,6 +694,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 - **Data:** users, groups and roles; each pack's role mapping.
 - **Depends on:** WP-ID-01, WP-ID-02, WP-PK-02.
 - **States:** empty: only the first admin; one action: Add user. loading: skeleton rows. error: a duplicate username; removing the last admin refused. live: n/a. decided: every change is a `config.change` ledger entry.
+- **Built so far** ([WP-UI-15, part 1](frontend.md#wp-ui-15-part-1-users-and-their-access-roles)), on the fake source: an Access roles tab beside People's Overview and Groups, with each person's name and email, access roles, groups, last sign-in and whether they can sign in; roles edited in a dialog of the eight; Lock and Unlock after a question naming the ledger entry; the `config.change` entry written, or the refusal's reason, shown above the table; the last unlocked Admin kept. The account's own role, which sign-in reads, is unchanged. With [part 2](frontend.md#wp-ui-15-part-2-the-packs-names-for-the-roles): the roles in the working pack's names, the core role under a renamed one in the dialog, and a read-only Role names tab with a row per core role and a column per active pack. Not yet: the empty state, and the loading and error states.
 - **Milestone:** M2 (M1 runs on seeded users; the demo needs a second person for maker-checker). **Demo step:** precondition for 3 and 4. **Tablet:** no.
 
 ### `/admin/notices`: Third-party notices

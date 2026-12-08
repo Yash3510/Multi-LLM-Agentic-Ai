@@ -2,24 +2,17 @@
   // The assessment (web-screens.md, /runs/[runId]/assessment; WP-UI-08): how the rules decided a
   // run, verdict by verdict, with every calculation step and the authority result. The Rule Engine
   // decides; the model never issues a verdict.
-  import type { RuleVerdict } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
-  import EgressIndicator from '$lib/ui/components/EgressIndicator.svelte';
+  import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import IconButton from '$lib/ui/components/IconButton.svelte';
   import Link from '$lib/ui/components/Link.svelte';
-  import StatusMark, { type Verdict } from '$lib/ui/components/StatusMark.svelte';
+  import StatusMark, { RULE_VERDICTS } from '$lib/ui/components/StatusMark.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import { formatHashShort } from '$lib/ui/format';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
-  const MARKS: Record<RuleVerdict['verdict'], Verdict> = {
-    PASS: 'pass',
-    REVIEW: 'review',
-    FAIL: 'fail',
-    'NO DATA': 'no-data',
-  };
   // Rows opened to show their rule as written.
   let open = $state<Record<string, boolean>>({});
   const reading = (one: { value?: string; unit?: string }) =>
@@ -31,7 +24,7 @@
 <div class="assessment">
   <TopBar title="Assessment">
     {#snippet end()}
-      <EgressIndicator />
+      <LiveEgress />
     {/snippet}
   </TopBar>
   <div class="page">
@@ -74,7 +67,7 @@
                   {:else if one.value}{reading(one)}{:else}<span class="quiet">Not read</span>{/if}
                 </td>
                 <td>{one.limits ?? ''}</td>
-                <td><StatusMark verdict={MARKS[one.verdict]} /></td>
+                <td><StatusMark verdict={RULE_VERDICTS[one.verdict]} /></td>
                 <td>{one.clause}</td>
                 <td>{one.disposition ?? ''}</td>
                 <td>

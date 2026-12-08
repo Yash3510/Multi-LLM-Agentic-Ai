@@ -6,6 +6,7 @@
   import { formatStageTime } from '$lib/data/stages';
   import FileCard from './FileCard.svelte';
   import RevisionCard from './RevisionCard.svelte';
+  import { resolve } from '$app/paths';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { COPY_HOLD_MS, writeClipboard } from './clipboard';
 
@@ -17,11 +18,13 @@
     cited?: string[];
     /** Opens the audit record; without it there is no Audit button. */
     onaudit?: () => void;
+    /** Opens the evidence-pack export; without it there is no Export button. */
+    onexport?: () => void;
     /** What changed on a later try, shown above the checks. */
     revision?: Revision;
   };
 
-  let { receipt, checks, releasedAt, cited = [], onaudit, revision }: Props = $props();
+  let { receipt, checks, releasedAt, cited = [], onaudit, onexport, revision }: Props = $props();
 
   const reservations = $derived(checks.filter((check) => check.verdict === 'review').length);
   const clock = new Intl.DateTimeFormat('en-GB', {
@@ -66,9 +69,10 @@
     {/if}
     <span class="label"><b>{formatStageTime(receipt.seconds * 1000)}</b> working</span>
     {#if receipt.externalCalls !== undefined}
-      <span class="label"
-        ><b>{receipt.externalCalls}</b>
-        {receipt.externalCalls === 1 ? 'external call' : 'external calls'}, observed</span
+      <!-- The compact sovereignty view (web-screens.md): the run's count, opening the page. -->
+      <a class="label sovereignty" href={resolve('/sovereignty')}
+        ><Icon name="sovereignty" size={14} /><b>{receipt.externalCalls}</b>
+        {receipt.externalCalls === 1 ? 'external call' : 'external calls'}, observed</a
       >
     {/if}
     <button
@@ -82,6 +86,11 @@
     {#if onaudit}
       <button type="button" class="label audit" onclick={onaudit}>
         <Icon name="file-text" size={12} /><b>Audit</b>
+      </button>
+    {/if}
+    {#if onexport}
+      <button type="button" class="label audit" onclick={onexport}>
+        <Icon name="evidence-pack" size={12} /><b>Export evidence pack</b>
       </button>
     {/if}
   </div>
@@ -213,14 +222,14 @@
     border-style: dashed;
   }
 
-  :is(.fingerprint, .audit) {
+  :is(.fingerprint, .audit, .sovereignty) {
     transition:
       background-color var(--duration-interact) var(--ease-standard),
       border-color var(--duration-interact) var(--ease-standard),
       color var(--duration-interact) var(--ease-standard);
   }
 
-  .fingerprint:hover {
+  :is(.fingerprint, .sovereignty):hover {
     border-color: var(--color-line-2);
     background-color: var(--color-surface-hover);
     color: var(--color-ink-1);
@@ -241,7 +250,7 @@
     color: var(--color-white);
   }
 
-  :is(.fingerprint, .audit):focus-visible {
+  :is(.fingerprint, .audit, .sovereignty):focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);
   }
