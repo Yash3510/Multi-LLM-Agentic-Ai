@@ -1224,6 +1224,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Tests:** the workspace's, the rule editor's and the sign page's unit tests, and `e2e/studio.spec.ts`, each failing before the change.
 
+### WP-UI-16, part 1: the notices list, from the build
+
+**In progress** on `wp/WP-UI-16-notices`, stacked on the Pack Studio fix, with no pull request for now (the owner asked for none, 2026-11-30). Step 14's notices; the owner chose on 2026-12-08 to build the list from the app's own build files rather than wait for the server. Classification and skills stay deferred. Part 2 is the page.
+
+**Goal:** one list of every bundled component, with its version, licence, how it's used and where its source is (web-screens.md, `/admin/notices`; §2.7), made by the build from what it ships.
+
+**Interface:**
+
+- `tools/notices/notices.mjs` gives the build's list as well as its text: the packages the build ships (as for `THIRD-PARTY-NOTICES.txt`, now each with where its source is), and the bundled services under `deploy/third-party/` (each one's name and version and image from `VERSION`, its source from `SOURCE`, and its `NOTICE` and `LICENSE` texts).
+- The build writes that list as `third-party-notices.json` beside `THIRD-PARTY-NOTICES.txt`; the dev server serves the same path from the app's dependencies and the services.
+- `Notice` in `types.ts`: a component's name, version, licence (a package's SPDX licence; a service's is in its notice), how it's used (imported, or a separate, unmodified service), its source, and its licence and notice text. `listNotices(fetch?)` reads the list from the app's origin and refuses one that isn't shaped as a notices list, saying so.
+
+**Acceptance tests:**
+
+- Vitest (`tools/notices/notices.test.mjs`): a package's source from its manifest; the list, each package once and sorted; the services read from their four files.
+- Vitest (`fake.test.ts`): the notices read from the app's origin, and a malformed list refused.
+
+**Ledger:** nothing. **Neutrality:** no sector terms.
+
+**Files:** `tools/notices/` (`notices.mjs`, `notices.test.mjs`), `apps/web/vite.config.ts`, `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the [web data contract](web-data-contract.md), `state.md` and a work-log entry.
+
+**Out of scope:** the page (part 2); a machine-readable licence for the bundled services, which `deploy/third-party/` doesn't hold (their notices name it in prose); the Python packages' SBOM, which the server's notices cover.
+
+**Depends on:** the Pack Studio fix (`fix/WP-UI-14-studio-polish`). **Reviewer:** R3. **Size:** one branch, planned at about 280 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
