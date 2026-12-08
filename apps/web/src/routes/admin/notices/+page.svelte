@@ -50,10 +50,10 @@
             {@const service = one.use === 'service'}
             <tr>
               <th scope="row">{one.name}</th>
-              <td>{one.version || MISSING}</td>
+              <td class="wraps">{one.version || MISSING}</td>
               <td>{service ? 'In its notice' : (one.licence ?? MISSING)}</td>
-              <td>{service ? 'Separate service, unmodified' : 'Imported'}</td>
-              <td>
+              <td class="wraps">{service ? 'Separate service, unmodified' : 'Imported'}</td>
+              <td class="source">
                 {#if one.source}
                   <Link href={one.source} external externalLabel="leaves 4CE"
                     >{one.source.replace(/^https:\/\//, '')}</Link
@@ -141,6 +141,13 @@
 
   thead th {
     color: var(--color-ink-3);
+  }
+
+  /* A long version, use or source address wraps rather than widen the table past the frame. */
+  .wraps,
+  .source {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .toggle {
