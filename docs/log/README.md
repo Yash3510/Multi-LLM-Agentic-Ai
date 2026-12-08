@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-07
+updated: 2026-12-08
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-08 | [apps/web: Pack Studio's test results, empty limits and the way back](2026/12/2026-12-08-fix-wp-ui-14-studio-polish.md) | WP-UI-14 (fix) |
 | 2026-12-07 | [apps/web: the pitch demo's six steps](2026/12/2026-12-07-wp-adr-0035-pitch-demo.md) | ADR-0035 §13 (step 15, part 1) |
 | 2026-12-07 | [apps/web: the approver's signature](2026/12/2026-12-07-wp-wp-ui-14-approve.md) | WP-UI-14 (part 4) |
 | 2026-12-07 | [apps/web: saving and signing a version](2026/12/2026-12-07-wp-wp-ui-14-sign.md) | WP-UI-14 (part 3) |

@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1213,6 +1213,16 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** the Playwright snapshots in light, dark, reduced motion, Hindi and print (ADR-0035 §13), which need baselines for each platform CI runs on, and so a decision on how they're made; running the demo against the real server (step 15's second half), which waits for the server's screens; a second person signing in within the demo.
 
 **Depends on:** WP-UI-14, part 4 (`wp/WP-UI-14-approve`). **Reviewer:** R3. **Size:** one branch, planned at about 200 changed lines.
+
+### Fix: Pack Studio's test results, empty limits and the way back
+
+**Built** on `fix/WP-UI-14-studio-polish`, with no pull request ([log](../log/2026/12/2026-12-08-fix-wp-ui-14-studio-polish.md)), stacked on the pitch demo, part 1. Found by looking at Pack Studio's screens while checking the pitch demo.
+
+**Problem:** in the tests panels, a passing test whose expected verdict is Fail showed a red "Fail" mark followed by "Passes", which read as a contradiction. A rule with no written limits left its cell empty. After signing, the sign page's "Back to the draft" led to a draft that had just closed.
+
+**Fix:** each test's result reads with the outcome first, "Passes: expected Fail, got" and the verdict mark, the same for a failing one. An empty limit shows the dash the rest of the app uses. Once a version is signed, the sign page links back to Pack Studio.
+
+**Tests:** the workspace's, the rule editor's and the sign page's unit tests, and `e2e/studio.spec.ts`, each failing before the change.
 
 ## When `apps/web` lands on `4ce-core`
 

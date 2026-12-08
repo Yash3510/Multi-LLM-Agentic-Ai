@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -622,7 +622,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
   - error: a field refused by the pack schema, on the field; a unit in the wrong dimension; a test failing, named, which blocks signing.
   - live: tests running after an edit (the test panel's working state; the edited row keeps focus).
   - decided: n/a; a draft becomes decided only by signing.
-- **Built so far** ([WP-UI-14, part 1](frontend.md#wp-ui-14-part-1-pack-studios-home-and-draft-workspace)), on the fake source: tabs for Rules (a band rule read from its bands) and Tests; the test panel docked beside them, each test with its verdict mark and whether it passes; the changes against the base version, or "No changes yet". Not yet: the Vocabulary and Calculators tabs, adding and editing tests, the units registry, and the loading state.
+- **Built so far** ([WP-UI-14, part 1](frontend.md#wp-ui-14-part-1-pack-studios-home-and-draft-workspace)), on the fake source: tabs for Rules (a band rule read from its bands, an empty limit as a dash) and Tests; the test panel docked beside them, each test reading whether it passes, what it expected and the verdict mark it got; the changes against the base version, or "No changes yet". Not yet: the Vocabulary and Calculators tabs, adding and editing tests, the units registry, and the loading state.
 - **Milestone:** M2. **Demo step:** 6. **Tablet:** no.
 
 ### `/studio/[packId]/rules/[ruleId]`: Rule editor
@@ -644,7 +644,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the draft's diff and test results; the signing result: version, hash, signers, ledger entry.
 - **Depends on:** WP-PK-03, WP-LG-01; the Pack Studio service (no WP id).
 - **States:** empty: nothing changed, so nothing to sign. loading: signing in progress on the button. error: a failing test blocks signing; the signature failed (nothing saved). live: tests re-run once more before signing. decided: signed, with the hash and a link to its ledger entry.
-- **Built so far** ([WP-UI-14, part 3](frontend.md#wp-ui-14-part-3-saving-and-signing-a-version)), on the fake source: the draft's changes, the test summary (a failing test named, which blocks signing), the next minor version proposed, and Sign as author; once signed, the version, its hash and a link to its ledger entry, with the note that a Pack Approver's signature makes it installable; an unchanged draft says there's nothing to sign. The workspace links here. With [part 4](frontend.md#wp-ui-14-part-4-the-approvers-signature): a Pack Approver approves a version from Pack Studio's home, in a dialog that names its author and signs only on the typed word `approve`; its author can't approve it. Not yet: the tests rerunning once more before signing, and a signature failing.
+- **Built so far** ([WP-UI-14, part 3](frontend.md#wp-ui-14-part-3-saving-and-signing-a-version)), on the fake source: the draft's changes, the test summary (a failing test named, which blocks signing), the next minor version proposed, and Sign as author; once signed, the version, its hash and a link to its ledger entry, with the note that a Pack Approver's signature makes it installable, and a link back to Pack Studio as the draft has closed; an unchanged draft says there's nothing to sign. The workspace links here. With [part 4](frontend.md#wp-ui-14-part-4-the-approvers-signature): a Pack Approver approves a version from Pack Studio's home, in a dialog that names its author and signs only on the typed word `approve`; its author can't approve it. Not yet: the tests rerunning once more before signing, and a signature failing.
 - **Milestone:** M2. **Demo step:** 6 (the new version is signed into the ledger). **Tablet:** no.
 
 ### Pack Studio v2 and Skill Studio (later)
