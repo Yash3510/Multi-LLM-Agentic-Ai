@@ -1673,11 +1673,14 @@ export function createFakeSource({
     async currentUser() {
       return user;
     },
-    // As the demo's own person with that email; one it doesn't know makes a new person, named
-    // from the part before the @.
+    // As the demo's own person with that email, unless they're locked; one it doesn't know makes
+    // a new person, named from the part before the @.
     async signIn(email) {
       leave();
       const known = people.find((one) => sameEmail(one.email, email));
+      if (known && accessOf(known).locked) {
+        throw new Error("This account is locked, so it can't sign in until it's unlocked.");
+      }
       return enter(known ?? person(email.split('@')[0] || 'Asha Rao', email, 'admin'));
     },
     async signUp(name, email) {

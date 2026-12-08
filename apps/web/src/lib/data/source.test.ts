@@ -90,6 +90,20 @@ describe('fake session', () => {
     ]);
   });
 
+  it('refuses to sign in a locked person, as locking them says', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setLocked('u-admin', true);
+    await source.signOut();
+    await expect(source.signIn('admin@4ce.local', 'x')).rejects.toThrow(
+      "This account is locked, so it can't sign in until it's unlocked.",
+    );
+    expect(await source.currentUser()).toBeUndefined();
+    await source.signIn('asha@example.org', 'y');
+    await source.setLocked('u-admin', false);
+    await source.signOut();
+    expect(await source.signIn('admin@4ce.local', 'x')).toMatchObject({ id: 'u-admin' });
+  });
+
   it('refuses to sign up an email that already has an account', async () => {
     const source = createFakeSource({ pace: 0 });
     await source.signOut();
