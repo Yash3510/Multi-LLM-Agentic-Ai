@@ -44,6 +44,11 @@ def test_root_holds_only_the_listed_entries() -> None:
     assert not flagged(problems, "README.md")
 
 
+def test_the_secrets_scan_ignore_file_sits_at_the_root() -> None:
+    # gitleaks reads .gitleaksignore from the root; it holds one approved finding (ADR-0047).
+    assert repo_check.check_paths([".gitleaksignore"]) == []
+
+
 def test_github_and_obsidian_hold_only_shared_files() -> None:
     problems = repo_check.check_paths(
         [

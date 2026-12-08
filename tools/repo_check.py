@@ -34,6 +34,7 @@ ROOT_ENTRIES = {
     ".env.example",
     ".gitattributes",
     ".gitignore",
+    ".gitleaksignore",
     ".pre-commit-config.yaml",
     ".python-version",
     "justfile",
