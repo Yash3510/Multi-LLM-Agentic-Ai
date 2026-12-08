@@ -132,7 +132,10 @@
     color: var(--color-stop);
   }
 
+  /* Positioned, so the table's screen-reader labels (absolute) scroll with it on a phone rather
+     than widen the page. */
   .scroll {
+    position: relative;
     overflow-x: auto;
   }
 
