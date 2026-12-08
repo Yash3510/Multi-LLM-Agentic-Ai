@@ -1174,7 +1174,7 @@ just web-dev                                   # the web app on http://localhost
 **Acceptance tests:**
 
 - Vitest: a version signed by its author waits for an approver; its author's approval is refused, someone without the role is refused, and a second person with Pack Approver approves it, adding their name to its signers; the home lists the waiting versions for an approver, the dialog releases only on `approve`, and shows a refusal.
-- Playwright (`e2e/studio.spec.ts`): after signing 1.1.0, the home shows it waiting, and its author's approval is refused, saying why. (A second person can't sign in within the demo's page.)
+- Playwright (`e2e/studio.spec.ts`): after signing 1.1.0, the home shows it waiting, and its author's approval is refused, saying why. (A second person's approval is in the unit tests; how the demo signs in a second person is [the owner's choice](../log/2026/12/2026-12-08-wp-wp-ui-16-notices.md#a-second-person-in-the-demo-two-options).)
 
 **Ledger:** `pack.sign` with the role `approver` (proposed). **Neutrality:** no sector terms.
 
@@ -1226,14 +1226,14 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-16, part 1: the notices list, from the build
 
-**In progress** on `wp/WP-UI-16-notices`, stacked on the Pack Studio fix, with no pull request for now (the owner asked for none, 2026-11-30). Step 14's notices; the owner chose on 2026-12-08 to build the list from the app's own build files rather than wait for the server. Classification and skills stay deferred. Part 2 is the page.
+**Built** on `wp/WP-UI-16-notices`, with no pull request ([log](../log/2026/12/2026-12-08-wp-wp-ui-16-notices.md)), stacked on the Pack Studio fix; the owner asked for no pull requests for now (2026-11-30). Step 14's notices; the owner chose on 2026-12-08 to build the list from the app's own build files rather than wait for the server. Classification and skills stay deferred. Part 2 is the page.
 
 **Goal:** one list of every bundled component, with its version, licence, how it's used and where its source is (web-screens.md, `/admin/notices`; §2.7), made by the build from what it ships.
 
 **Interface:**
 
-- `tools/notices/notices.mjs` gives the build's list as well as its text: the packages the build ships (as for `THIRD-PARTY-NOTICES.txt`, now each with where its source is), and the bundled services under `deploy/third-party/` (each one's name and version and image from `VERSION`, its source from `SOURCE`, and its `NOTICE` and `LICENSE` texts).
-- The build writes that list as `third-party-notices.json` beside `THIRD-PARTY-NOTICES.txt`; the dev server serves the same path from the app's dependencies and the services.
+- `tools/notices/notices.mjs` gives the build's list as well as its text: the packages the build ships (as for `THIRD-PARTY-NOTICES.txt`, now each with where its source is, an https address from its manifest's repository or homepage), and the bundled services under `deploy/third-party/` (each one's name and version and image from `VERSION`, its source from `SOURCE`, and its `NOTICE` and `LICENSE` texts). Each copy the build ships counts, so two versions of one package each have their notice (the app's `marked` 18.1.1 and the 17.0.6 inside `@tiptap/markdown`; before, only one was listed). A build with no packages or no services fails rather than ship an empty page.
+- The build writes that list as `third-party-notices.json` beside `THIRD-PARTY-NOTICES.txt`; the dev server, which has no bundle, serves the same path from the app's direct dependencies and the services.
 - `Notice` in `types.ts`: a component's name, version, licence (a package's SPDX licence; a service's is in its notice), how it's used (imported, or a separate, unmodified service), its source, and its licence and notice text. `listNotices(fetch?)` reads the list from the app's origin and refuses one that isn't shaped as a notices list, saying so.
 
 **Acceptance tests:**

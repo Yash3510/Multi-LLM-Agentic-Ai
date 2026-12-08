@@ -32,7 +32,7 @@ Section numbers (§) refer to the master plan (v3.8). Work package ids (WP) are 
 5. Verification: a QR code opens the verification page; an evidence pack verifies offline on a second machine.
 6. Pack Studio: a limit changes, the pack's tests run, and the new version is signed into the ledger.
 
-The pitch demo's browser test (`apps/web/e2e/pitch-demo.spec.ts`, ADR-0035 §13) runs all six steps against the demo build ([the pitch demo, part 1](frontend.md#the-pitch-demo-part-1-steps-2-to-6-against-the-fake)). It shows where they meet the fake today: in step 3 the run's starter is told a second person must approve, since a second person can't sign in within the demo's page; step 5 opens the verification page from its address, as the QR codes wait for the owner. Not yet: the snapshots in light, dark, reduced motion, Hindi and print, and running against the real server.
+The pitch demo's browser test (`apps/web/e2e/pitch-demo.spec.ts`, ADR-0035 §13) runs all six steps against the demo build ([the pitch demo, part 1](frontend.md#the-pitch-demo-part-1-steps-2-to-6-against-the-fake)). It shows where they meet the fake today: in step 3 the run's starter is told a second person must approve, and the test stops there, because the demo's sign-in makes a new person from the email rather than one of its own people (the page's data does survive signing out and in; the owner is choosing between [two ways](../log/2026/12/2026-12-08-wp-wp-ui-16-notices.md#a-second-person-in-the-demo-two-options)); step 5 opens the verification page from its address, as the QR codes are on hold (they need a new package, so the owner's OK and a licence check first). Not yet: the snapshots in light, dark, reduced motion, Hindi and print, on hold until CI has reference images for each platform, and running against the real server.
 
 **Who uses a screen** is given two ways, because the plan uses "role" for both:
 
@@ -705,6 +705,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 - **Data:** the third-party bundle (`deploy/third-party/`) and the SBOMs, served as one list.
 - **Depends on:** WP-F-02, WP-F-10.
 - **States:** empty: n/a; a build without notices must fail CI, not show an empty page. loading: skeleton rows. error: the list failed to load. live: n/a. decided: n/a; the list changes only with a release.
+- **Built so far:** the list the page reads ([WP-UI-16, part 1](frontend.md#wp-ui-16-part-1-the-notices-list-from-the-build)): the build writes every package it ships, each version, and the bundled services as `third-party-notices.json`, and fails when either is missing; `listNotices` reads it and refuses a malformed list. Not yet: the page.
 - **Milestone:** M2, because the pitch build installs on other people's laptops (§11.2) and that is distribution. **Demo step:** —. **Tablet:** no.
 
 ### Later admin screens
