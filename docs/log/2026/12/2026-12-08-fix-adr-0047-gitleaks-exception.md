@@ -46,8 +46,9 @@ On macOS (arm64), Node 24.21.0, on this branch, from the trunk at `577a9f2`:
   - Over every tracked file it flags 56 lines, mostly test and code expressions. CI's scan found one finding in 1,044 commits, and every line in the tree came in through one of them, so gitleaks clears the rest.
   - Of the 64-character hex values in the repository, only the checkpoint's sits under a name the rule looks for. The others are named `hash`, `fingerprint`, `outputs`, `previous` or a digest.
   - After the change, it flags nothing in the ignore file, the ADR, `fake.ts` or the changed docs.
+- The rest of `just check`, each recipe run directly on `18a27c82`, as `just` isn't installed here: all 18 passed. ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks, the SBOM, the licence gate, the import scan and the bundle check; pytest 808 passed (97 deselected); the web lint and the design lint; svelte-check 1569 files, 0 errors, 0 warnings; Vitest 714 passed, and the tools' 16; Playwright 98 passed on desktop and tablet.
 
-**Not run:** `just secrets`. pre-commit, Go and gitleaks aren't installed on this machine; running the recipe would mean installing pre-commit and letting it download Go to build gitleaks, which wasn't done without the owner's OK. CI's run on the merge is the first full scan with the ignore file. Also not run: the PostgreSQL, Redis and MinIO test sets. **Not run yet:** every other `just check` recipe on this branch's tip; recorded here once run.
+**Not run:** `just secrets`. pre-commit, Go and gitleaks aren't installed on this machine; running the recipe would mean installing pre-commit and letting it download Go to build gitleaks, which wasn't done without the owner's OK. CI's run on the merge is the first full scan with the ignore file. Also not run: the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
@@ -60,5 +61,5 @@ On macOS (arm64), Node 24.21.0, on this branch, from the trunk at `577a9f2`:
 ## Known limits and follow-ups
 
 - `just secrets` didn't run here; CI confirms the ignore file.
-- After this branch and the notices branches are merged, the next docs change adds this entry's row to the log index and corrects `docs/state.md`, where the notices branches' sentence still says the finding awaits the owner's decision.
+- After this branch and the notices branches are merged, the next docs change adds this entry's row to the log index. The notices branches' `docs/state.md` still says the finding awaits the owner's decision; `wp/ADR-0035-pitch-demo-second-person`, stacked on them, corrects it.
 - The ledger page wasn't opened in a browser with the new id: the preview configuration belongs to another session's folder. The page lists an entry's refs with unchanged code.
