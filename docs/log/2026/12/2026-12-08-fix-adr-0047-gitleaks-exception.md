@@ -34,7 +34,7 @@ CI on the trunk's `577a9f2` (the merge of steps 7 to 13) failed on all three sys
 | `docs/adr/0047-ignore-one-gitleaks-finding-on-stand-in-data.md`, `docs/adr/README.md` | the ADR and its row |
 | `tools/repo_check.py`, `tools/tests/test_repo_check.py` | the file allowed at the root, and its test |
 | `apps/web/src/lib/data/fake.ts` | the plainly fake key id |
-| `docs/architecture/repository.md`, `web-data-contract.md`, `docs/state.md`, `docs/log/README.md` | the docs |
+| `docs/architecture/repository.md`, `web-data-contract.md`, `frontend.md`, `docs/state.md` | the docs |
 
 ## How it was verified
 
@@ -55,10 +55,10 @@ On macOS (arm64), Node 24.21.0, on this branch, from the trunk at `577a9f2`:
 - The file at the root, where gitleaks reads it by itself, so the hook, its configuration and CI don't change; the repo check's list of root files gains it, with a test.
 - `'4ce0'.repeat(16)` keeps the id's length, so the ledger's detail wraps as before. Its entropy is 2 bits, and in the source it's a four-character literal the rule can't match.
 - ADR-0047, not 0045: another branch, not yet merged, holds ADR-0045 (company sign-in).
-- This entry's row sits at the top of the log index, so it merges cleanly beside the notices branches' rows, which sit below the Pack Studio fix's.
+- No row in the log index yet. The notices branches add theirs beside the same top row, so git would see the two branches' rows as one conflict, whichever merged second; the row follows with the next docs change.
 
 ## Known limits and follow-ups
 
 - `just secrets` didn't run here; CI confirms the ignore file.
-- Once the notices branches are merged too, `docs/state.md` still has their sentence saying the finding awaits the owner's decision; the next docs change corrects it.
+- After this branch and the notices branches are merged, the next docs change adds this entry's row to the log index and corrects `docs/state.md`, where the notices branches' sentence still says the finding awaits the owner's decision.
 - The ledger page wasn't opened in a browser with the new id: the preview configuration belongs to another session's folder. The page lists an entry's refs with unchanged code.
