@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { noticesText, packageOf, packagesFor, readPackage } from './notices.mjs';
+import { noticesList, noticesText, packageOf, packagesFor, readPackage } from './notices.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'notices-'));
 afterAll(() => rmSync(scratch, { recursive: true }));
@@ -16,6 +16,13 @@ function folder(files) {
   }
   return root;
 }
+
+const service = (version, source) => ({
+  VERSION: `${version[0]}\n${version[1]}\n`,
+  SOURCE: `${source}\ncommit 724edf9\narchive ${source}.tar.gz\n`,
+  NOTICE: `${version[1]} notice\n`,
+  LICENSE: `${version[1]} licence\n`,
+});
 
 describe('packageOf', () => {
   it('names the package a bundled module comes from', () => {
@@ -86,6 +93,83 @@ describe('readPackage', () => {
     );
     expect(source({ repository: 'javascript:alert(1)' })).toBeUndefined();
     expect(source({})).toBeUndefined();
+  });
+});
+
+describe('noticesList', () => {
+  const services = folder({
+    ...Object.fromEntries(
+      Object.entries(
+        service(
+          ['postgres:18.6-alpine@sha256:77f5', 'PostgreSQL 18.6'],
+          'https://github.com/postgres/postgres/tree/REL_18_6',
+        ),
+      ).map(([file, text]) => [`postgres/${file}`, text]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(
+        service(
+          ['grafana/grafana:13.2.3@sha256:b28b', 'Grafana 13.2.3 (OSS)'],
+          'https://github.com/grafana/grafana/tree/v13.2.3',
+        ),
+      ).map(([file, text]) => [`grafana/${file}`, text]),
+    ),
+  });
+  const marked = {
+    name: 'marked',
+    version: '18.1.1',
+    license: 'MIT',
+    source: 'https://github.com/markedjs/marked',
+    text: 'MIT License',
+  };
+  const dompurify = {
+    name: 'dompurify',
+    version: '3.4.17',
+    license: 'Apache-2.0',
+    text: '',
+  };
+
+  it('lists each package once, sorted, as imported, then the bundled services', () => {
+    expect(noticesList([marked, dompurify, marked], services)).toEqual([
+      {
+        name: 'dompurify',
+        version: '3.4.17',
+        licence: 'Apache-2.0',
+        use: 'imported',
+        text: 'No licence file in the package.',
+      },
+      {
+        name: 'marked',
+        version: '18.1.1',
+        licence: 'MIT',
+        use: 'imported',
+        source: 'https://github.com/markedjs/marked',
+        text: 'MIT License',
+      },
+      {
+        name: 'Grafana (OSS)',
+        version: '13.2.3',
+        use: 'service',
+        image: 'grafana/grafana:13.2.3@sha256:b28b',
+        source: 'https://github.com/grafana/grafana/tree/v13.2.3',
+        text: 'Grafana 13.2.3 (OSS) notice\n\nGrafana 13.2.3 (OSS) licence',
+      },
+      {
+        name: 'PostgreSQL',
+        version: '18.6',
+        use: 'service',
+        image: 'postgres:18.6-alpine@sha256:77f5',
+        source: 'https://github.com/postgres/postgres/tree/REL_18_6',
+        text: 'PostgreSQL 18.6 notice\n\nPostgreSQL 18.6 licence',
+      },
+    ]);
+  });
+
+  it('refuses a build with no packages or no services, so no build ships without its notices', () => {
+    expect(() => noticesList([], services)).toThrow('no third-party notices');
+    expect(() => noticesList([marked], folder({ 'README.md': 'nothing' }))).toThrow(
+      'no third-party notices',
+    );
   });
 });
 

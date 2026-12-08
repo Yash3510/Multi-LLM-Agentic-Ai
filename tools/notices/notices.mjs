@@ -1,8 +1,8 @@
 // Third-party notices for the built web app: from the packages that actually ship in the bundle
-// (its modules and assets), each one's licence text for THIRD-PARTY-NOTICES.txt beside the app
-// (the Vite plugin in apps/web/vite.config.ts writes it). MIT, Apache-2.0 and OFL all ask for
-// their notice to travel with the copies; a package's own header comment is not always kept by
-// the minifier.
+// (its modules and assets), each one's licence text for THIRD-PARTY-NOTICES.txt beside the app,
+// and the same packages with the bundled services as the list the notices page reads (the Vite
+// plugin in apps/web/vite.config.ts writes both). MIT, Apache-2.0 and OFL all ask for their notice
+// to travel with the copies; a package's own header comment is not always kept by the minifier.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -12,6 +12,7 @@ const NO_FILE = 'No licence file in the package.';
 const HOSTS = { github: 'github.com', gitlab: 'gitlab.com', bitbucket: 'bitbucket.org' };
 
 /** @typedef {{ name: string, version: string, license: string, source?: string, text: string }} Package */
+/** @typedef {{ name: string, version: string, licence?: string, use: 'imported' | 'service', image?: string, source?: string, text: string }} Notice */
 
 /**
  * The package a module or asset path belongs to, or undefined for the app's own files.
@@ -82,6 +83,62 @@ export function noticesText(packages) {
       `${name} ${version}\nLicence: ${license}\n\n${text || NO_FILE}`,
   );
   return `Third-party notices for the 4CE web app.\n\n${sections.join(`\n\n${'-'.repeat(72)}\n\n`)}\n`;
+}
+
+/**
+ * The bundled services under `dir` (deploy/third-party/), each one's name and version and image
+ * from VERSION (its image, then its name and version), its source from SOURCE's first line, and
+ * its NOTICE and LICENSE texts.
+ * @param {string} dir
+ * @returns {Notice[]}
+ */
+function servicesIn(dir) {
+  const services = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map(({ name: folder }) => {
+      /** @param {string} file */
+      const read = (file) => readFileSync(join(dir, folder, file), 'utf8').trim();
+      const [image, title = folder] = read('VERSION').split('\n');
+      const words = title.trim().split(/\s+/);
+      // The version is the first word with a digit in it, as in "Grafana 13.2.3 (OSS)".
+      const at = words.findIndex((word) => /\d/.test(word));
+      return {
+        name: words.filter((_, index) => index !== at).join(' '),
+        version: words[at] ?? '',
+        use: /** @type {const} */ ('service'),
+        image,
+        source: read('SOURCE').split('\n')[0],
+        text: `${read('NOTICE')}\n\n${read('LICENSE')}`,
+      };
+    });
+  return unique(services);
+}
+
+/**
+ * The list the notices page reads: each package the build ships once, sorted, then the bundled
+ * services in `dir`. A build without notices must fail, not ship an empty page, so an empty
+ * side throws.
+ * @param {Package[]} packages
+ * @param {string} dir
+ * @returns {Notice[]}
+ */
+export function noticesList(packages, dir) {
+  const services = servicesIn(dir);
+  if (!packages.length || !services.length)
+    throw new Error(
+      `no third-party notices: ${packages.length} packages, ${services.length} services`,
+    );
+  return [
+    ...unique(packages).map(({ name, version, license, source, text }) => ({
+      name,
+      version,
+      licence: license,
+      use: /** @type {const} */ ('imported'),
+      ...(source && { source }),
+      text: text || NO_FILE,
+    })),
+    ...services,
+  ];
 }
 
 /**
