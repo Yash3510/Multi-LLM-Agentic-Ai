@@ -1286,13 +1286,13 @@ just web-dev                                   # the web app on http://localhost
 
 **Interface:**
 
-- The fake's sign-in (`src/lib/data/fake.ts`): an email that belongs to one of the demo's people (Asha Rao, the 4CE Administrator, or anyone added on People) signs in as that person, with their id, name and role, so the access roles kept by id come too. Whoever signs out keeps their account. Only an email the demo doesn't know makes a new person, named from the part before the @, as before. Sign-up refuses an email that already has an account, as adding a person does.
+- The fake's sign-in (`src/lib/data/fake.ts`): an email that belongs to one of the demo's people (Asha Rao, the 4CE Administrator, or anyone added on People) signs in as that person, with their id, name and role, so the access roles kept by id come too; a locked person is refused, as the Lock dialog says. Whoever signs out keeps their account. Only an email the demo doesn't know makes a new person, named from the part before the @, as before. Sign-up refuses an email that already has an account, as adding a person does.
 - `e2e/pitch-demo.spec.ts`, step 3: the 4CE Administrator made a Reviewer on the access roles screen; after the starter's refusal, Sign Out and the 4CE Administrator signing in on the sign-in page; the work waiting under "For me to decide"; their approval releasing it.
 - No screen changes.
 
 **Acceptance tests:**
 
-- Vitest (`source.test.ts`, `fake.test.ts`): a known email, in any case and with spaces, signs in as that person with their access roles; whoever signed out signs in again as themselves; an unknown email makes one new person, the same one the next time; sign-up refuses a taken email; the run's starter, signing in again, is still refused, and the second person's approval releases the run.
+- Vitest (`source.test.ts`, `fake.test.ts`): a known email, in any case and with spaces, signs in as that person with their access roles; whoever signed out signs in again as themselves; a locked person is refused until unlocked; an unknown email makes one new person, the same one the next time; sign-up refuses a taken email; the run's starter, signing in again, is still refused, and the second person's approval releases the run.
 - Playwright: the pitch demo's step 3 as above, on desktop and tablet, ending "Released by 4CE Administrator".
 
 **Ledger:** nothing new; the access roles change writes its `config.change` entry, as before. **Neutrality:** no sector terms.

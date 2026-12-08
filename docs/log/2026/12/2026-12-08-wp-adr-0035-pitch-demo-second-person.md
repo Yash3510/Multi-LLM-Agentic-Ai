@@ -17,7 +17,7 @@ tags: [4ce, log, frontend]
 
 ## What changed
 
-- **The fake signs in as the demo's own people** ([the pitch demo, part 2](../../../architecture/frontend.md#the-pitch-demo-part-2-the-second-person-signs-in)). An email that belongs to one of them (Asha Rao, the 4CE Administrator, or anyone added on People) signs in as that person, with their id, name and role, so the access roles kept by id come too. Whoever signs out keeps their account. Only an email the demo doesn't know makes a new person, named from the part before the @, as before. Sign-up refuses an email that already has an account, as adding a person does.
+- **The fake signs in as the demo's own people** ([the pitch demo, part 2](../../../architecture/frontend.md#the-pitch-demo-part-2-the-second-person-signs-in)). An email that belongs to one of them (Asha Rao, the 4CE Administrator, or anyone added on People) signs in as that person, with their id, name and role, so the access roles kept by id come too. A locked person is refused ("This account is locked, so it can't sign in until it's unlocked."), as the users screen's Lock dialog promises. Whoever signs out keeps their account. Only an email the demo doesn't know makes a new person, named from the part before the @, as before. Sign-up refuses an email that already has an account, as adding a person does.
 - **The pitch demo's step 3 goes on** past the starter's refusal. The 4CE Administrator is made a Reviewer on the access roles screen; the run's starter, Asha, signs out; the 4CE Administrator signs in on the sign-in page, finds the work under "For me to decide" and approves it: "Released by 4CE Administrator".
 - No screen changes, and no demo-only controls.
 
@@ -40,8 +40,8 @@ Before, the fake made a new person at every sign-in. Whoever signed out was lost
 
 On macOS (arm64), Node 24.21.0, on this branch, from the notices page's tip `bcb037e`:
 
-- Vitest, before the change: the four new tests failed. Signing in as `admin@4ce.local` made a new person rather than the 4CE Administrator; signing in again with the same unknown email made a different person; sign-up with Asha's email made a new person; and Asha, signing in again, approved her own run (the refusal's promise resolved). After the change, `npx vitest run src/lib/data/`: 123 passed. ESLint and Prettier clean on the changed files.
-- In the browser, on the demo build's dev server at 1280 × 800: the whole of step 3, from activating Batch checks to "Released by 4CE Administrator", with the gate saying "Who approves: Release reviewer, not Asha Rao, who started it".
+- Vitest, before the change: the four new tests failed. Signing in as `admin@4ce.local` made a new person rather than the 4CE Administrator; signing in again with the same unknown email made a different person; sign-up with Asha's email made a new person; and Asha, signing in again, approved her own run (the refusal's promise resolved). A fifth, added once the lock was seen to matter, failed the same way: a locked 4CE Administrator signed in. After the change, `npx vitest run src/lib/data/`: 124 passed. ESLint and Prettier clean on the changed files.
+- In the browser, on the demo build's dev server at 1280 × 800: the whole of step 3, from activating Batch checks to "Released by 4CE Administrator", with the gate saying "Who approves: Release reviewer, not Asha Rao, who started it". And with the 4CE Administrator locked, the sign-in page shows the refusal.
 
 **Not run yet:** the browser test before and after the change, and the full check on this branch's tip; recorded here once run.
 
@@ -49,6 +49,7 @@ On macOS (arm64), Node 24.21.0, on this branch, from the notices page's tip `bcb
 
 - The second person is the 4CE Administrator, one of the demo's own people, made a Reviewer at the start of step 3. The gate names the Reviewer as the one who approves, and the queue lists the work as theirs to decide only with that role. The fake doesn't check the role when a decision is made (the server will), so without it an Admin could still approve, against what the gate says.
 - The role is given during the demo, not seeded: a reload resets the demo, and the users screen is part of the second person's story (web-screens.md: users are the precondition for demo steps 3 and 4).
+- Locks hold at sign-in: once the demo signs in as its own people, the Lock dialog's "They won't be able to sign in until unlocked" can be tried on stage, so the fake keeps it. A refused sign-in leaves no one signed in.
 - Sign-up refuses an email that has an account: keeping accounts across sign-out would otherwise let sign-up make a second person with the same email. A real server refuses it too.
 - Signing in takes a person's whole record: when they joined, their picture and their status come back with them. A new person's join date is when they first signed in.
 
