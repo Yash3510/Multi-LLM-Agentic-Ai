@@ -1253,14 +1253,14 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-16, part 2: the notices page
 
-**In progress** on `wp/WP-UI-16-notices-page`, stacked on part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+**Built** on `wp/WP-UI-16-notices-page`, with no pull request ([log](../log/2026/12/2026-12-08-wp-wp-ui-16-notices-page.md)), stacked on part 1; the owner asked for no pull requests for now (2026-11-30). Step 14's notices are built; classification and skills stay deferred.
 
 **Goal:** the third-party notices page (web-screens.md, `/admin/notices`): every bundled component with its version, licence, how it's used and where its source is, each row opening to its licence and notice text (§2.7).
 
 **Interface:**
 
 - `/admin/notices` (`+page.ts`, `+page.svelte`): the load hands the page `listNotices`' promise, so the page shows skeleton rows while the list loads, and the source's refusal if it doesn't load or isn't shaped as notices.
-- A compact table: component, version, licence (a service's reads "In its notice"), how it's used ("Imported", or "Separate service, unmodified"), and the source as a link that leaves 4CE. Each row opens to a service's image and the text in Plex Mono.
+- A compact table: component, version, licence (a service's reads "In its notice"), how it's used ("Imported", or "Separate service, unmodified"), and the source as a link that leaves 4CE. Cells wrap at spaces, hyphens and the slashes in a name or address, never inside a word, and a name or licence stays whole between them, so the table fits the admin frame from a tablet up. Each row opens to a service's image and the text in Plex Mono.
 - A Notices link in the admin strip. The admin area's guard stays as it is, admins only, while web-screens.md's open question on who may read the notices is unsettled.
 
 **Acceptance tests:**

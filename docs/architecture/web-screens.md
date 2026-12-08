@@ -705,7 +705,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 - **Data:** the third-party bundle (`deploy/third-party/`) and the SBOMs, served as one list.
 - **Depends on:** WP-F-02, WP-F-10.
 - **States:** empty: n/a; a build without notices must fail CI, not show an empty page. loading: skeleton rows. error: the list failed to load. live: n/a. decided: n/a; the list changes only with a release.
-- **Built so far:** the list the page reads ([WP-UI-16, part 1](frontend.md#wp-ui-16-part-1-the-notices-list-from-the-build)): the build writes every package it ships, each version, and the bundled services as `third-party-notices.json`, and fails when either is missing; `listNotices` reads it and refuses a malformed list. Not yet: the page.
+- **Built so far** ([WP-UI-16, part 1](frontend.md#wp-ui-16-part-1-the-notices-list-from-the-build) and [part 2](frontend.md#wp-ui-16-part-2-the-notices-page)): the build writes every package it ships, each version, and the bundled services as `third-party-notices.json`, and fails when either is missing. The page, from the admin strip, shows them as a compact table (component, version, licence, how it's used, source), each row opening to its text in Plex Mono and a service to its image; skeleton rows while the list loads, and the refusal when it doesn't load or is malformed. Admins only, while the open question below is unsettled. Not yet: the Python packages' notices, which the server's own will cover.
 - **Milestone:** M2, because the pitch build installs on other people's laptops (§11.2) and that is distribution. **Demo step:** —. **Tablet:** no.
 
 ### Later admin screens
