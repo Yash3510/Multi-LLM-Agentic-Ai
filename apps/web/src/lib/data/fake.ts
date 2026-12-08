@@ -24,6 +24,7 @@ import type {
   Channel,
   ChannelMessage,
   Note,
+  Notice,
   ServerFunction,
   Feedback,
   LeaderboardEntry,
@@ -1231,6 +1232,26 @@ function standings(feedback: Feedback[]): LeaderboardEntry[] {
   }));
 }
 
+const NOTICES_UNAVAILABLE = "Couldn't load the third-party notices.";
+const NOTICES_MALFORMED = "The third-party notices list is malformed, so it isn't shown.";
+
+/** An entry of the build's notices list. The page shows its source as a link, so only https. */
+function isNotice(value: unknown): value is Notice {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry: Record<string, unknown> = { ...value };
+  const optional = (key: string) => entry[key] === undefined || typeof entry[key] === 'string';
+  return (
+    typeof entry.name === 'string' &&
+    typeof entry.version === 'string' &&
+    typeof entry.text === 'string' &&
+    (entry.use === 'imported' || entry.use === 'service') &&
+    optional('licence') &&
+    optional('image') &&
+    (entry.source === undefined ||
+      (typeof entry.source === 'string' && entry.source.startsWith('https://')))
+  );
+}
+
 export function createFakeSource({
   pace = 1,
   feedback: seeded = [],
@@ -2197,6 +2218,15 @@ export function createFakeSource({
     },
     async setLocked(id, locked) {
       return changeAccess(id, { locked });
+    },
+    // The build's own list (vite.config.ts), not stand-in data: any source reads it the same way.
+    async listNotices(using = fetch) {
+      const response = await using('/third-party-notices.json').catch(() => undefined);
+      if (!response?.ok) throw new Error(NOTICES_UNAVAILABLE);
+      const list: unknown = await response.json().catch(() => undefined);
+      if (!Array.isArray(list) || !list.length || !list.every(isNotice))
+        throw new Error(NOTICES_MALFORMED);
+      return list;
     },
     async addUser({ name, email, role }) {
       const taken = [user?.email ?? '', ...people.map((one) => one.email)];
