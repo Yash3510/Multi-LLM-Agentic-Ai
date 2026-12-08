@@ -1251,6 +1251,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** the Pack Studio fix (`fix/WP-UI-14-studio-polish`). **Reviewer:** R3. **Size:** one branch, planned at about 280 changed lines.
 
+### WP-UI-16, part 2: the notices page
+
+**In progress** on `wp/WP-UI-16-notices-page`, stacked on part 1, with no pull request for now (the owner asked for none, 2026-11-30).
+
+**Goal:** the third-party notices page (web-screens.md, `/admin/notices`): every bundled component with its version, licence, how it's used and where its source is, each row opening to its licence and notice text (§2.7).
+
+**Interface:**
+
+- `/admin/notices` (`+page.ts`, `+page.svelte`): the load hands the page `listNotices`' promise, so the page shows skeleton rows while the list loads, and the source's refusal if it doesn't load or isn't shaped as notices.
+- A compact table: component, version, licence (a service's reads "In its notice"), how it's used ("Imported", or "Separate service, unmodified"), and the source as a link that leaves 4CE. Each row opens to a service's image and the text in Plex Mono.
+- A Notices link in the admin strip. The admin area's guard stays as it is, admins only, while web-screens.md's open question on who may read the notices is unsettled.
+
+**Acceptance tests:**
+
+- Vitest (`routes/admin/notices/notices.test.ts`): a package's and a service's columns, with the source as a link; a row opening to its text, and a service's to its image; skeleton rows while the list loads; the refusal shown when it doesn't.
+- Playwright (`e2e/notices.spec.ts`): an admin opens Notices from the admin strip, finds a bundled service and a package, and opens a row to its licence text.
+
+**Ledger:** nothing. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/` (`+layout.svelte`, `notices/` with `+page.ts`, `+page.svelte` and `notices.test.ts`), `apps/web/e2e/notices.spec.ts`.
+
+**Docs:** this page, web-screens.md's built-so-far line, `state.md` and a work-log entry.
+
+**Out of scope:** reading the notices without Admin (the open question); the Python packages' notices, which the server's own will cover; search and sorting, as the list changes only with a release.
+
+**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
