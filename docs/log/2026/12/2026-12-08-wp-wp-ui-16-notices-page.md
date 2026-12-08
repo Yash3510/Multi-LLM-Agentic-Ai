@@ -57,7 +57,13 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on part 1, `wp/WP-UI-16-
 - `docs` (base `origin/4ce-core`): exit 0. `licences`: 78 components, 114 files scanned, 5 bundled services.
 - `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1569 files, 0 errors, 0 warnings. `web-test`: 117 files, 721 tests; tools 21 tests. `web-e2e`: 98 passed.
 
-**Not run yet:** every `just check` recipe on this branch's tip; its results go in the next entry, as before. **Not run:** `just secrets` (gitleaks isn't installed here; the trunk's CI finding is in [part 1's entry](2026-12-08-wp-wp-ui-16-notices.md#the-trunks-ci)); the PostgreSQL, Redis and MinIO test sets.
+**This branch's tip, `446b7f2`:** every `just check` recipe, run the same way. No branch follows this one yet, so the results are recorded here, in a docs-only commit after it:
+
+- `lint`: 266 files already formatted, all checks passed, pyright 0 errors; `imports`: 14 contracts kept; `repo-check`, `neutrality`: nothing reported.
+- `docs` (base `origin/wp/WP-UI-16-notices`, part 1): exit 0. `licences`: 78 components, 114 files scanned, 5 bundled services.
+- `test`: 807 passed, 97 deselected. `web-lint`: ESLint, Prettier and design lint clean, svelte-check 1575 files, 0 errors, 0 warnings. `web-test`: 118 files, 724 tests; tools 21 tests. `web-e2e`: 100 passed.
+
+**Not run:** `just secrets` (gitleaks isn't installed here; the trunk's CI finding is in [part 1's entry](2026-12-08-wp-wp-ui-16-notices.md#the-trunks-ci)); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
