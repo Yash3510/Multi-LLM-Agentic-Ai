@@ -50,8 +50,11 @@ describe('the notices page', () => {
 
   it("shows skeleton rows while the list loads, then the refusal when it doesn't load", async () => {
     let refuse: (error: Error) => void = () => {};
-    const { container, findByRole } = page(new Promise((_, reject) => (refuse = reject)));
+    const { container, findByRole, getByText } = page(
+      new Promise((_, reject) => (refuse = reject)),
+    );
     expect(container.querySelector('[aria-busy="true"]')).toBeTruthy();
+    expect(getByText('Loading the notices…')).toBeTruthy();
     refuse(new Error("Couldn't load the third-party notices."));
     expect((await findByRole('alert')).textContent).toContain(
       "Couldn't load the third-party notices.",

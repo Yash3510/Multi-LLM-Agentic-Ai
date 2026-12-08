@@ -26,7 +26,8 @@
     Every component bundled with this release: its version, its licence and where its source is.
   </p>
   {#await data.notices}
-    <div class="loading" aria-busy="true" aria-label="Loading the notices">
+    <div class="loading" aria-busy="true">
+      <span class="sr-only">Loading the notices…</span>
       {#each { length: 6 }, index (index)}
         <Skeleton block="tight" class="h-7 w-full" />
       {/each}
