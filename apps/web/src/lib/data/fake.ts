@@ -1375,9 +1375,10 @@ export function createFakeSource({
     role: 'admin',
   };
   let hasAccount = true;
-  // Other people with accounts, the signed-in person's own record, people deleted this session
-  // (for Undo) and the admin ledger. Passwords given to addUser or updateUser are dropped.
-  const joined = new Date(2026, 10, 3);
+  // Other people with accounts, the rest of the signed-in person's own record (when they joined,
+  // their picture), people deleted this session (for Undo) and the admin ledger. Passwords given
+  // to addUser or updateUser are dropped.
+  let own: Pick<AdminUser, 'created' | 'avatar'> = { created: new Date(2026, 10, 3) };
   let people: AdminUser[] = [
     {
       id: 'u-admin',
@@ -1593,7 +1594,7 @@ export function createFakeSource({
   };
   // Everyone with an account, the signed-in person first.
   const accounts = (): AdminUser[] => [
-    ...(user ? [{ ...user, created: joined, lastActive: new Date() }] : []),
+    ...(user ? [{ ...user, ...own, lastActive: new Date() }] : []),
     ...people,
   ];
   // Access roles and locks set on the users screen (WP-UI-15). Until set, a person's roles start
@@ -1640,35 +1641,60 @@ export function createFakeSource({
     return { person: next, ledger };
   };
   const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  const person = (name: string, email: string, role: User['role']): User => ({
+  const person = (name: string, email: string, role: User['role']): AdminUser => ({
     id: `u-${email}`,
     name,
     email,
     role,
+    created: new Date(),
+    lastActive: new Date(),
   });
+  const refuseTaken = (email: string) => {
+    const taken = [user?.email ?? '', ...people.map((one) => one.email)];
+    if (taken.some((one) => sameEmail(one, email))) {
+      throw new Error(`An account with ${email} already exists.`);
+    }
+  };
+  // Signing out returns the person's record to the others, and signing in takes one back out, so
+  // a person is the same each time: their id, name and role, and the access roles kept by id.
+  const leave = () => {
+    if (user) people = [...people, { ...user, ...own, lastActive: new Date() }];
+    user = undefined;
+  };
+  const enter = (one: AdminUser): User => {
+    people = people.filter((other) => other.id !== one.id);
+    own = { created: one.created, ...(one.avatar ? { avatar: one.avatar } : {}) };
+    const { id, name, email, role, status } = one;
+    user = { id, name, email, role, ...(status ? { status } : {}) };
+    return user;
+  };
 
   return {
     async currentUser() {
       return user;
     },
+    // As the demo's own person with that email; one it doesn't know makes a new person, named
+    // from the part before the @.
     async signIn(email) {
-      user = person(email.split('@')[0] || 'Asha Rao', email, 'admin');
-      return user;
+      leave();
+      const known = people.find((one) => sameEmail(one.email, email));
+      return enter(known ?? person(email.split('@')[0] || 'Asha Rao', email, 'admin'));
     },
     async signUp(name, email) {
-      user = person(name, email, 'user');
-      return user;
+      refuseTaken(email);
+      leave();
+      return enter(person(name, email, 'user'));
     },
     async signOut() {
-      user = undefined;
+      leave();
     },
     async setupStatus() {
       return { firstAccount: !hasAccount };
     },
     async createFirstAccount(name, email) {
       hasAccount = true;
-      user = person(name, email, 'admin');
-      return user;
+      leave();
+      return enter(person(name, email, 'admin'));
     },
     // The capture account's workspace: no custom models, 3 knowledge bases, 7 tools.
     async workspaceCounts() {
@@ -2229,10 +2255,7 @@ export function createFakeSource({
       return list;
     },
     async addUser({ name, email, role }) {
-      const taken = [user?.email ?? '', ...people.map((one) => one.email)];
-      if (taken.some((one) => sameEmail(one, email))) {
-        throw new Error(`An account with ${email} already exists.`);
-      }
+      refuseTaken(email);
       const added: AdminUser = {
         id: crypto.randomUUID(),
         name: name.trim(),

@@ -1051,6 +1051,33 @@ describe('fake maker-checker', () => {
     await expect(source.decide(id, 'withheld', 'Not yet.')).resolves.toBeUndefined();
   });
 
+  it("keeps the starter refused when they sign in again, and a second person's approval releases", async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    await source.setAccessRoles('u-admin', ['admin', 'reviewer']);
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    const first = await toSignOff(source.followRun(id, 0));
+    await source.signOut();
+    await source.signIn('asha@example.org', 'x');
+    await expect(source.decide(id, 'released')).rejects.toThrow(
+      'You started this run, so someone else must approve it.',
+    );
+    await source.signOut();
+    await source.signIn('admin@4ce.local', 'y');
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({
+      runId: id,
+      forMe: true,
+      mine: false,
+    });
+    await source.decide(id, 'released');
+    expect((await collect(source.followRun(id, first.length)))[0]).toMatchObject({
+      type: 'decision',
+      outcome: 'released',
+      by: '4CE Administrator',
+    });
+  });
+
   it('under Core, the gate has no maker-checker and the starter may approve', async () => {
     const source = createFakeSource({ pace: 0 });
     const id = await source.ask('c-0143', 'Is the ratio within the limit?');

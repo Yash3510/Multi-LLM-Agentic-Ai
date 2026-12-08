@@ -53,4 +53,49 @@ describe('fake session', () => {
     const first = await source.createFirstAccount('Meera', 'meera@example.org', 'z');
     expect(first.role).toBe('admin');
   });
+
+  it('signs in as the demo person with that email, keeping their id, name and access roles', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setAccessRoles('u-admin', ['admin', 'reviewer']);
+    await source.signOut();
+    expect(await source.signIn(' Admin@4ce.local', 'x')).toEqual({
+      id: 'u-admin',
+      name: '4CE Administrator',
+      email: 'admin@4ce.local',
+      role: 'admin',
+    });
+    expect((await source.listAccess())[0]).toMatchObject({
+      id: 'u-admin',
+      roles: ['admin', 'reviewer'],
+    });
+    // Whoever signed out keeps their account, and signs in again as themselves.
+    await source.signOut();
+    expect(await source.signIn('asha@example.org', 'y')).toMatchObject({
+      id: 'u-asha',
+      name: 'Asha Rao',
+    });
+    expect((await source.listUsers()).map((one) => one.id)).toEqual(['u-asha', 'u-admin']);
+  });
+
+  it("makes a new person only for an email it doesn't know, and keeps their account", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const ravi = await source.signIn('ravi@example.test', 'x');
+    expect(ravi).toMatchObject({ name: 'ravi', email: 'ravi@example.test', role: 'admin' });
+    await source.signOut();
+    expect((await source.signIn('RAVI@example.test', 'y')).id).toBe(ravi.id);
+    expect((await source.listUsers()).map((one) => one.name)).toEqual([
+      'ravi',
+      '4CE Administrator',
+      'Asha Rao',
+    ]);
+  });
+
+  it('refuses to sign up an email that already has an account', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.signOut();
+    await expect(source.signUp('Asha', 'ASHA@example.org', 'x')).rejects.toThrow(
+      'An account with ASHA@example.org already exists.',
+    );
+    expect(await source.currentUser()).toBeUndefined();
+  });
 });
