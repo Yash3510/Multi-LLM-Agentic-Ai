@@ -53,11 +53,21 @@ test.describe('the pitch demo', () => {
     await expect(review).toBeHidden();
   });
 
-  test('step 3: the second sector pack, live, and a second person to approve', async ({ page }) => {
+  test('step 3: the second sector pack, live, and a second person approves', async ({ page }) => {
     test.slow();
     await page.goto('/packs');
     await page.getByRole('button', { name: 'Activate Batch checks' }).click();
     await page.getByRole('button', { name: 'Activate', exact: true }).click();
+    // The second person is one of the demo's own people, the 4CE Administrator, made a Reviewer.
+    await page.getByRole('button', { name: 'User menu: Asha Rao' }).click();
+    await page.getByRole('menuitem', { name: 'Admin Panel' }).click();
+    await page.getByRole('link', { name: 'Access roles' }).click();
+    await page.getByRole('button', { name: 'Edit roles for 4CE Administrator' }).click();
+    await page.getByRole('checkbox', { name: 'Reviewer' }).click();
+    await page.getByRole('button', { name: 'Save roles' }).click();
+    await expect(page.getByRole('row', { name: /^4CE Administrator/ })).toContainText(
+      'Admin, Reviewer',
+    );
     await page.getByRole('button', { name: 'Open Sidebar' }).click();
     await page.getByRole('button', { name: 'Core · tier 1' }).click();
     await page.getByRole('menuitemradio', { name: 'Batch checks · tier 2' }).click();
@@ -70,6 +80,30 @@ test.describe('the pitch demo', () => {
     await expect(
       review.getByText('You started this run, so someone else must approve it.'),
     ).toBeVisible({ timeout: 45_000 });
+    // Asha signs out, and the second person signs in on the sign-in page as themselves.
+    await page.getByRole('button', { name: 'User menu: Asha Rao' }).click();
+    await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+    await page.getByLabel('Email').fill('admin@4ce.local');
+    await page.getByLabel('Password', { exact: true }).fill('demo-only-3');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByRole('button', { name: 'User menu: 4CE Administrator' })).toBeVisible();
+    // The work waits in their queue; they open it and approve.
+    await page.getByRole('link', { name: 'Approvals', exact: true }).click();
+    await page.getByRole('radio', { name: 'For me to decide' }).click();
+    await page
+      .getByRole('row', { name: /^Is the ratio within the limit/ })
+      .getByRole('link')
+      .click();
+    await expect(review).toContainText(
+      'Who approves: Release reviewer, not Asha Rao, who started it',
+    );
+    await review.getByRole('textbox', { name: 'Type approve to release' }).fill('approve');
+    await review.getByRole('button', { name: 'Approve' }).click();
+    await expect(
+      page
+        .getByRole('tabpanel', { name: 'Sign-off details' })
+        .getByText(/^Released by 4CE Administrator/),
+    ).toBeVisible();
   });
 
   test('step 4: an authority rule routes the approval to a higher role', async ({ page }) => {
