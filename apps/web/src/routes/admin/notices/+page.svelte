@@ -18,7 +18,17 @@
   function toggle(id: string) {
     if (!open.delete(id)) open.add(id);
   }
+
+  // A name, licence or address as its words, each in pieces that end at a slash.
+  const words = (text: string) => text.split(' ').map((word) => word.split(/(?<=\/)/));
 </script>
+
+<!-- A line may break at a space or between pieces (the browser offers no break after a slash). -->
+{#snippet pieces(text: string)}
+  {#each words(text) as word, w (w)}
+    {w ? ' ' : ''}{#each word as piece, p (p)}{#if p}<wbr />{/if}<span>{piece}</span>{/each}
+  {/each}
+{/snippet}
 
 <div class="notices">
   <h1 class="text-title font-medium">Third-party notices</h1>
@@ -50,14 +60,16 @@
             {@const shown = open.has(key(one))}
             {@const service = one.use === 'service'}
             <tr>
-              <th scope="row">{one.name}</th>
+              <th scope="row" class="wraps whole">{@render pieces(one.name)}</th>
               <td class="wraps">{one.version || MISSING}</td>
-              <td>{service ? 'In its notice' : (one.licence ?? MISSING)}</td>
+              <td class="wraps whole">
+                {@render pieces(service ? 'In its notice' : (one.licence ?? MISSING))}
+              </td>
               <td class="wraps">{service ? 'Separate service, unmodified' : 'Imported'}</td>
-              <td class="source">
+              <td class="wraps">
                 {#if one.source}
                   <Link href={one.source} external externalLabel="leaves 4CE"
-                    >{one.source.replace(/^https:\/\//, '')}</Link
+                    >{@render pieces(one.source.replace(/^https:\/\//, ''))}</Link
                   >
                 {:else}{MISSING}{/if}
               </td>
@@ -144,11 +156,17 @@
     color: var(--color-ink-3);
   }
 
-  /* A long version, use or source address wraps rather than widen the table past the frame. */
-  .wraps,
-  .source {
+  /* Long cells wrap rather than widen the table past the frame, but not inside a word as the app
+     does elsewhere: that lets the table squeeze a column to a few letters. A name or licence
+     breaks only between its pieces, keeping "lang-python" or "Apache-2.0" whole; an address or
+     version may also break after a hyphen, as MinIO's release tag needs. */
+  .wraps {
     white-space: normal;
-    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .whole span {
+    white-space: nowrap;
   }
 
   .toggle {
