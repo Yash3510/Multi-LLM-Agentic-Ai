@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-07
+updated: 2026-12-08
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -12,6 +12,8 @@ tags: [4ce, architecture, frontend]
 # Web data contract
 
 What the web app needs from the 4CE backend, as the screens read it. The screens import only `$lib/data` (`apps/web/src/lib/data/`). Today that module returns a **fake source** that replays a scripted answer in the browser, with no network calls, except that a dev build takes sign-in, the session and sign-out from the 4CE server ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). The backend plugs in by implementing the same `DataSource` interface in that one module, call by call, without changing a screen. The types in [`types.ts`](../../apps/web/src/lib/data/types.ts) are the source of truth; this page explains them.
+
+**Stand-in values.** The fake's ids, hashes and fingerprints are made up. One that names a key, a token or a secret is plainly fake, a visible pattern or a short word, such as the ledger checkpoint's `key` (`'4ce0'.repeat(16)`), never a random-looking value: the secrets scan reads that as a real secret ([ADR-0047](../adr/0047-ignore-one-gitleaks-finding-on-stand-in-data.md)).
 
 ## Interface
 
