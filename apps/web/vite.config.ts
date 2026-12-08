@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { noticesFor } from '../../tools/notices/notices.mjs';
+import { noticesText, packagesFor } from '../../tools/notices/notices.mjs';
 
 const testing = !!process.env.VITEST;
 
@@ -18,7 +18,7 @@ const thirdPartyNotices = (include: string[]): Plugin => ({
     this.emitFile({
       type: 'asset',
       fileName: 'THIRD-PARTY-NOTICES.txt',
-      source: noticesFor(ids, import.meta.dirname, include),
+      source: noticesText(packagesFor(ids, import.meta.dirname, include)),
     });
   },
 });

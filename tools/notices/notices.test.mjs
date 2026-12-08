@@ -1,5 +1,21 @@
-import { describe, expect, it } from 'vitest';
-import { noticesText, packageOf } from './notices.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { noticesText, packageOf, packagesFor, readPackage } from './notices.mjs';
+
+const scratch = mkdtempSync(join(tmpdir(), 'notices-'));
+afterAll(() => rmSync(scratch, { recursive: true }));
+
+/** A new folder holding `files` (path to text), for the readers to read. */
+function folder(files) {
+  const root = mkdtempSync(join(scratch, 'f-'));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
 
 describe('packageOf', () => {
   it('names the package a bundled module comes from', () => {
@@ -26,5 +42,66 @@ describe('noticesText', () => {
     expect(noticesText([{ name: 'x', version: '1.0.0', license: 'MIT', text: '' }])).toContain(
       'No licence file in the package.',
     );
+  });
+});
+
+describe('readPackage', () => {
+  const source = (manifest) =>
+    readPackage(
+      folder({
+        'package.json': JSON.stringify({
+          name: 'p',
+          version: '1.0.0',
+          ...manifest,
+        }),
+      }),
+    ).source;
+
+  it('gives where the source is, from the repository in any of its forms, as an https address', () => {
+    expect(
+      source({
+        repository: {
+          type: 'git',
+          url: 'git+https://github.com/markedjs/marked.git',
+        },
+      }),
+    ).toBe('https://github.com/markedjs/marked');
+    expect(source({ repository: 'git://github.com/cure53/DOMPurify.git' })).toBe(
+      'https://github.com/cure53/DOMPurify',
+    );
+    expect(source({ repository: 'git+ssh://git@github.com/a/b.git' })).toBe(
+      'https://github.com/a/b',
+    );
+    expect(source({ repository: 'git@github.com:a/b.git' })).toBe('https://github.com/a/b');
+    expect(source({ repository: 'lukeed/clsx' })).toBe('https://github.com/lukeed/clsx');
+    expect(source({ repository: 'github:huntabyte/bits-ui' })).toBe(
+      'https://github.com/huntabyte/bits-ui',
+    );
+    expect(source({ repository: 'gitlab:a/b' })).toBe('https://gitlab.com/a/b');
+  });
+
+  it("falls back to the homepage, and gives no source rather than a link that isn't https", () => {
+    expect(source({ homepage: 'https://example.org/p#readme' })).toBe(
+      'https://example.org/p#readme',
+    );
+    expect(source({ repository: 'javascript:alert(1)' })).toBeUndefined();
+    expect(source({})).toBeUndefined();
+  });
+});
+
+describe('packagesFor', () => {
+  it('reads each copy the build ships, two versions of one package included', () => {
+    const manifest = (name, version) => JSON.stringify({ name, version });
+    const app = folder({
+      'package.json': JSON.stringify({ dependencies: { a: '2.0.0' } }),
+      'node_modules/a/package.json': manifest('a', '2.0.0'),
+      'node_modules/b/package.json': manifest('b', '1.0.0'),
+      'node_modules/b/node_modules/a/package.json': manifest('a', '1.0.0'),
+    });
+    const ids = ['b/node_modules/a/index.js', 'b/index.js', 'a/index.js'].map(
+      (path) => `${app}/node_modules/${path}`,
+    );
+    const headings = noticesText(packagesFor(ids, app)).match(/^\S+ \d\S*$/gm);
+    expect(headings).toEqual(['a 1.0.0', 'a 2.0.0', 'b 1.0.0']);
   });
 });
