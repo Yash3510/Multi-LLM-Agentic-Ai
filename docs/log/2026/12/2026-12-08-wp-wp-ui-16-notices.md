@@ -40,7 +40,7 @@ Step 14 of the build order: web-screens.md's `/admin/notices` lists "every bundl
 | `tools/notices/notices.mjs`, `notices.test.mjs` | the sources, every copy, the services and the list |
 | `apps/web/vite.config.ts` | the build writes the list; the dev server serves it |
 | `apps/web/src/lib/data/types.ts`, `fake.ts`, `fake.test.ts` | `Notice` and `listNotices` |
-| `docs/architecture/frontend.md`, `web-screens.md`, `web-data-contract.md`, `docs/state.md`, `docs/log/README.md` | the docs, the rulings and the merged steps |
+| `docs/architecture/frontend.md`, `web-screens.md`, `web-data-contract.md`, `docs/state.md`, `docs/log/README.md` | the docs, the decisions and the merged steps |
 
 ## How it was verified
 
