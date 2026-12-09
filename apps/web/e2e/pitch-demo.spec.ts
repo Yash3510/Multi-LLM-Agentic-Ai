@@ -103,6 +103,11 @@ test.describe('the pitch demo', () => {
         .getByRole('tabpanel', { name: 'Sign-off details' })
         .getByText(/^Released by 4CE Administrator/),
     ).toBeVisible();
+    // Its receipt names the pack it was asked under.
+    await page.getByRole('tab', { name: 'Receipt' }).click();
+    await expect(page.getByRole('tabpanel', { name: 'Receipt' })).toContainText(
+      'Batch checks 0.3.0',
+    );
   });
 
   test('step 4: an authority rule routes the approval to a higher role', async ({ page }) => {

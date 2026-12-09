@@ -1264,6 +1264,29 @@ describe('fake evidence pack', () => {
     await expect(source.exportEvidencePack(id)).rejects.toThrow(reason);
     expect(await source.getEvidencePack('nope')).toBeUndefined();
   });
+
+  it('names the pack a run was asked under in its receipt and its evidence pack', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.setWorkingPack('core');
+    await source.decide(id, 'withheld', 'Not yet.');
+    const events = await collect(source.followRun(id, 0));
+    const hash = (await source.getPack('batch-checks'))?.hash;
+    expect(events.findLast((event) => event.type === 'receipt')?.receipt.pack).toEqual({
+      name: 'Batch checks',
+      version: '0.3.0',
+      hash,
+    });
+    const holds = (await source.getEvidencePack(id))?.holds ?? [];
+    expect(holds.find((one) => one.part === 'Rule pack')).toEqual({
+      part: 'Rule pack',
+      detail: 'Batch checks@0.3.0',
+      hash,
+    });
+  });
 });
 
 describe('fake verification', () => {

@@ -908,7 +908,7 @@ const ROUTING: NonNullable<Receipt['routing']> = [
 function closing(
   outcome: 'released' | 'withheld',
   by: string,
-  { seconds, folds = FOLDS, sources = 2, reason }: Closing,
+  { seconds, folds = FOLDS, sources = 2, reason, pack = PACK }: Closing,
 ): Step[] {
   return [
     { after: 300, event: { type: 'decision', outcome, by, ...(reason ? { reason } : {}) } },
@@ -925,7 +925,7 @@ function closing(
           externalCalls: 0,
           folds,
           classification: 'Internal',
-          pack: PACK,
+          pack,
           routing: ROUTING,
           skills: [],
           ledger: 1042,
@@ -942,6 +942,8 @@ interface Closing {
   folds?: Folds;
   sources?: number;
   reason?: string;
+  /** The pack the run was asked under; the stored runs used Core. */
+  pack?: NonNullable<Receipt['pack']>;
 }
 
 /** The agents' working time, in seconds, as the status line and the receipt both give it. */
@@ -1276,16 +1278,22 @@ export function createFakeSource({
     drop?: number;
     /** Who asked, for the approval queue. */
     by?: { id: string; name: string };
-    /** The pack it was asked under, for the approval queue; the stored runs used Core. */
-    pack?: { name: string; version: string };
+    /** The pack it was asked under, for the approval queue and the receipt. */
+    pack: Pack;
     gate?: Gate;
   };
   const runs = new Map<string, Kept>();
-  const keep = (run: Run): Kept => ({ ...run, wake: [], stop: new AbortController() });
   // This source's own packs, and the last ledger entry written (the stored run's is 1042).
   const packs = structuredClone(PACKS);
   let workingId = 'core';
   const workingPack = () => packs.find((one) => one.id === workingId) ?? packs[0];
+  // A run keeps the working pack it was asked under; the stored runs were asked under Core.
+  const keep = (run: Run): Kept => ({
+    ...run,
+    wake: [],
+    stop: new AbortController(),
+    pack: workingPack(),
+  });
   let lastEntry = 1042;
   // This source's own copy of the evidence, so a verification lasts until the page reloads.
   const evidence = structuredClone(EVIDENCE);
@@ -2218,7 +2226,7 @@ export function createFakeSource({
           return {
             runId: run.id,
             question: run.question,
-            pack: run.pack ?? { name: PACK.name, version: PACK.version },
+            pack: { name: run.pack.title, version: run.pack.version },
             gateRole: 'reviewer',
             requestedBy: run.by?.name ?? '',
             since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
@@ -2713,8 +2721,6 @@ export function createFakeSource({
     async ask(chatId, question) {
       const run = keep({ id: crypto.randomUUID(), chatId, question, events: [], finished: false });
       if (user) run.by = { id: user.id, name: user.name };
-      const { title, version } = workingPack();
-      run.pack = { name: title, version };
       // Standing in for the policy engine (§7.4): §4.5 makes maker-checker always-on at tier 3;
       // the fake turns it on from tier 2, so the demo's second sector pack needs a second person.
       if (run.by)
@@ -2959,7 +2965,9 @@ export function createFakeSource({
       run.decided = true;
       const why = outcome === 'withheld' ? reason?.trim() : undefined;
       const seconds = working(run.events);
-      void play(run, closing(outcome, user?.name ?? 'Asha Rao', { seconds, reason: why }));
+      const { title: name, version, id } = run.pack;
+      const pack = { name, version, hash: PACK_HASHES[id] ?? PACK.hash };
+      void play(run, closing(outcome, user?.name ?? 'Asha Rao', { seconds, reason: why, pack }));
     },
   };
 }
