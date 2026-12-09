@@ -90,10 +90,9 @@ test.describe('the pitch demo', () => {
     // The work waits in their queue; they open it and approve.
     await page.getByRole('link', { name: 'Approvals', exact: true }).click();
     await page.getByRole('radio', { name: 'For me to decide' }).click();
-    await page
-      .getByRole('row', { name: /^Is the ratio within the limit/ })
-      .getByRole('link')
-      .click();
+    const waiting = page.getByRole('row', { name: /^Is the ratio within the limit/ });
+    await expect(waiting).toContainText('Batch checks@0.3.0');
+    await waiting.getByRole('link').click();
     await expect(review).toContainText(
       'Who approves: Release reviewer, not Asha Rao, who started it',
     );
