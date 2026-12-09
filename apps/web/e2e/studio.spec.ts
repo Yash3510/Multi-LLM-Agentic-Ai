@@ -1,7 +1,7 @@
 // Pack Studio on the demo build (web-screens.md, /studio): given the Pack Author role in People,
 // the studio starts a draft of Core from its signed version, with its tests passing; then R2's limit
 // changes in the rule editor, and the tests say which pass; then the draft is signed as a version,
-// which waits for an approver other than its author.
+// which waits for an approver other than its author: a second person signs in and approves it.
 import { expect, test, type Page } from '@playwright/test';
 
 // Pack Author given in People, then Pack Studio through the shell: the demo's data lives in the page.
@@ -59,7 +59,9 @@ test('a changed draft is signed as version 1.1.0, into the ledger', async ({ pag
   await expect(page.getByRole('row', { name: /^1044/ })).toContainText('pack.sign');
 });
 
-test('a signed version waits for an approver, and its author is refused', async ({ page }) => {
+test('a signed version waits for an approver: its author is refused, a second person approves', async ({
+  page,
+}) => {
   await draftOfCore(page, ['Pack Author', 'Pack Approver']);
   await page.getByRole('link', { name: 'R2' }).click();
   await page.getByRole('textbox', { name: "Band 1's limit (%)" }).fill('90');
@@ -75,4 +77,29 @@ test('a signed version waits for an approver, and its author is refused', async 
   await dialog.getByRole('textbox', { name: 'Type approve to sign' }).fill('approve');
   await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(dialog.getByRole('alert')).toHaveText("Its author can't also approve it.");
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  // The second person is one of the demo's own people, the 4CE Administrator, made a Pack Approver.
+  await page.getByRole('button', { name: 'User menu: Asha Rao' }).click();
+  await page.getByRole('menuitem', { name: 'Admin Panel' }).click();
+  await page.getByRole('link', { name: 'Access roles' }).click();
+  await page.getByRole('button', { name: 'Edit roles for 4CE Administrator' }).click();
+  await page.getByRole('checkbox', { name: 'Pack Approver' }).click();
+  await page.getByRole('button', { name: 'Save roles' }).click();
+  await expect(page.getByRole('row', { name: /^4CE Administrator/ })).toContainText(
+    'Pack Approver',
+  );
+  // Asha signs out, and the 4CE Administrator signs in and approves the version.
+  await page.getByRole('button', { name: 'User menu: Asha Rao' }).click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+  await page.getByLabel('Email').fill('admin@4ce.local');
+  await page.getByLabel('Password', { exact: true }).fill('demo-only-3');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: 'User menu: 4CE Administrator' })).toBeVisible();
+  await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  await page.getByRole('link', { name: 'Pack Studio' }).click();
+  await page.getByRole('button', { name: 'Approve Core 1.1.0' }).click();
+  const second = page.getByRole('dialog', { name: 'Approve Core 1.1.0' });
+  await second.getByRole('textbox', { name: 'Type approve to sign' }).fill('approve');
+  await second.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(second.getByRole('status')).toHaveText(/^Approved: ledger entry \d+\.$/);
 });
