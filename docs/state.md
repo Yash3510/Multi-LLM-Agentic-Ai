@@ -3,7 +3,7 @@ title: State
 type: state
 status: active
 owner: R1
-updated: 2026-12-08
+updated: 2026-12-09
 tags: [4ce, state]
 ---
 
@@ -51,7 +51,7 @@ Phase 0's foundations, on `4ce-core`, the trunk of [Yash3510/Multi-LLM-Agentic-A
 
 ## Open questions
 
-- **Decided by the owner on 2026-12-08 for the screens:** the QR codes on deliverables, opening `/verify` signed out (until the backend's verification exists) and the pitch demo's snapshots (until CI has reference images for each platform) are on hold; how a second person signs in within the demo is a choice between [two options](log/2026/12/2026-12-08-wp-wp-ui-16-notices.md#a-second-person-in-the-demo-two-options), nothing built yet; `pack.sign` stays the proposal for WP-PK-03's ledger type.
+- **Decided by the owner on 2026-12-08 for the screens:** the QR codes on deliverables, opening `/verify` signed out (until the backend's verification exists) and the pitch demo's snapshots (until CI has reference images for each platform) are on hold; a second person signs in within the demo as one of its own people, the first of [two options](log/2026/12/2026-12-08-wp-wp-ui-16-notices.md#a-second-person-in-the-demo-two-options), built on `wp/ADR-0035-pitch-demo-second-person`; `pack.sign` stays the proposal for WP-PK-03's ledger type.
 - **ADR-0041** (exact-match look and its premium-components amendment) waits on R1.
 - **ADR-0035 and ADR-0036** (frontend foundations; MPL-2.0 build tools) wait on R1 and R4, before `apps/web` and the npm side of the licence gate land on `4ce-core`.
 - **The proposed ADRs** 0009, 0010, 0014, 0015, 0018, 0023, 0026, 0029, 0031, 0032, 0035, 0036, 0037, 0038, 0039, 0040, 0041, 0042, 0043, 0044 and 0046 need their owners' acceptance.

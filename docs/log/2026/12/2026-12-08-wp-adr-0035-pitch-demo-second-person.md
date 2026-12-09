@@ -3,7 +3,7 @@ title: "apps/web: the demo's second person signs in"
 type: log
 status: implemented
 owner: R3
-updated: 2026-12-08
+updated: 2026-12-09
 date: 2026-12-08
 branch: wp/ADR-0035-pitch-demo-second-person
 pr: null
@@ -43,7 +43,11 @@ On macOS (arm64), Node 24.21.0, on this branch, from the notices page's tip `bcb
 - Vitest, before the change: the four new tests failed. Signing in as `admin@4ce.local` made a new person rather than the 4CE Administrator; signing in again with the same unknown email made a different person; sign-up with Asha's email made a new person; and Asha, signing in again, approved her own run (the refusal's promise resolved). A fifth, added once the lock was seen to matter, failed the same way: a locked 4CE Administrator signed in. After the change, `npx vitest run src/lib/data/`: 124 passed. ESLint and Prettier clean on the changed files.
 - In the browser, on the demo build's dev server at 1280 × 800: the whole of step 3, from activating Batch checks to "Released by 4CE Administrator", with the gate saying "Who approves: Release reviewer, not Asha Rao, who started it". And with the 4CE Administrator locked, the sign-in page shows the refusal.
 
-**Not run yet:** the browser test before and after the change, and the full check on this branch's tip; recorded here once run.
+- Playwright, the pitch demo's step 3 before the change (the new test against the fake as it was at `bcb037e`): failed at the second sign-in. Signing in as `admin@4ce.local` made a new person named "admin", so the user menu never named the 4CE Administrator. After the change it passed.
+- `just check`, each recipe run directly on `8ded7107`, as `just` isn't installed here, with the Mac kept awake (`caffeinate -i`): all 18 passed. ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks (the docs check against `bcb037e`), the SBOM, the licence gate, the import scan and the bundle check; pytest 807 passed (97 deselected); the web lint and the design lint; svelte-check 1575 files, 0 errors, 0 warnings; Vitest 729 passed, and the tools' 21; Playwright 100 passed on desktop and tablet.
+- A first run on the same commit failed two recipes: three Vitest tests timed out at 5 s (the Sovereignty page's live count, the admin settings tabs and the settings dialog's search), and Playwright's web server didn't start within 60 s. The Mac was asleep with its lid closed; its power log shows it asleep through that run, waking for a few seconds every 11 to 17 minutes. With the Mac awake, both recipes passed on their own (729 and 100), and again in the run above. No timeout was changed.
+
+**Not run:** `just secrets`, as pre-commit, Go and gitleaks aren't installed here; and the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
