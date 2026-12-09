@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-10
+updated: 2026-12-08
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]

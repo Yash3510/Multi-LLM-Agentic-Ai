@@ -56,6 +56,7 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `fix/WP-UI-10-approva
 - `roleName` keeps the working pack's words for what isn't a run's: the access roles list and its dialog, Pack Studio's note on the roles it needs, and the empty queue's roles checked.
 - The approval queue's fix entry says the receipt's pack shows in Sign-off details; it shows in the details panel's Receipt tab, which step 3 now checks.
 - Pack Studio's browser test signs in as the 4CE Administrator the way the pitch demo's step 3 does, with the demo's own people.
+- The data contract's `updated` date stays 2026-12-08, the date the gitleaks branch (`fix/ADR-0047-gitleaks-exception`) also gives it. A later date there conflicts with that branch when the two land with nothing between them; with it, every landing order of the open branches merges cleanly (checked with `git merge-tree`).
 
 ## Known limits and follow-ups
 
