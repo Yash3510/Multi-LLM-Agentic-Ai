@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { AccessRole } from '$lib/data';
+  import type { AccessRole, RunPack } from '$lib/data';
   import { working } from '$lib/ui/working-pack.svelte';
 
   /** The plan's access roles in its order (§7.3), with their core names. */
@@ -14,9 +14,12 @@
     ['skill-approver', 'Skill Approver'],
   ];
 
-  /** A role in the working pack's name; one it doesn't rename keeps the core name. */
-  export const roleName = (role: AccessRole) =>
-    working.pack?.vocabulary.roles?.[role] ??
+  /**
+   * A role in a pack's name: the pack a run was asked under when one is given, else the working
+   * pack. One the pack doesn't rename keeps the core name.
+   */
+  export const roleName = (role: AccessRole, pack?: RunPack) =>
+    (pack ? pack.roles : working.pack?.vocabulary.roles)?.[role] ??
     ACCESS_ROLES.find(([one]) => one === role)?.[1] ??
     role;
 </script>

@@ -78,7 +78,7 @@
                 </th>
                 <td><code>{one.pack.name}@{one.pack.version}</code></td>
                 <td>{one.classification ?? MISSING}</td>
-                <td>{roleName(one.gateRole)}</td>
+                <td>{roleName(one.gateRole, one.pack)}</td>
                 <td>{one.requestedBy}</td>
                 <td><time datetime={one.since}>{formatAgo(one.since, { locale })}</time></td>
                 <td>{stateOf(one)}</td>
@@ -94,7 +94,7 @@
         </p>
         <p class="quiet">
           {data.queue.roles.length
-            ? `Checked against your roles: ${data.queue.roles.map(roleName).join(', ')}.`
+            ? `Checked against your roles: ${data.queue.roles.map((role) => roleName(role)).join(', ')}.`
             : 'You hold no access roles, so nothing is routed to you.'}
         </p>
       </div>

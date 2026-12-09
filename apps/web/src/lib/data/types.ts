@@ -267,9 +267,16 @@ export interface SignOffRequest {
   gate?: Gate;
 }
 
+/** The pack a run was asked under: its name and version, and its names for the roles it renames. */
+export interface RunPack {
+  name: string;
+  version: string;
+  roles?: Partial<Record<AccessRole, string>>;
+}
+
 /** Who may approve a run at the gate, and why (web-screens.md, the sign-off panel's M2 states). */
 export interface Gate {
-  /** The core role that must decide; screens show the working pack's name for it. */
+  /** The core role that must decide; screens show the run's pack's name for it. */
   role: AccessRole;
   startedBy: { id: string; name: string };
   /** The run's starter may not approve it. */
@@ -278,6 +285,8 @@ export interface Gate {
   approvedBy?: { id: string; name: string }[];
   /** An authority rule's result, routing the approval to a higher role. */
   authority?: AuthorityResult;
+  /** The pack the run was asked under; without it, screens use the working pack's names. */
+  pack?: RunPack;
 }
 
 /** A file a run produced or a person added, as a file card shows it. */
@@ -421,9 +430,10 @@ export interface Approval {
   /** What is waiting: the run's question, and its subject's identifier when there is one. */
   question: string;
   subject?: string;
-  pack: { name: string; version: string };
+  /** The pack it was asked under. */
+  pack: RunPack;
   classification?: string;
-  /** The core role that must decide; screens show the working pack's name for it. */
+  /** The core role that must decide; screens show the run's pack's name for it. */
   gateRole: AccessRole;
   requestedBy: string;
   /** When the run reached the gate (an ISO time). */

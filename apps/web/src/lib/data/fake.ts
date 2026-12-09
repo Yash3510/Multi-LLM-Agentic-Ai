@@ -52,6 +52,7 @@ import type {
   Message,
   Run,
   RunEvent,
+  RunPack,
   StreamEvent,
   User,
   WorkspaceItem,
@@ -895,6 +896,13 @@ const PACKS: Pack[] = [
     dependencies: ['core'],
   },
 ];
+
+/** A pack as its runs name it: its name and version, and its names for the roles it renames. */
+const runPack = ({ title, version, vocabulary }: Pack): RunPack => ({
+  name: title,
+  version,
+  ...(vocabulary.roles ? { roles: vocabulary.roles } : {}),
+});
 
 const ROUTING: NonNullable<Receipt['routing']> = [
   { role: 'planner', model: 'qwen/qwen3-8b' },
@@ -2226,7 +2234,7 @@ export function createFakeSource({
           return {
             runId: run.id,
             question: run.question,
-            pack: { name: run.pack.title, version: run.pack.version },
+            pack: runPack(run.pack),
             gateRole: 'reviewer',
             requestedBy: run.by?.name ?? '',
             since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
@@ -2728,6 +2736,8 @@ export function createFakeSource({
           role: 'reviewer',
           startedBy: run.by,
           makerChecker: workingPack().tier >= 2,
+          // Its pack's names for the roles name who approves, whichever pack is working later.
+          pack: runPack(run.pack),
           // As for its other demo runs, the question picks the rest: one asking for two people
           // plays under the two-person rule; one about the batch size carries the stored run's
           // authority result (R7), routing the approval to a higher role.

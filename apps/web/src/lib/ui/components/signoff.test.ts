@@ -64,6 +64,25 @@ describe('SignOffPanel', () => {
     expect(ondecide).toHaveBeenCalledWith('released');
   });
 
+  it('names who approves in the words of the pack the run was asked under', () => {
+    const pack = {
+      name: 'Batch checks',
+      version: '0.3.0',
+      roles: { reviewer: 'Release reviewer' },
+    };
+    const { getByText } = render(SignOffPanel, {
+      props: {
+        request: { ...gated, gate: { ...gated.gate, pack } },
+        draft: 'Yes [1].',
+        sources,
+        model,
+        ondecide: vi.fn(),
+        you: 'u-ravi',
+      },
+    });
+    expect(getByText('Who approves: Release reviewer, not Asha Rao, who started it')).toBeTruthy();
+  });
+
   it('under the two-person rule, names the first approver and lets someone else approve', async () => {
     const twice = {
       ...request,
