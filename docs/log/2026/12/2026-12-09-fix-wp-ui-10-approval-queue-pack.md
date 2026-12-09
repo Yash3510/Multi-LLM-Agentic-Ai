@@ -40,8 +40,9 @@ On macOS (arm64), Node 24.21.0, on this branch (stacked on `wp/ADR-0035-pitch-de
 - `fake.test.ts`, one run asked under Core and one under Batch checks, read after switching back to Core: failed (the Batch checks run named Core 1.0.0), then `npx vitest run src/lib/data/`: 125 passed. ESLint and Prettier clean on the changed files.
 - `e2e/pitch-demo.spec.ts`, step 3's waiting work reading Batch checks@0.3.0: failed against the fake at `d348857c` (the row read "Is the ratio within the limit? Core@1.0.0…"), then passed on desktop and tablet.
 - In the browser, on the demo build's dev server at 1280 × 800: with Batch checks activated and made the working pack, the question asked in CASE-0143's chat reached the gate, and the queue read Batch checks@0.3.0; with Core made the working pack again, it still did. No console errors.
+- `just check`, each recipe run directly on `d5ccf072`, as `just` isn't installed here, with the Mac kept awake (`caffeinate -i`): all 18 passed. ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks (the docs check against `d348857c`), the SBOM, the licence gate, the import scan and the bundle check; pytest 807 passed (97 deselected); the web lint and the design lint; svelte-check 1575 files, 0 errors, 0 warnings; Vitest 730 passed, and the tools' 21; Playwright 100 passed on desktop and tablet.
 
-**Not run yet:** every `just check` recipe on this branch's tip; recorded here once run. **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
