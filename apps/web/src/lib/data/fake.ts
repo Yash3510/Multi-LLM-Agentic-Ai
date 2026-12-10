@@ -898,6 +898,13 @@ const PACKS: Pack[] = [
   },
 ];
 
+/** A pack as a run's receipt and assessment name it: its name, version and hash. */
+const sealedPack = ({ title, version, id }: Pack) => ({
+  name: title,
+  version,
+  hash: PACK_HASHES[id] ?? PACK.hash,
+});
+
 /** A pack as its runs name it: its name and version, and its names for the roles it renames. */
 const runPack = ({ title, version, vocabulary }: Pack): RunPack => ({
   name: title,
@@ -2890,9 +2897,23 @@ export function createFakeSource({
       const { identifier, type, pack } = summary;
       return structuredClone({ id, identifier, type, pack, ...detail });
     },
+    // The stored run's assessment, or any run's once its Analyst is done. Every run reads what the
+    // stored run read, so it has the same verdicts, under the pack it was asked under; it carries
+    // the authority result only when an authority rule routed its gate.
     async getAssessment(runId) {
       const found = ASSESSMENTS.find((one) => one.runId === runId);
-      return found && structuredClone(found);
+      if (found) return structuredClone(found);
+      const run = runs.get(runId);
+      const stored = ASSESSMENTS[0];
+      const analysed = run?.events.some((one) => one.type === 'status' && one.stage === 'author');
+      if (!run || !stored || !analysed) return undefined;
+      return structuredClone({
+        runId,
+        pack: sealedPack(run.pack),
+        verdicts: stored.verdicts,
+        ...(stored.calculations ? { calculations: stored.calculations } : {}),
+        ...(run.gate?.authority ? { authority: run.gate.authority } : {}),
+      });
     },
     async getEvidence(id) {
       const found = evidence.find((one) => one.id === id);
@@ -2977,8 +2998,7 @@ export function createFakeSource({
       run.decided = true;
       const why = outcome === 'withheld' ? reason?.trim() : undefined;
       const seconds = working(run.events);
-      const { title: name, version, id } = run.pack;
-      const pack = { name, version, hash: PACK_HASHES[id] ?? PACK.hash };
+      const pack = sealedPack(run.pack);
       void play(run, closing(outcome, user?.name ?? 'Asha Rao', { seconds, reason: why, pack }));
     },
   };

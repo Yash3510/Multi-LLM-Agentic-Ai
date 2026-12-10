@@ -108,6 +108,10 @@ test.describe('the pitch demo', () => {
     await expect(page.getByRole('tabpanel', { name: 'Receipt' })).toContainText(
       'Batch checks 0.3.0',
     );
+    // So does its assessment, opened from its Analyst stage.
+    await page.getByRole('tab', { name: /^Analyst/ }).click();
+    await page.getByRole('link', { name: 'Open the assessment' }).click();
+    await expect(page.locator('p', { hasText: 'Rules from' })).toContainText('Batch checks@0.3.0');
   });
 
   test('step 4: an authority rule routes the approval to a higher role', async ({ page }) => {

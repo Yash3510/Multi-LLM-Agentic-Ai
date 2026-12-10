@@ -185,7 +185,7 @@ describe('fake source', () => {
     await expect(source.verifyObservation('nope', 'ob-1')).rejects.toThrow();
   });
 
-  it("gives the stored run's assessment, verdict by verdict, and none for a run without rules", async () => {
+  it("gives the stored run's assessment, verdict by verdict, and none for a run whose Analyst failed", async () => {
     const source = createFakeSource({ pace: 0 });
     const assessment = await source.getAssessment('run-0142');
     expect(assessment?.pack).toMatchObject({ name: 'Core', version: '1.0.0' });
@@ -204,7 +204,48 @@ describe('fake source', () => {
       limits: 'Up to 85 %',
     });
     expect(assessment?.verdicts[4]?.value).toBeUndefined();
-    expect(await source.getAssessment('run-demo')).toBeUndefined();
+    const failed = await source.ask('c-0142', 'Is the server down?');
+    await collect(source.followRun(failed, 0));
+    expect(await source.getAssessment(failed)).toBeUndefined();
+  });
+
+  it('gives every run its assessment once its Analyst is done, under the pack it was asked under', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const stored = await source.getAssessment('run-0142');
+    // The other stored run was asked under Core too, and no authority rule routed it.
+    expect(await source.getAssessment('run-demo')).toEqual({
+      runId: 'run-demo',
+      pack: stored?.pack,
+      verdicts: stored?.verdicts,
+      calculations: stored?.calculations,
+    });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.setWorkingPack('core');
+    // It reads what the stored run read, so the same verdicts; no authority rule routed it.
+    expect(await source.getAssessment(id)).toEqual({
+      runId: id,
+      pack: {
+        name: 'Batch checks',
+        version: '0.3.0',
+        hash: (await source.getPack('batch-checks'))?.hash,
+      },
+      verdicts: stored?.verdicts,
+      calculations: stored?.calculations,
+    });
+  });
+
+  it("carries the authority result on a run's assessment when its gate has one", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the batch size within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    expect((await source.getAssessment(id))?.authority).toMatchObject({
+      rule: 'R7',
+      clause: '7.2',
+      role: 'Approver',
+    });
   });
 
   it("gives the stored run's calculations, with units, and its authority result", async () => {
