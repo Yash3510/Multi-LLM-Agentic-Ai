@@ -1024,6 +1024,22 @@ describe('fake approvals', () => {
     await source.decide(id, 'released');
     expect((await source.listApprovals()).approvals).toEqual([]);
   });
+
+  it('names the pack each run was asked under, after the working pack changes too', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const core = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(core, 0));
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const batch = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(batch, 0));
+    await source.setWorkingPack('core');
+    const { approvals } = await source.listApprovals();
+    expect(approvals.map(({ runId, pack }) => ({ runId, pack }))).toEqual([
+      { runId: core, pack: { name: 'Core', version: '1.0.0' } },
+      { runId: batch, pack: { name: 'Batch checks', version: '0.3.0' } },
+    ]);
+  });
 });
 
 describe('fake maker-checker', () => {

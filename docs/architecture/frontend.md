@@ -892,7 +892,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Interface:**
 
-- `Approval` in `types.ts`: the run, what is waiting (the run's question, and its subject's identifier when there is one), the pack and version, the classification when there is one, the gate role that must decide (an `AccessRole`, shown in the working pack's name), who asked for it, since when (the time the run reached the gate), its state (pending, needs a second person, or needs a higher gate role), whether it's for the signed-in person to decide (they hold the gate role) and whether they asked for it. `listApprovals()` gives an `ApprovalQueue`: the approvals, oldest first, and the person's access roles that were checked.
+- `Approval` in `types.ts`: the run, what is waiting (the run's question, and its subject's identifier when there is one), the pack and version it was asked under, the classification when there is one, the gate role that must decide (an `AccessRole`, shown in the working pack's name), who asked for it, since when (the time the run reached the gate), its state (pending, needs a second person, or needs a higher gate role), whether it's for the signed-in person to decide (they hold the gate role) and whether they asked for it. `listApprovals()` gives an `ApprovalQueue`: the approvals, oldest first, and the person's access roles that were checked.
 - `/approvals`: a table at comfortable density (what, pack, classification, gate role, requested by, waiting since, state), shown as All, For me to decide or I asked for. What opens the run's sign-off page. When nothing waits, the page says so and names the roles it checked.
 - The shell gets an Approvals destination with the `sign-off` glyph.
 - The fake: a run waiting at the gate is a pending approval for a Reviewer, asked for by whoever started it; a decided run leaves the queue.
@@ -1304,6 +1304,18 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** a Reviewer among the demo's people from the start; a second person in Pack Studio's browser test, which its unit tests cover; checking passwords, which the fake still drops unread.
 
 **Depends on:** WP-UI-16, part 2 (`wp/WP-UI-16-notices-page`). **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
+
+### Fix: the approval queue names each run's pack
+
+**Built** on `fix/WP-UI-10-approval-queue-pack`, with no pull request ([log](../log/2026/12/2026-12-09-fix-wp-ui-10-approval-queue-pack.md)), stacked on the pitch demo, part 2. Seen while checking it; the owner asked for the fix (2026-12-09).
+
+**Problem:** the approval queue's Pack column named Core@1.0.0 for every run, so the work asked under Batch checks in the pitch demo's step 3 read Core@1.0.0. The fake's queue always named the core pack.
+
+**Fix:** the fake keeps the working pack's name and version on a run when its question is asked, and the queue names that pack, after the working pack changes too. The [data contract](web-data-contract.md) now says the pack is the one the run was asked under.
+
+**Tests:** `fake.test.ts`, one run asked under Core and one under Batch checks, read after switching back to Core; the pitch demo's step 3, the waiting work reading Batch checks@0.3.0. Each failed before the fix.
+
+**Not changed:** a run's receipt, and so its Sign-off details and evidence pack, still name Core 1.0.0 whichever pack it was asked under: every scripted run closes with the stored run's receipt.
 
 ## When `apps/web` lands on `4ce-core`
 

@@ -1277,6 +1277,8 @@ export function createFakeSource({
     drop?: number;
     /** Who asked, for the approval queue. */
     by?: { id: string; name: string };
+    /** The pack it was asked under, for the approval queue; the stored runs used Core. */
+    pack?: { name: string; version: string };
     gate?: Gate;
   };
   const runs = new Map<string, Kept>();
@@ -2217,7 +2219,7 @@ export function createFakeSource({
           return {
             runId: run.id,
             question: run.question,
-            pack: { name: PACK.name, version: PACK.version },
+            pack: run.pack ?? { name: PACK.name, version: PACK.version },
             gateRole: 'reviewer',
             requestedBy: run.by?.name ?? '',
             since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
@@ -2712,6 +2714,8 @@ export function createFakeSource({
     async ask(chatId, question) {
       const run = keep({ id: crypto.randomUUID(), chatId, question, events: [], finished: false });
       if (user) run.by = { id: user.id, name: user.name };
+      const { title, version } = workingPack();
+      run.pack = { name: title, version };
       // Standing in for the policy engine (§7.4): §4.5 makes maker-checker always-on at tier 3;
       // the fake turns it on from tier 2, so the demo's second sector pack needs a second person.
       if (run.by)
