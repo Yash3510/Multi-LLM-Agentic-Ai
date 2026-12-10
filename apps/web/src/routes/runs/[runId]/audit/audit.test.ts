@@ -1,6 +1,7 @@
-import { render } from '@testing-library/svelte';
+import { render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import QrCode from '$lib/ui/components/QrCode.svelte';
 import { formatDateTime } from '$lib/ui/format';
 import Page from './+page.svelte';
 
@@ -48,6 +49,41 @@ describe('the audit sheet', () => {
     window.dispatchEvent(new Event('beforeprint'));
     await tick();
     expect(footer()).toContain(`Printed ${formatDateTime(later)}`);
+  });
+
+  it('puts the QR code for the verification page in the footer, by its ledger entry', () => {
+    const fingerprint = '0604685d'.repeat(8);
+    const at = Date.UTC(2026, 10, 27, 5);
+    const receipt = {
+      fingerprint,
+      model: 'qwen/qwen3-8b',
+      seconds: 12.2,
+      sources: 1,
+      ledger: 1042,
+    };
+    const run = {
+      id: 'run-1',
+      chatId: 'c-1',
+      question: 'Is R2 within the limit?',
+      finished: true,
+      events: [
+        { type: 'decision' as const, at, outcome: 'released' as const, by: 'Asha Rao', seq: 1 },
+        { type: 'receipt' as const, at, receipt, seq: 2 },
+        { type: 'done' as const, at, seq: 3 },
+      ],
+    };
+    const { container } = render(Page, {
+      props: { data: { run, user: undefined, chats: [] }, params: { runId: 'run-1' } },
+    });
+    const footer = container.querySelector('footer')!;
+    expect(footer.textContent).toContain('Ledger entry 1042');
+    const same = render(QrCode, {
+      props: { value: `${location.origin}/verify/${fingerprint}?at=1042`, label: 'same' },
+    });
+    expect(
+      within(footer).getByRole('img', { name: "QR code for this record's verification page" })
+        .innerHTML,
+    ).toBe(same.getByRole('img', { name: 'same' }).innerHTML);
   });
 });
 

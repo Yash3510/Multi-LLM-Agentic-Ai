@@ -7,7 +7,9 @@
   import Button from '$lib/ui/components/Button.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import Logomark from '$lib/ui/components/Logomark.svelte';
+  import QrCode from '$lib/ui/components/QrCode.svelte';
   import StageRail from '$lib/ui/components/StageRail.svelte';
+  import { appHref } from '$lib/ui/app-href';
   import { formatDateTime, formatHashFull } from '$lib/ui/format';
   import { renderMarkdown } from '$lib/ui/markdown';
   import type { PageProps } from './$types';
@@ -102,12 +104,24 @@
       {/if}
 
       <footer class="foot">
-        {[
-          `Printed ${printed}${data.user ? ` by ${data.user.name}` : ''}`,
-          receipt?.ledger !== undefined ? `Ledger entry ${receipt.ledger}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+        <span>
+          {[
+            `Printed ${printed}${data.user ? ` by ${data.user.name}` : ''}`,
+            receipt?.ledger !== undefined ? `Ledger entry ${receipt.ledger}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+        {#if receipt?.ledger !== undefined}
+          <QrCode
+            value={new URL(
+              appHref(`/verify/${receipt.fingerprint}?at=${receipt.ledger}`),
+              location.origin,
+            ).href}
+            label="QR code for this record's verification page"
+            size={96}
+          />
+        {/if}
       </footer>
     </article>
   {:else}
@@ -217,6 +231,10 @@
   }
 
   .foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--spacing-4);
     padding-block-start: var(--spacing-3);
     border-block-start: 1px solid var(--ref-black);
     font-size: var(--text-caption);

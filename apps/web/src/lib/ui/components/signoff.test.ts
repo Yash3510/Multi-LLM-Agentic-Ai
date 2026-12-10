@@ -1,7 +1,8 @@
-import { fireEvent, render } from '@testing-library/svelte';
+import { fireEvent, render, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ReceiptStrip from './ReceiptStrip.svelte';
 import DetailsPanel from './DetailsPanel.svelte';
+import QrCode from './QrCode.svelte';
 import SignOffPanel from './SignOffPanel.svelte';
 
 const request = {
@@ -355,6 +356,31 @@ describe('ReceiptStrip', () => {
       '12.2s',
     ])
       expect(text).toContain(fact);
+  });
+
+  it("gives a QR code and a link for the verification page at the receipt's ledger entry", async () => {
+    const fingerprint = '0604685d'.repeat(8);
+    const receipt = { fingerprint, model: 'qwen/qwen3-8b', seconds: 12.2, sources: 1 };
+    const label = "QR code for this record's verification page";
+    const { getByRole, queryByRole, rerender } = render(DetailsPanel, {
+      props: { answer: 'Within the limit.', receipt },
+    });
+    await fireEvent.click(getByRole('tab', { name: 'Receipt' }));
+    // Not in the ledger yet: nothing to verify.
+    expect(queryByRole('img', { name: label })).toBeNull();
+    await rerender({ answer: 'Within the limit.', receipt: { ...receipt, ledger: 1042 } });
+    const address = `/verify/${fingerprint}?at=1042`;
+    const record = getByRole('tabpanel', { name: 'Receipt' });
+    expect(
+      within(record).getByRole('link', { name: 'Open the verification page' }).getAttribute('href'),
+    ).toBe(address);
+    // The code carries the same page, in full, for a phone to open.
+    const same = render(QrCode, {
+      props: { value: `${location.origin}${address}`, label: 'same' },
+    });
+    expect(within(record).getByRole('img', { name: label }).innerHTML).toBe(
+      same.getByRole('img', { name: 'same' }).innerHTML,
+    );
   });
 
   it('shows provenance, the timeline and the sources as tabs of one panel', async () => {
