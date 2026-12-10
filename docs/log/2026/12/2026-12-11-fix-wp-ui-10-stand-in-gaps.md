@@ -43,7 +43,9 @@ On macOS (arm64), Node 24.21.0, on this branch, stacked on `wp/WP-UI-11-verify-s
 - The higher role (`46a51278`): `fake.test.ts`, the batch size question's gate going to Admin, an Admin's to decide and release, failed (`expected { role: 'reviewer', …(4) } to match object { role: 'admin', … }`); someone without Admin refused, who may still withhold, passed before and after, as it guards the refusal. `signoff.test.ts`, the authority line with its core role and Approve open, and the starter's line under maker-checker too, failed (2). On the desktop project, `approvals.spec.ts`'s batch size run and the pitch demo's step 4 failed against `be3f3c10`: no "This needs a higher role: Approver (Admin)." Then `npx vitest run src/lib/data/ src/lib/ui/components/ src/routes/approvals src/routes/runs`: 452 passed; `npm run e2e -- e2e/pitch-demo.spec.ts e2e/approvals.spec.ts e2e/assessment.spec.ts --project=desktop --project=tablet`: 22 passed.
 - ESLint and Prettier clean on the changed files.
 
-`just check`, each recipe run directly on the commit that adds this entry: the results follow in the next commit.
+`just check`, each recipe run directly on `d972ef0f`, the commit that adds this entry, as `just` isn't installed here, with the Mac kept awake (`caffeinate -i`; the power log shows no sleep during the run): 17 of 18 passed. ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks (the docs check against `b277cf6e`), the SBOM, the licence gate, the import scan and the bundle check; pytest 808 passed (97 deselected); the web lint and the design lint; svelte-check 1576 files, 0 errors, 0 warnings; Vitest 737 passed, and the tools' 21. The browser tests: 100 passed and 1 failed, `icons.spec.ts` on `/ui` timing out after 30 s while it waited for the network to go quiet, the intermittent failure [the sovereignty entry](2026-12-01-wp-wp-ui-04-sovereignty-live.md) looked into. Its trace, kept this time, shows the page loaded in about 1 s and all 109 of its requests done within 2 s, with none left open in the trace and no frame drawn after the load, so what held the network open is still not known. Run again on the same commit, the browser tests: 101 passed (desktop, tablet and the server project).
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
@@ -62,3 +64,4 @@ On macOS (arm64), Node 24.21.0, on this branch, stacked on `wp/WP-UI-11-verify-s
 - The demo's person, Asha Rao, holds Admin and Core has no maker-checker, so she may release the batch size run she asked; whether the starter of a run routed to a higher role may approve it is the owner's to decide.
 - Someone without the higher role sees Approve open in the panel, and learns it isn't theirs when the release is refused.
 - At a Reviewer's gate the fake checks no role, as before.
+- `icons.spec.ts` waits for `/ui`'s network to go quiet, which Playwright advises against and which failed once here for a reason not yet known; waiting for the page itself instead is a separate change.
