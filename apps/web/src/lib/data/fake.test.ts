@@ -1171,18 +1171,34 @@ describe('fake two-person and authority', () => {
     expect(rest.map((event) => event.type)).toEqual(['decision', 'receipt', 'done']);
   });
 
-  it('routes a question about the batch size to a higher role, and refuses to release', async () => {
+  it('routes a question about the batch size to the higher role its pack names, which an Admin holds', async () => {
     const source = createFakeSource({ pace: 0 });
     const id = await source.ask('c-0143', 'Is the batch size within the limit?');
-    expect(lastGate(await toSignOff(source.followRun(id, 0)))?.authority).toMatchObject({
-      rule: 'R7',
-      clause: '7.2',
-      role: 'Approver',
+    const first = await toSignOff(source.followRun(id, 0));
+    expect(lastGate(first)).toMatchObject({
+      role: 'admin',
+      authority: { rule: 'R7', clause: '7.2', role: 'Approver' },
     });
     expect((await source.listApprovals()).approvals[0]).toMatchObject({
+      gateRole: 'admin',
       state: 'higher-role',
       higherRole: 'Approver',
+      forMe: true,
     });
+    await source.decide(id, 'released');
+    expect((await collect(source.followRun(id, first.length)))[0]).toMatchObject({
+      type: 'decision',
+      outcome: 'released',
+      by: 'Asha Rao',
+    });
+  });
+
+  it('refuses the release to someone without that role, who may still withhold', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the batch size within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.signUp('Ravi Kumar', 'ravi@example.test', 'demo-only-1');
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({ runId: id, forMe: false });
     await expect(source.decide(id, 'released')).rejects.toThrow(
       'This needs a higher role: Approver.',
     );

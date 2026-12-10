@@ -36,14 +36,16 @@
   const maker = $derived(gate?.makerChecker === true && gate.startedBy.id === you);
   const approvedBy = $derived(gate?.approvedBy ?? []);
   const approvedByYou = $derived(approvedBy.some((one) => one.id === you));
-  // The signed-in person can't approve: they started it under maker-checker, gave the first of
-  // two approvals, or an authority rule routed it to a higher role.
-  const blocked = $derived(maker || approvedByYou || gate?.authority !== undefined);
+  // The signed-in person can't approve: they started it under maker-checker or gave the first of
+  // two approvals. Whether they hold an authority rule's higher role is the data source's to
+  // check, as the panel doesn't know their roles; it names the role and the core role behind it.
+  const blocked = $derived(maker || approvedByYou);
   const gateLine = $derived.by(() => {
     if (!gate) return '';
-    if (gate.authority) return `This needs a higher role: ${gate.authority.role}.`;
     if (maker) return 'You started this run, so someone else must approve it.';
     if (approvedByYou) return 'You approved this once; it waits for a second person.';
+    if (gate.authority)
+      return `This needs a higher role: ${gate.authority.role} (${roleName(gate.role, gate.pack)}).`;
     if (approvedBy.length)
       return `Approved once, by ${approvedBy.map((one) => one.name).join(', ')}; yours is the second approval.`;
     const not = gate.makerChecker ? `, not ${gate.startedBy.name}, who started it` : '';

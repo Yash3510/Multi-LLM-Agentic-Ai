@@ -59,12 +59,14 @@ test('a question about the batch size waits at the gate for a higher role', asyn
   await message.fill('Is the batch size within the limit?');
   await message.press('Enter');
   const review = page.getByRole('region', { name: 'Review before release' });
-  await expect(review.getByText('This needs a higher role: Approver.')).toBeVisible({
+  await expect(review.getByText('This needs a higher role: Approver (Admin).')).toBeVisible({
     timeout: 45_000,
   });
-  await expect(review.getByRole('button', { name: 'Approve' })).toBeDisabled();
   await page.getByRole('link', { name: 'Approvals', exact: true }).click();
-  await expect(page.getByRole('row', { name: /^Is the batch size/ })).toContainText(
-    'Needs a higher role: Approver',
-  );
+  const row = page.getByRole('row', { name: /^Is the batch size/ });
+  await expect(row).toContainText('Needs a higher role: Approver');
+  // Its pack's Approver role is held by Admins, so it's for the demo's person to decide.
+  await expect(row).toContainText('Admin');
+  await page.getByRole('radio', { name: 'For me to decide' }).click();
+  await expect(page.getByRole('row', { name: /^Is the batch size/ })).toBeVisible();
 });
