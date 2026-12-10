@@ -3,7 +3,7 @@ title: Repository layout and working rules
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-08
 covers:
   - justfile
   - pyproject.toml
@@ -11,6 +11,7 @@ covers:
   - .editorconfig
   - .gitattributes
   - .gitignore
+  - .gitleaksignore
   - .pre-commit-config.yaml
   - .github/workflows/ci.yml
   - .github/dependabot.yml
@@ -46,7 +47,7 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | `docs/` | the knowledge base and Obsidian vault ([documentation rules](documentation.md)) | built |
 | `tools/` | repository scripts, each run through a `just` command or a git hook | built |
 
-**The root holds only** the folders above plus `.editorconfig`, `.env.example`, `.gitattributes`, `.gitignore`, `.pre-commit-config.yaml`, `.python-version`, `justfile`, `pyproject.toml`, `uv.lock`, `AGENTS.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md` and `SECURITY.md`. Anything else at the root fails the repo check.
+**The root holds only** the folders above plus `.editorconfig`, `.env.example`, `.gitattributes`, `.gitignore`, `.gitleaksignore`, `.pre-commit-config.yaml`, `.python-version`, `justfile`, `pyproject.toml`, `uv.lock`, `AGENTS.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE`, `README.md` and `SECURITY.md`. Anything else at the root fails the repo check.
 
 ### Core packages
 
@@ -178,7 +179,7 @@ Other files are lower case. Upper-case names are limited to `README.md`, `CHANGE
 | Package boundaries | import-linter (`just imports`) | built |
 | Licences, imports and SBOM | [`tools/licence_gate.py`](../../tools/licence_gate.py), [`tools/import_scan.py`](../../tools/import_scan.py) ([licences](licences.md)) | built |
 | Third-party bundle | `tools/licence_gate.py --bundle` ([bundled services](services.md#the-third-party-bundle)) | built |
-| Secrets | gitleaks: staged changes before each commit, the whole branch history in `just secrets` | built |
+| Secrets | gitleaks: staged changes before each commit, the whole branch history in `just secrets`; one false finding on stand-in data is ignored by its fingerprint in `.gitleaksignore` ([ADR-0047](../adr/0047-ignore-one-gitleaks-finding-on-stand-in-data.md)) | built |
 | Docs | [`tools/docs_check.py`](../../tools/docs_check.py) | built |
 
 ### CI

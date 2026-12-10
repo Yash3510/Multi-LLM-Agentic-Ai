@@ -979,7 +979,7 @@ just web-dev                                   # the web app on http://localhost
 - `LedgerRecord` in `types.ts`, as the [ledger](ledger.md#entries) records an entry: its sequence, time, type, actor, run and case, input and output hashes, refs, the previous entry's hash and its own, and whether a signed checkpoint covers it. `listLedger()` gives a `LedgerView`: the latest entries in order, the chain's state (intact up to an entry, broken at one, or not checked) and the latest checkpoint.
 - `/ledger`: the chain status line, then the entries as a compact table (sequence, time with zone, actor, type, run, input and output hash, the previous hash linking to the entry before, sealed). A row opens inline to its hashes in full, in groups of four, and its refs. `?at=` opens with that entry open. A broken entry is a `stop` row, never hidden.
 - The shell gets a Ledger destination with the `ledger` glyph.
-- The fake keeps its own chain, hashed as the ledger hashes (SHA-256 of the canonical fields): a slice ending at the stored run's decision (1042), with a checkpoint, then the entries this source writes when a pack or a person's access changes. Only entry types the ledger already documents are used.
+- The fake keeps its own chain, hashed as the ledger hashes (SHA-256 of the canonical fields): a slice ending at the stored run's decision (1042), with a checkpoint, then the entries this source writes when a pack or a person's access changes. Only entry types the ledger already documents are used. The checkpoint's key id is plainly fake (`'4ce0'.repeat(16)`): a random-looking one reads as a secret to the secrets scan ([ADR-0047](../adr/0047-ignore-one-gitleaks-finding-on-stand-in-data.md)).
 
 **Acceptance tests:**
 

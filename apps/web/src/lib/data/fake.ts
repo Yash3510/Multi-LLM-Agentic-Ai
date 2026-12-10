@@ -730,7 +730,8 @@ const CHAIN_SEED: Unhashed[] = [
     at: hoursAgo(2.3).toISOString(),
     type: 'checkpoint',
     actor: 'system',
-    refs: { seq: '1038', key: 'b915d84a0bfecc7a5476c681290060c4c1160973c7dcfb41388b9dc13eb9c991' },
+    // A plainly fake key id: a random-looking one reads as a secret to the secrets scan (ADR-0047).
+    refs: { seq: '1038', key: '4ce0'.repeat(16) },
   },
   {
     seq: 1040,
