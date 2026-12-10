@@ -513,8 +513,10 @@ export interface Verification {
   chain?: { state: 'intact'; to: number } | { state: 'broken'; at: number };
   /** The latest signed checkpoint: the entry it signed, and when. */
   checkpoint?: { seq: number; at: string };
-  /** For a signed-in person: the run, its subject, who approved it and when. */
-  release?: { runId: string; subject?: string; approver: string; at: string };
+  /** When it was released, for anyone who checks. */
+  releasedAt?: string;
+  /** For a signed-in person: the run, its subject and who approved it. */
+  release?: { runId: string; subject?: string; approver: string };
 }
 
 /** A verdict a band gives, or a test expects. */

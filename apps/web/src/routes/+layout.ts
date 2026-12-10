@@ -9,9 +9,14 @@ export const ssr = false;
 export const prerender = false;
 
 // Who is signed in, and the sidebar's chat list (web-data-contract.md). Everything but the
-// sign-in page and the design reference needs a signed-in person.
+// sign-in page, the design reference and the verification page needs a signed-in person: a QR code
+// on a deliverable opens the verification page for anyone who scans it (web-screens.md).
 export const load: LayoutLoad = async ({ route, fetch }) => {
-  const open = route.id === '/auth' || route.id === '/error' || route.id?.startsWith('/ui');
+  const open =
+    route.id === '/auth' ||
+    route.id === '/error' ||
+    route.id === '/verify/[fingerprint]' ||
+    route.id?.startsWith('/ui');
   const user = await data.currentUser(fetch);
   if (!user && !open) redirect(307, '/auth');
   return { user, chats: user ? await data.listChats() : [] };
