@@ -547,6 +547,25 @@ export interface Draft {
 }
 
 /** Pack Studio's home: the packs the person may author, and whether they hold Pack Author. */
+/**
+ * A bundled component on the notices page (web-screens.md, /admin/notices), from the list the
+ * build writes beside the app: a package the app imports, or a service it runs separately and
+ * unmodified.
+ */
+export interface Notice {
+  name: string;
+  version: string;
+  /** A package's declared SPDX licence; a service's licence is named in its notice. */
+  licence?: string;
+  use: 'imported' | 'service';
+  /** A service's image, as it runs. */
+  image?: string;
+  /** Where its source is, an https address. */
+  source?: string;
+  /** Its licence text, and a service's notice before it. */
+  text: string;
+}
+
 export interface StudioHome {
   packs: {
     id: string;
@@ -1002,6 +1021,11 @@ export interface DataSource {
   setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger: number }>;
   /** Locks or unlocks a person, as setAccessRoles does; locking the last unlocked Admin is refused. */
   setLocked(id: string, locked: boolean): Promise<{ person: UserAccess; ledger: number }>;
+  /**
+   * The bundled components' notices, from the list the build writes beside the app; a list that
+   * isn't shaped as one is refused, saying so. A load function passes its own fetch.
+   */
+  listNotices(fetch?: typeof globalThis.fetch): Promise<Notice[]>;
   /** The password goes only to the backend: never logged, stored or put in a URL. */
   addUser(person: {
     name: string;

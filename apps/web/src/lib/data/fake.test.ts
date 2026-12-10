@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
-import type { RunEvent } from './types';
+import type { Notice, RunEvent } from './types';
 
 const collect = async <T>(events: AsyncIterable<T>) => {
   const seen: T[] = [];
@@ -1489,6 +1489,53 @@ describe('fake access roles', () => {
     expect(taken.person.roles).toEqual(['author']);
     expect((await source.listAccess())[0].roles).toEqual(['author']);
     await expect(source.setLocked('nobody', true)).rejects.toThrow(/No such person/);
+  });
+});
+
+describe('fake notices', () => {
+  const imported: Notice = {
+    name: 'marked',
+    version: '18.1.1',
+    licence: 'MIT',
+    use: 'imported',
+    source: 'https://github.com/markedjs/marked',
+    text: 'MIT License',
+  };
+  const service: Notice = {
+    name: 'Object store',
+    version: '1.0',
+    use: 'service',
+    image: 'store:1.0@sha256:0a1b',
+    source: 'https://example.org/store/tree/v1.0',
+    text: 'Store notice\n\nStore licence',
+  };
+  const answer = (body: unknown, status = 200) =>
+    vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(new Response(JSON.stringify(body), { status }));
+
+  it("reads the build's notices list from the app's origin", async () => {
+    const fetch = answer([imported, service]);
+    expect(await createFakeSource({ pace: 0 }).listNotices(fetch)).toEqual([imported, service]);
+    expect(fetch).toHaveBeenCalledWith('/third-party-notices.json');
+  });
+
+  it("refuses a list that isn't shaped as notices, and says when none loads", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const malformed = [
+      { notices: [imported] },
+      [],
+      [{ ...imported, use: 'bundled' }],
+      [{ ...service, version: 1 }],
+      [{ ...service, source: 'javascript:alert(1)' }],
+    ];
+    for (const body of malformed)
+      await expect(source.listNotices(answer(body))).rejects.toThrow(/malformed/);
+    await expect(source.listNotices(answer('', 404))).rejects.toThrow(/Couldn't load/);
+    const offline = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(source.listNotices(offline)).rejects.toThrow(/Couldn't load/);
   });
 });
 

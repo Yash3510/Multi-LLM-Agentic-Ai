@@ -3,22 +3,39 @@ import tailwindcss from '@tailwindcss/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { searchForWorkspaceRoot, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
-import { noticesFor } from '../../tools/notices/notices.mjs';
+import { join } from 'node:path';
+import { noticesList, noticesText, packagesFor } from '../../tools/notices/notices.mjs';
 
 const testing = !!process.env.VITEST;
+const services = join(import.meta.dirname, '../../deploy/third-party');
+const list = 'third-party-notices.json';
 
-// Writes the licence text of every package the build ships to THIRD-PARTY-NOTICES.txt.
+// Writes the licence text of every package the build ships to THIRD-PARTY-NOTICES.txt, and those
+// packages with the bundled services to third-party-notices.json for the notices page. The dev
+// server has no bundle, so it serves the list from the app's own dependencies.
 const thirdPartyNotices = (include: string[]): Plugin => ({
   name: '4ce-third-party-notices',
-  apply: 'build',
+  configureServer(server) {
+    server.middlewares.use(`/${list}`, (_request, response) => {
+      const packages = packagesFor([], import.meta.dirname, include);
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify(noticesList(packages, services)));
+    });
+  },
   generateBundle(_options, bundle) {
     const ids = Object.values(bundle).flatMap((item) =>
       item.type === 'chunk' ? item.moduleIds : item.originalFileNames,
     );
+    const packages = packagesFor(ids, import.meta.dirname, include);
     this.emitFile({
       type: 'asset',
       fileName: 'THIRD-PARTY-NOTICES.txt',
-      source: noticesFor(ids, import.meta.dirname, include),
+      source: noticesText(packages),
+    });
+    this.emitFile({
+      type: 'asset',
+      fileName: list,
+      source: JSON.stringify(noticesList(packages, services)),
     });
   },
 });

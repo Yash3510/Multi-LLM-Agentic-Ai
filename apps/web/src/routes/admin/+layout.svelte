@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The admin frame (admin look §3): the link strip (Users, Evaluations, Functions, Settings)
-  // over the scrolling content. Settings opens the settings dialog, as on the running app.
+  // The admin frame (admin look §3): the link strip (Users, Evaluations, Functions, Notices,
+  // Settings) over the scrolling content. Settings opens the settings dialog, as on the running
+  // app.
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { useOpenSettings } from '$lib/ui/settings-context';
@@ -30,6 +31,11 @@
         href={resolve('/admin/functions')}
         aria-current={section === 'functions' ? 'page' : undefined}
         draggable="false">Functions</a
+      >
+      <a
+        href={resolve('/admin/notices')}
+        aria-current={section === 'notices' ? 'page' : undefined}
+        draggable="false">Notices</a
       >
       <button type="button" onclick={() => openSettings?.()}>Settings</button>
     </nav>
