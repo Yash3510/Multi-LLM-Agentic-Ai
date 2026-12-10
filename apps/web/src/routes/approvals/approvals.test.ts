@@ -71,7 +71,18 @@ describe('the approval queue', () => {
     );
   });
 
-  it("names the gate role in the working pack's words", () => {
+  it("names the gate role in the run's own pack's words, whatever the working pack", () => {
+    const batch = {
+      name: 'Batch checks',
+      version: '0.3.0',
+      roles: { reviewer: 'Release reviewer' },
+    };
+    const asked = { ...queue, approvals: [{ ...queue.approvals[0], pack: batch }] };
+    const { getByRole, unmount } = page(asked);
+    expect(getByRole('row', { name: /^Is R2 within the limit/ }).textContent).toContain(
+      'Release reviewer',
+    );
+    unmount();
     const pack: Pack = {
       id: 'batch-checks',
       title: 'Batch checks',
@@ -87,11 +98,11 @@ describe('the approval queue', () => {
       active: true,
       dependencies: ['core'],
     };
+    // With Batch checks the working pack, a run asked under Core keeps Core's name for the role.
     vi.spyOn(working, 'pack', 'get').mockReturnValue(pack);
-    const { getByRole } = page(queue);
-    expect(getByRole('row', { name: /^Is R2 within the limit/ }).textContent).toContain(
-      'Release reviewer',
-    );
+    const row = page(queue).getByRole('row', { name: /^Is R2 within the limit/ });
+    expect(row.textContent).toContain('Reviewer');
+    expect(row.textContent).not.toContain('Release reviewer');
   });
 
   it('shows what is for the person to decide, and what they asked for', async () => {

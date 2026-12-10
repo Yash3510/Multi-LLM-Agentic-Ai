@@ -47,7 +47,7 @@
     if (approvedBy.length)
       return `Approved once, by ${approvedBy.map((one) => one.name).join(', ')}; yours is the second approval.`;
     const not = gate.makerChecker ? `, not ${gate.startedBy.name}, who started it` : '';
-    return `Who approves: ${roleName(gate.role)}${not}`;
+    return `Who approves: ${roleName(gate.role, gate.pack)}${not}`;
   });
   const routedBy = $derived(
     gate?.authority

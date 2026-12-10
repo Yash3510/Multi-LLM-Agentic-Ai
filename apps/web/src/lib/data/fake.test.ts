@@ -1025,7 +1025,7 @@ describe('fake approvals', () => {
     expect((await source.listApprovals()).approvals).toEqual([]);
   });
 
-  it('names the pack each run was asked under, after the working pack changes too', async () => {
+  it('names the pack each run was asked under, with its role names, after the working pack changes too', async () => {
     const source = createFakeSource({ pace: 0 });
     const core = await source.ask('c-0143', 'Is the ratio within the limit?');
     await toSignOff(source.followRun(core, 0));
@@ -1037,7 +1037,10 @@ describe('fake approvals', () => {
     const { approvals } = await source.listApprovals();
     expect(approvals.map(({ runId, pack }) => ({ runId, pack }))).toEqual([
       { runId: core, pack: { name: 'Core', version: '1.0.0' } },
-      { runId: batch, pack: { name: 'Batch checks', version: '0.3.0' } },
+      {
+        runId: batch,
+        pack: { name: 'Batch checks', version: '0.3.0', roles: { reviewer: 'Release reviewer' } },
+      },
     ]);
   });
 });
@@ -1059,6 +1062,7 @@ describe('fake maker-checker', () => {
       role: 'reviewer',
       startedBy: { id: 'u-asha', name: 'Asha Rao' },
       makerChecker: true,
+      pack: { name: 'Batch checks', version: '0.3.0', roles: { reviewer: 'Release reviewer' } },
     });
     expect((await source.listApprovals()).approvals[0]).toMatchObject({ forMe: false, mine: true });
     await expect(source.decide(id, 'released')).rejects.toThrow(
@@ -1263,6 +1267,29 @@ describe('fake evidence pack', () => {
     });
     await expect(source.exportEvidencePack(id)).rejects.toThrow(reason);
     expect(await source.getEvidencePack('nope')).toBeUndefined();
+  });
+
+  it('names the pack a run was asked under in its receipt and its evidence pack', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.setWorkingPack('core');
+    await source.decide(id, 'withheld', 'Not yet.');
+    const events = await collect(source.followRun(id, 0));
+    const hash = (await source.getPack('batch-checks'))?.hash;
+    expect(events.findLast((event) => event.type === 'receipt')?.receipt.pack).toEqual({
+      name: 'Batch checks',
+      version: '0.3.0',
+      hash,
+    });
+    const holds = (await source.getEvidencePack(id))?.holds ?? [];
+    expect(holds.find((one) => one.part === 'Rule pack')).toEqual({
+      part: 'Rule pack',
+      detail: 'Batch checks@0.3.0',
+      hash,
+    });
   });
 });
 

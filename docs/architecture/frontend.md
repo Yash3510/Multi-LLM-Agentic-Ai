@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -344,7 +344,7 @@ just web-dev                                   # the web app on http://localhost
 
 - `Receipt` gains the record's other facts: the `classification` in the pack's words, the `pack` (name, version and hash), the `routing` table (each role's model), the `skills` used with their version hashes, and the `ledger` position.
 - `DetailsPanel` gains a Receipt tab, last, given the `receipt` and the `decision`. It shows the fingerprint short with Show all and Copy, who decided and when with the time zone, the classification, pack, models, skills ("None used" when none), external connections, ledger entry and working time. A run with no receipt has no tab, and the record never changes after release.
-- The working time is the run's own: the fake sets `seconds` from the run's stages, so the receipt and the status line agree. The fake's record is neutral: classification Internal, pack Core 1.0.0, no skills, ledger entry 1042.
+- The working time is the run's own: the fake sets `seconds` from the run's stages, so the receipt and the status line agree. The fake's record is neutral: classification Internal, the pack the run was asked under (Core 1.0.0 for the stored runs), no skills, ledger entry 1042.
 - No new endpoint: these come with the run's `receipt` event.
 
 **Acceptance tests:**
@@ -892,7 +892,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Interface:**
 
-- `Approval` in `types.ts`: the run, what is waiting (the run's question, and its subject's identifier when there is one), the pack and version it was asked under, the classification when there is one, the gate role that must decide (an `AccessRole`, shown in the working pack's name), who asked for it, since when (the time the run reached the gate), its state (pending, needs a second person, or needs a higher gate role), whether it's for the signed-in person to decide (they hold the gate role) and whether they asked for it. `listApprovals()` gives an `ApprovalQueue`: the approvals, oldest first, and the person's access roles that were checked.
+- `Approval` in `types.ts`: the run, what is waiting (the run's question, and its subject's identifier when there is one), the pack it was asked under (a `RunPack`: its name and version, and its names for the roles it renames), the classification when there is one, the gate role that must decide (an `AccessRole`, shown in that pack's name for it), who asked for it, since when (the time the run reached the gate), its state (pending, needs a second person, or needs a higher gate role), whether it's for the signed-in person to decide (they hold the gate role) and whether they asked for it. `listApprovals()` gives an `ApprovalQueue`: the approvals, oldest first, and the person's access roles that were checked.
 - `/approvals`: a table at comfortable density (what, pack, classification, gate role, requested by, waiting since, state), shown as All, For me to decide or I asked for. What opens the run's sign-off page. When nothing waits, the page says so and names the roles it checked.
 - The shell gets an Approvals destination with the `sign-off` glyph.
 - The fake: a run waiting at the gate is a pending approval for a Reviewer, asked for by whoever started it; a decided run leaves the queue.
@@ -921,7 +921,7 @@ just web-dev                                   # the web app on http://localhost
 **Interface:**
 
 - `Gate` in `types.ts`, on a run's `SignOffRequest`: the gate role that must decide, who started the run, and whether maker-checker applies. `decide` refuses its starter's approval when it applies, saying why; withholding and returning stay theirs.
-- The sign-off panel, told who is signed in: when maker-checker applies and they started the run, it says so and keeps Approve disabled. It names the gate role in the working pack's words.
+- The sign-off panel, told who is signed in: when maker-checker applies and they started the run, it says so and keeps Approve disabled. It names the gate role in the words of the pack the run was asked under, which the `Gate` carries ([the follow-ups' fix](#fix-each-runs-own-pack-and-pack-studios-second-person)).
 - The approval queue: under maker-checker, a run the person started isn't theirs to decide, whatever their roles.
 - The fake, standing in for the policy engine (§7.4): maker-checker applies to a run asked while the working pack is tier 2 or above (§4.5 makes it always-on at tier 3), so the demo's second sector pack needs a second person. Under Core (tier 1) nothing changes.
 
@@ -1315,7 +1315,27 @@ just web-dev                                   # the web app on http://localhost
 
 **Tests:** `fake.test.ts`, one run asked under Core and one under Batch checks, read after switching back to Core; the pitch demo's step 3, the waiting work reading Batch checks@0.3.0. Each failed before the fix.
 
-**Not changed:** a run's receipt, and so its Sign-off details and evidence pack, still name Core 1.0.0 whichever pack it was asked under: every scripted run closes with the stored run's receipt.
+**Not changed here:** a run's receipt, and so its details panel's Receipt tab and its evidence pack, still named Core 1.0.0 whichever pack it was asked under; [the follow-ups' fix](#fix-each-runs-own-pack-and-pack-studios-second-person) changed that.
+
+### Fix: each run's own pack, and Pack Studio's second person
+
+**Built** on `fix/WP-UI-10-follow-ups`, with no pull request ([log](../log/2026/12/2026-12-09-fix-wp-ui-10-follow-ups.md)), stacked on the approval queue's fix. The three follow-ups it left; the owner asked for all three (2026-12-09).
+
+**Problem:**
+
+- A run's receipt named Core 1.0.0 whichever pack it was asked under: every scripted run closed with the stored run's receipt. So did the details panel's Receipt tab and the evidence pack's rule pack.
+- "Who decides" in the approval queue, and the sign-off panel's "Who approves", named the gate role in the working pack's words: with Core working again, a run asked under Batch checks read Reviewer, not Release reviewer.
+- Pack Studio's browser test stopped at its author's refusal; a second person's approval was left to its unit tests.
+
+**Fix:**
+
+- The fake keeps the whole working pack on a run when its question is asked, and the run closes with that pack's name, version and hash in its receipt, and so in its evidence pack.
+- A run's pack (`RunPack`: name, version, and its names for the roles it renames) is on the queue's `Approval` and on the sign-off request's `Gate`. `roleName` names a role in that pack's words; with no run's pack, in the working pack's, as before.
+- Pack Studio's browser test goes on: the 4CE Administrator is made a Pack Approver, signs in and approves Core 1.1.0, and the approval's ledger entry shows.
+
+**Tests:** `fake.test.ts`, the receipt and the evidence pack of a run asked under Batch checks and decided with Core working, and the queue's and the gate's run pack with its role names; `approvals.test.ts` and `signoff.test.ts`, the gate role in the run's own pack's words whatever the working pack; the pitch demo's step 3, the released run's Receipt tab reading Batch checks 0.3.0. Each failed before the fix. Pack Studio's browser test changed only the test, so it had nothing to fail on first.
+
+**Not changed:** the stored chats' runs, and their assessments, were asked under Core and still name it. The fake routes every gate to the reviewer role, so a pack's other role names don't show there.
 
 ## When `apps/web` lands on `4ce-core`
 
