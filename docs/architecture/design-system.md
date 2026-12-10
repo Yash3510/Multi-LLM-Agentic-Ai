@@ -284,6 +284,7 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
   - `j`/`k` and Enter move through tables; ←/→ move across rail stages.
   - Esc closes the top layer.
 - **Dialogs** keep focus inside and return it when they close.
+- **A page's first field** takes focus once the page has laid out, as the sign-in card's email does, but not if focus has moved since the field appeared: a route's crossfade can hold that frame back, and the person may already be typing in another field.
 - **Every shortcut ignores keys pressed while an input method is composing.**
 
 ## Data tables

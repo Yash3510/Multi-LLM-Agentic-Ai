@@ -1384,6 +1384,20 @@ just web-dev                                   # the web app on http://localhost
 
 **Reviewer:** R3.
 
+### Fix: the sign-in form's first field took focus late
+
+**Built** on `fix/WP-UI-06-sign-in-focus`, with no pull request ([log](../log/2026/12/2026-12-11-fix-wp-ui-06-sign-in-focus.md)), stacked on [the stand-in data's fix](#fix-the-stand-in-datas-assessments-and-higher-role). The owner asked for the cause of CI's one macOS failure on `d32219fb` to be found and fixed in this batch (2026-12-10).
+
+**Problem:** Pack Studio's browser test failed once, on macOS on the tablet project: after Asha signed out, the 4CE Administrator's sign-in never reached the app. The sign-in form focuses its email field on the first frame after it appears, and the route's crossfade, a view transition, holds frames back while it swaps the page. On a slow machine that frame can come after the person, or a browser test, has gone on to the password field: the email field takes the focus back, the password is typed into it, and Sign in finds no password.
+
+**Fix:** the first field takes focus only if focus is still where it was when the field appeared, or on the page itself, where SvelteKit puts it after a route change (`AuthField`). Switching the card to a new account still focuses the name field, though Chrome leaves focus on the switch button.
+
+**Tests:** `sign-in.test.ts`: the email field focuses on the first frame, but not over the password field the person went to first, failed before the fix and passes after; switching to a new account focuses the name field, passing before and after, so the fix can't stop it. In the browser, with a throwaway spec: holding the sign-in page's first frame back until the password field had focus failed 6 of 6 before the fix, as CI did, and passed 6 of 6 after. Unforced, with the CPU slowed and 6 workers, CI's flow failed 3 of 80 before the fix; after it, 160 of 160 passed (80 each).
+
+**Not changed:** Pack Studio's browser test and its timeouts, which waited correctly; the crossfade itself.
+
+**Reviewer:** R3.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
