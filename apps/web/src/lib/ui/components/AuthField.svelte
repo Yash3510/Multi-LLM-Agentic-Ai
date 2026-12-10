@@ -30,11 +30,17 @@
   let input: HTMLInputElement | undefined = $state();
   const inputType = $derived(type === 'password' && shown ? 'text' : type);
 
-  // Focus once the page has laid out, as the running app's sign-in does for its first field.
+  // Focus once the page has laid out, as the running app's sign-in does for its first field, but
+  // not if focus has moved since the field appeared: a route's crossfade can hold that frame back,
+  // and by then the person, or their password manager, may be typing in the next field.
   $effect(() => {
     if (!autofocus || !input) return;
     const field = input;
-    const frame = requestAnimationFrame(() => field.focus({ preventScroll: true }));
+    const before = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (now === before || now === document.body) field.focus({ preventScroll: true });
+    });
     return () => cancelAnimationFrame(frame);
   });
 </script>
