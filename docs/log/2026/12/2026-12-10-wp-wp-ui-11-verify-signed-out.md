@@ -45,7 +45,9 @@ On macOS (arm64), Node 24.21.0, on this branch from `4ce-core` at `d32219fb`. Te
 - ESLint, Prettier and the design lint clean on the changed files; svelte-check 1576 files, 0 errors, 0 warnings.
 - In a browser, on the dev build's test server signed out, at 1440 × 900 in light and dark and at 390 × 844: the result, the fingerprint in groups of four, the entry, the chain, the checkpoint line, the release time and the sign-in line, under the logomark's top bar, with no app shell.
 
-`just check`, each recipe run directly: recorded once it has run on the commit that adds this entry.
+`just check`, each recipe run directly on `28a263d8`, the commit that adds this entry, as `just` isn't installed here, with the Mac kept awake (`caffeinate -i`; the power log shows no sleep during the run): all 18 passed. ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks (the docs check against `d32219fb`), the SBOM, the licence gate, the import scan and the bundle check; pytest 808 passed (97 deselected); the web lint and the design lint; svelte-check 1576 files, 0 errors, 0 warnings; Vitest 733 passed, and the tools' 21; Playwright 101 passed (desktop, tablet and the server project).
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
