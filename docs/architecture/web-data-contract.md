@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-08
+updated: 2026-12-10
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -61,7 +61,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `approveVersion(packId, version)` | the approver's ledger entry, once a Pack Approver adds their signature to a version its author signed, making it installable. Refused without Pack Approver, from the version's own author, or for a version not waiting. `listStudio()` also says whether the person holds Pack Approver and lists the versions waiting for an approver (pack, version, author, ledger entry) | Pack Studio's home, for a Pack Approver |
 | `signDraft(packId, version)` | the version signed by its author, with its hash and ledger entry; the draft closes and the version joins the pack's versions (`getPack`), waiting for an approver. Refused when nothing changed, when a test fails (named) or without Pack Author; a version that isn't three numbers or doesn't come after the base is refused as a `FieldError`. The fake records the signature as `pack.sign`, a type the ledger doesn't document yet; the owner kept it as the proposal for WP-PK-03 to settle (2026-12-08) | saving and signing a version (`/studio/[packId]/sign`) |
 | `setBandLimit(packId, ruleId, band, upTo)` | the `Draft` with one band's limit changed, its tests rerun and the change recorded against the base. A limit that isn't a number, or doesn't sit between its neighbours' limits, is refused as a `FieldError`; so are a rule that isn't a band rule and the last band, which has no limit | the rule editor (`/studio/[packId]/rules/[ruleId]`) |
-| `verifyRelease(fingerprint, at?)` | a `Verification`: the result (released and unchanged, no record, or could not check), the release's ledger entry, the chain checked from it, the latest signed checkpoint, and for a signed-in person the release (run, subject, approver, time). `at` is the ledger position the code carries; a release found at another position is no record there | the verification page (`/verify/[fingerprint]`) |
+| `verifyRelease(fingerprint, at?)` | a `Verification`: the result (released and unchanged, no record, or could not check), the release's ledger entry, the chain checked from it, the latest signed checkpoint, when it was released, and for a signed-in person the release (run, subject, approver). Anyone may ask; for someone signed out the release is left out. `at` is the ledger position the code carries; a release found at another position is no record there | the verification page (`/verify/[fingerprint]`) |
 | `getEvidencePack(runId)` / `exportEvidencePack(runId)` | a decided run's `EvidencePack`: the zip's name, what it holds (the deliverables, the run's ledger slice, the rule pack and its hash, the model ids, the verification report, the standalone verifier), its classification and size, and the policy's decision (allowed, or denied naming the policy and why); exporting writes an `export` ledger entry and gives the zip's `FileInfo` and the entry, and a denied export is refused | the evidence-pack export, from the run view's receipt |
 | `listLedger()` | a `LedgerView`: the latest `LedgerRecord`s in order (sequence, time, type and its entry group (`LedgerGroup`, Appendix B), actor, run and case, input and output hashes, refs, the previous entry's hash and its own, whether a signed checkpoint covers it), the chain's state (intact through an entry, broken at one, or not checked) and the latest checkpoint (the entry it signed, and when) | the ledger (`/ledger`) |
 | `listApprovals()` | an `ApprovalQueue`: each pending `Approval` the signed-in person may see, oldest first (the run, its question and subject, the pack it was asked under with its name, version and names for the roles it renames, the classification, the gate role that must decide, named in that pack's words, who asked, since when it waits, its state: pending, needs a second person or needs a higher role, with that role, whether it's the person's to decide and whether they asked for it), and the person's access roles that were checked | the approval queue (`/approvals`) |
@@ -82,7 +82,7 @@ The person's Stop button cancels the run. Leaving the chat aborts the follow onl
 
 | Call | Returns | Used by |
 | --- | --- | --- |
-| `currentUser(fetch?)` | the signed-in `User` (id, name, email, role `admin`, `user` or `pending`), or `undefined`; a load function passes its own `fetch` | every screen, to decide between the app and the sign-in page |
+| `currentUser(fetch?)` | the signed-in `User` (id, name, email, role `admin`, `user` or `pending`), or `undefined`; a load function passes its own `fetch` | every screen, to decide between the app and the sign-in page; the verification page, between its signed-in and signed-out views |
 | `signIn(email, password)` | the `User`; rejects with a message to show as it is (wrong details, a lockout, the rate limit, an unreachable server) | the sign-in page |
 | `signUp(name, email, password)` | the new `User`; `pending` when an admin must approve new accounts | the sign-up form |
 | `signOut()` | nothing; the session ends on the server too | the user menu |

@@ -1073,7 +1073,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Docs:** this page, the [web data contract](web-data-contract.md), [web screens](web-screens.md), the [design system](design-system.md), `state.md` and a work-log entry.
 
-**Out of scope:** the QR codes on deliverables (§7.16, waiting for the owner); opening the page signed out, which would change the sign-in guard (the spec's open question; the owner's go-ahead excluded sign-in changes); checking a checkpoint's signature in the browser.
+**Out of scope:** the QR codes on deliverables (§7.16, waiting for the owner); opening the page signed out, which would change the sign-in guard (the spec's open question; the owner's go-ahead excluded sign-in changes; since built, in [part 2](#wp-ui-11-part-2-the-verification-page-signed-out)); checking a checkpoint's signature in the browser.
 
 **Depends on:** WP-UI-12, part 3 (`wp/WP-UI-12-evidence-pack`). **Reviewer:** R3. **Size:** one branch, planned at about 380 changed lines.
 
@@ -1336,6 +1336,32 @@ just web-dev                                   # the web app on http://localhost
 **Tests:** `fake.test.ts`, the receipt and the evidence pack of a run asked under Batch checks and decided with Core working, and the queue's and the gate's run pack with its role names; `approvals.test.ts` and `signoff.test.ts`, the gate role in the run's own pack's words whatever the working pack; the pitch demo's step 3, the released run's Receipt tab reading Batch checks 0.3.0. Each failed before the fix. Pack Studio's browser test changed only the test, so it had nothing to fail on first.
 
 **Not changed:** the stored chats' runs, and their assessments, were asked under Core and still name it. The fake routes every gate to the reviewer role, so a pack's other role names don't show there.
+
+### WP-UI-11, part 2: the verification page signed out
+
+**Built** on `wp/WP-UI-11-verify-signed-out`, with no pull request ([log](../log/2026/12/2026-12-10-wp-wp-ui-11-verify-signed-out.md)), from `4ce-core` at `d32219fb`. The owner took it off hold on 2026-12-10; the QR codes that will open it still wait for the owner's yes to a package.
+
+**Goal:** a QR code on a deliverable is scanned by whoever holds it, so `/verify/[fingerprint]` opens without signing in, showing what the spec's open question 4 proposes: the result, the fingerprint, the ledger position, the release time and the chain status, with the run, its subject and its approver after signing in.
+
+**Interface:**
+
+- `Verification.releasedAt`: when it was released, for anyone who checks. `release` (run, subject, approver) stays for a signed-in person and no longer carries the time.
+- The sign-in guard (`routes/+layout.ts`) lets `/verify/[fingerprint]` through signed out, and the root layout then draws it outside the app shell, as it does the sign-in page.
+- Signed out, the page has its own top bar (the logomark and "Verification", without the egress pill, which opens a signed-in page); the ledger entry is named but not linked, as the ledger needs signing in; and a released fingerprint offers "Sign in to see the run, its subject and who approved it". Signed in, it is as before, in the app shell.
+- The server will leave the names out for someone signed out. A dev build's fake doesn't share the server's session, so the page's loader leaves them out too.
+
+**Acceptance tests:**
+
+- Vitest: the fake still says when it was released for someone signed out; the page, signed out, shows the result, the entry unlinked, the chain and the release time, offers sign-in, and shows neither the approver nor the egress pill; signed in, the entry links to the ledger and the details show.
+- Playwright (`e2e/verify-signed-out.spec.ts`, in the `server` project: the dev build with a throwaway 4CE server, where nobody starts signed in): the stored run's fingerprint at 1042 shows released and unchanged, with its entry, chain and release time, without the run, the approver or the app shell; after signing in from its link, the page shows the run and the approver.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `src/routes/+layout.ts` and `+layout.svelte`, `src/routes/verify/[fingerprint]/` (`+page.ts`, `+page.svelte` and its test), `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `e2e/verify-signed-out.spec.ts` and `playwright.config.ts`, all under `apps/web/`.
+
+**Out of scope:** the QR codes; coming back to the page after signing in (sign-in lands on a new chat, as it always has); whether a signed-in person may see the details, which the server will decide by access; the loading state.
+
+**Reviewer:** R3.
 
 ## When `apps/web` lands on `4ce-core`
 
