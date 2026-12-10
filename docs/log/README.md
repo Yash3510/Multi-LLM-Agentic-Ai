@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-08 | [apps/web: the demo's second person signs in](2026/12/2026-12-08-wp-adr-0035-pitch-demo-second-person.md) | ADR-0035 §13 (step 15, part 2) |
 | 2026-12-08 | [apps/web: the notices page](2026/12/2026-12-08-wp-wp-ui-16-notices-page.md) | WP-UI-16 (step 14, part 2) |
 | 2026-12-08 | [apps/web: the notices list, from the build](2026/12/2026-12-08-wp-wp-ui-16-notices.md) | WP-UI-16 (step 14, part 1) |
 | 2026-12-08 | [apps/web: Pack Studio's test results, empty limits and the way back](2026/12/2026-12-08-fix-wp-ui-14-studio-polish.md) | WP-UI-14 (fix) |

@@ -1174,7 +1174,7 @@ just web-dev                                   # the web app on http://localhost
 **Acceptance tests:**
 
 - Vitest: a version signed by its author waits for an approver; its author's approval is refused, someone without the role is refused, and a second person with Pack Approver approves it, adding their name to its signers; the home lists the waiting versions for an approver, the dialog releases only on `approve`, and shows a refusal.
-- Playwright (`e2e/studio.spec.ts`): after signing 1.1.0, the home shows it waiting, and its author's approval is refused, saying why. (A second person's approval is in the unit tests; how the demo signs in a second person is [the owner's choice](../log/2026/12/2026-12-08-wp-wp-ui-16-notices.md#a-second-person-in-the-demo-two-options).)
+- Playwright (`e2e/studio.spec.ts`): after signing 1.1.0, the home shows it waiting, and its author's approval is refused, saying why. (A second person's approval is in the unit tests; the demo signs in a second person as one of its own people, [the pitch demo, part 2](#the-pitch-demo-part-2-the-second-person-signs-in).)
 
 **Ledger:** `pack.sign` with the role `approver` (proposed). **Neutrality:** no sector terms.
 
@@ -1210,7 +1210,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Docs:** this page, [web screens](web-screens.md) (the demo steps), `state.md` and a work-log entry.
 
-**Out of scope:** the Playwright snapshots in light, dark, reduced motion, Hindi and print (ADR-0035 §13), which need baselines for each platform CI runs on, and so a decision on how they're made; running the demo against the real server (step 15's second half), which waits for the server's screens; a second person signing in within the demo.
+**Out of scope:** the Playwright snapshots in light, dark, reduced motion, Hindi and print (ADR-0035 §13), which need baselines for each platform CI runs on, and so a decision on how they're made; running the demo against the real server (step 15's second half), which waits for the server's screens; a second person signing in within the demo ([part 2](#the-pitch-demo-part-2-the-second-person-signs-in)).
 
 **Depends on:** WP-UI-14, part 4 (`wp/WP-UI-14-approve`). **Reviewer:** R3. **Size:** one branch, planned at about 200 changed lines.
 
@@ -1277,6 +1277,33 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** reading the notices without Admin (the open question); the Python packages' notices, which the server's own will cover; search and sorting, as the list changes only with a release.
 
 **Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
+
+### The pitch demo, part 2: the second person signs in
+
+**Built** on `wp/ADR-0035-pitch-demo-second-person`, with no pull request ([log](../log/2026/12/2026-12-08-wp-adr-0035-pitch-demo-second-person.md)), stacked on WP-UI-16, part 2; the owner asked for no pull requests for now (2026-11-30). Step 15 of the build order. The owner chose on 2026-12-08 that the demo signs in as its own people, option A of [two](../log/2026/12/2026-12-08-wp-wp-ui-16-notices.md#a-second-person-in-the-demo-two-options), with no demo-only controls.
+
+**Goal:** the pitch demo's step 3 goes on past the starter's refusal: the starter signs out, a second person signs in on the sign-in page, finds the work in their approval queue and approves it.
+
+**Interface:**
+
+- The fake's sign-in (`src/lib/data/fake.ts`): an email that belongs to one of the demo's people (Asha Rao, the 4CE Administrator, or anyone added on People) signs in as that person, with their id, name and role, so the access roles kept by id come too; a locked person is refused, as the Lock dialog says. Whoever signs out keeps their account. Only an email the demo doesn't know makes a new person, named from the part before the @, as before. Sign-up refuses an email that already has an account, as adding a person does.
+- `e2e/pitch-demo.spec.ts`, step 3: the 4CE Administrator made a Reviewer on the access roles screen; after the starter's refusal, Sign Out and the 4CE Administrator signing in on the sign-in page; the work waiting under "For me to decide"; their approval releasing it.
+- No screen changes.
+
+**Acceptance tests:**
+
+- Vitest (`source.test.ts`, `fake.test.ts`): a known email, in any case and with spaces, signs in as that person with their access roles; whoever signed out signs in again as themselves; a locked person is refused until unlocked; an unknown email makes one new person, the same one the next time; sign-up refuses a taken email; the run's starter, signing in again, is still refused, and the second person's approval releases the run.
+- Playwright: the pitch demo's step 3 as above, on desktop and tablet, ending "Released by 4CE Administrator".
+
+**Ledger:** nothing new; the access roles change writes its `config.change` entry, as before. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`fake.ts`, `fake.test.ts`, `source.test.ts`), `apps/web/e2e/pitch-demo.spec.ts`.
+
+**Docs:** this page, the [web data contract](web-data-contract.md) (the demo build's sign-in), [web screens](web-screens.md) (the demo steps), `state.md` and a work-log entry.
+
+**Out of scope:** a Reviewer among the demo's people from the start; a second person in Pack Studio's browser test, which its unit tests cover; checking passwords, which the fake still drops unread.
+
+**Depends on:** WP-UI-16, part 2 (`wp/WP-UI-16-notices-page`). **Reviewer:** R3. **Size:** one branch, planned at about 250 changed lines.
 
 ## When `apps/web` lands on `4ce-core`
 
