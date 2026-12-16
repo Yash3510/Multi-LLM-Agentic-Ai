@@ -48,7 +48,9 @@ On macOS (arm64), Node 24.21.0, on this branch, stacked on `fix/WP-UI-06-sign-in
 - ESLint and Prettier clean on the changed files; svelte-check 1579 files, 0 errors, 0 warnings; the design lint clean.
 - The browser tests: the new step 5 alone, on `07926d33`, the branch without the codes, failed on desktop as it should, with no QR code in the receipt panel. On this branch, `npm run e2e -- e2e/pitch-demo.spec.ts e2e/run-view.spec.ts e2e/verify.spec.ts e2e/verify-signed-out.spec.ts`: 25 passed (12 desktop, 12 tablet, 1 on the server project).
 
-`just check`, each recipe run directly on the commit that adds this entry: the results follow in the next commit.
+`just check`, each recipe run directly on `029d8926`, the commit that adds this entry, as `just` isn't installed here, with the Mac kept awake (`caffeinate -dims`; the power log shows no sleep during the run): 18 of 18 passed. ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks (the docs check against `07926d33`), the SBOM, the licence gate, the import scan and the bundle check; pytest 808 passed (97 deselected); the web lint and the design lint; svelte-check 1579 files, 0 errors, 0 warnings; Vitest 742 passed (119 files), and the tools' 21; the browser tests 101 passed (desktop, tablet and the server project).
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
