@@ -1,6 +1,6 @@
 // The verification page on the demo build (web-screens.md, /verify/[fingerprint]): the stored run's
 // fingerprint at its entry is released and unchanged, and links to its run; at another position
-// there is no record. The QR codes that will open it wait for the owner.
+// there is no record. The receipt's link and QR code open it (the pitch demo's step 5).
 import { expect, test } from '@playwright/test';
 
 const fingerprint = '0604685d984d94b44870bea051662d5c981671e220f8073eae5ab3c26543b5f7';
