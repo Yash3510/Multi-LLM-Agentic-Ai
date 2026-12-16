@@ -3,7 +3,7 @@ title: Repository layout and working rules
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-08
+updated: 2026-12-16
 covers:
   - justfile
   - pyproject.toml
@@ -256,6 +256,7 @@ uv installs Python, creates environments, adds packages, locks and runs. pip is 
 - `.gitattributes` forces LF line endings and routes PDF, PNG, JPG, XLSX, DOCX and PPTX files through Git LFS.
 - `.editorconfig` sets 4-space indents for Python and the justfile and 2 for everything else, a final newline, and trimmed trailing whitespace except in Markdown, where two trailing spaces are a line break.
 - Anything over 1 MB that isn't in LFS fails the repo check.
+- The first LFS files are the pitch demo's reference images (`apps/web/snapshots/`, 2026-12-16). A clone needs Git LFS to get them: install it, run `git lfs install --local` once, then `git lfs pull`. CI's checkouts don't fetch LFS files, and `just check` doesn't run the snapshot set.
 
 ## Decisions
 

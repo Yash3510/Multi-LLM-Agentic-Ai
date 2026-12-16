@@ -10,23 +10,26 @@ The design values and rules live in [design-system.md](../../docs/architecture/d
 
 Node 24 and npm. Run from this folder, or use the matching `just` recipe from the repo root.
 
-| Command               | What it does                                                              |
-| --------------------- | ------------------------------------------------------------------------- |
-| `npm ci`              | Install exactly what `package-lock.json` pins                             |
-| `npm run dev`         | Live-reloading dev server; sign-in uses the 4CE server (see below)        |
-| `npm run build`       | Static build into `build/` (with `.br` and `.gz` copies)                  |
-| `npm run preview`     | Serve the production build                                                |
-| `npm run check`       | Types (svelte-check)                                                      |
-| `npm run lint`        | ESLint and Prettier                                                       |
-| `npm run format`      | Rewrite files in Prettier style                                           |
-| `npm run lint:design` | Design lint: palette classes, arbitrary values, stray hex, blur and glass |
-| `npm test`            | Unit and component tests (Vitest, jsdom), plus the repo tools' tests      |
-| `npm run e2e`         | Playwright: the demo build on 4310, and sign-in against a real server     |
-| `npm run icons`       | Generate the icon components                                              |
-| `npm run i18n`        | Compile the messages with Paraglide                                       |
+| Command                 | What it does                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `npm ci`                | Install exactly what `package-lock.json` pins                                |
+| `npm run dev`           | Live-reloading dev server; sign-in uses the 4CE server (see below)           |
+| `npm run build`         | Static build into `build/` (with `.br` and `.gz` copies)                     |
+| `npm run preview`       | Serve the production build                                                   |
+| `npm run check`         | Types (svelte-check)                                                         |
+| `npm run lint`          | ESLint and Prettier                                                          |
+| `npm run format`        | Rewrite files in Prettier style                                              |
+| `npm run lint:design`   | Design lint: palette classes, arbitrary values, stray hex, blur and glass    |
+| `npm test`              | Unit and component tests (Vitest, jsdom), plus the repo tools' tests         |
+| `npm run e2e`           | Playwright: the demo build on 4310, and sign-in against a real server        |
+| `npm run e2e:snapshots` | Playwright: the pitch demo's screens against their reference images, on 4313 |
+| `npm run icons`         | Generate the icon components                                                 |
+| `npm run i18n`          | Compile the messages with Paraglide                                          |
 
 `dev`, `build`, `check` and `test` run `icons` and `i18n` first, because both outputs are
 generated and never committed. Playwright needs its browser once: `npx playwright install chromium`.
+The snapshot set's images are stored through Git LFS: install it and run `git lfs install --local`
+once in your clone, then `git lfs pull`.
 
 ## Builds and the 4CE server
 
@@ -42,6 +45,10 @@ data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time
 - **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in tests on the dev
   server against a throwaway server (`e2e/server.ts`, ports 4311 and 4312), so it needs the
   Python environment from `just setup`.
+- **`npm run e2e:snapshots`** compares the pitch demo's screens in light, dark, reduced motion,
+  Hindi and print with their reference images, on a demo build of its own; it stays out of
+  `just check`, and the images are macOS's. After a change meant to show, add
+  `-- --update-snapshots` and look at every image that changed before committing it.
 
 ## Where things live
 
@@ -57,6 +64,7 @@ data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time
 | `src/lib/i18n/generated/`    | Paraglide output (generated, not committed)                                     |
 | `src/app.html`               | Page shell, with the script that sets theme and motion before first paint       |
 | `e2e/`                       | Playwright tests (desktop 1440×900, tablet 820×1180)                            |
+| `snapshots/`                 | The pitch demo's reference images (macOS, through Git LFS) and their test       |
 | `project.inlang/`            | Paraglide settings; only `settings.json` is committed                           |
 
 ## Settings kept in the browser

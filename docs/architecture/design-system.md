@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-11
+updated: 2026-12-16
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -417,4 +417,4 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
   - scaling above 1
 - **Contrast test:** every text token on every surface token.
 - **axe** on every route.
-- **Playwright snapshots** of `/ui` and the pitch-demo screens in light, dark, reduced motion, Hindi and print.
+- **Playwright snapshots** of `/ui` and the pitch-demo screens in light, dark, reduced motion, Hindi and print. The pitch demo's are built, a set of their own outside `just check` (`npm run e2e:snapshots`, macOS's images through Git LFS); `/ui`'s are planned.
