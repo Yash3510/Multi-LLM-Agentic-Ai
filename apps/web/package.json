@@ -21,6 +21,7 @@
     "pretest": "npm run icons && npm run i18n",
     "test": "vitest run",
     "e2e": "playwright test",
+    "e2e:snapshots": "playwright test --config playwright.snapshots.config.ts",
     "lint:design": "node ../../tools/design-lint/check.mjs"
   },
   "dependencies": {
