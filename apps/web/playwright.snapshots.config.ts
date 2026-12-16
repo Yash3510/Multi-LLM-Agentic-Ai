@@ -8,6 +8,9 @@ const port = 4313;
 
 export default defineConfig({
   testDir: 'snapshots',
+  // The repository's folder names are kebab-case, which Playwright's own `<file>.spec.ts-snapshots`
+  // folder is not, so the images sit in `snapshots/images/`, named by screen, mode and platform.
+  snapshotPathTemplate: '{testDir}/images/{arg}{-projectName}{-platform}{ext}',
   forbidOnly: !!process.env.CI,
   use: {
     ...devices['Desktop Chrome'],

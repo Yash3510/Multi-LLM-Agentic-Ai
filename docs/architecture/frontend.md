@@ -1421,7 +1421,7 @@ just web-dev                                   # the web app on http://localhost
 **Interface:**
 
 - `npm run e2e:snapshots` (`playwright.snapshots.config.ts`, `snapshots/pitch-demo.spec.ts`): a screen for each of the six steps (the Sovereignty page; the stored run's assessment; Packs; the review before release that asks for a higher role, after step 4's question; the verification page; Pack Studio, reached as step 6 reaches it) and the audit sheet, each in the five modes: 35 images. The window is 1440 px wide and grows until nothing in it scrolls, as the app scrolls inside its own frame, so each image holds the whole screen. It runs on a demo build of its own on port 4313, never a server already running, at a fixed moment (2026-12-10, 10:00 in Asia/Kolkata, the browser's time zone, with `en-IN` as its locale), and waits for each screen's content before the picture.
-- The images are `snapshots/pitch-demo.spec.ts-snapshots/<screen>-<mode>-desktop-darwin.png`, stored through Git LFS, as `.gitattributes` already sends every PNG there.
+- The images are `snapshots/images/<screen>-<mode>-desktop-darwin.png`, stored through Git LFS, as `.gitattributes` already sends every PNG there. The folder is set in the config, as Playwright's own (`pitch-demo.spec.ts-snapshots`) isn't kebab-case and fails the repo check.
 - After a change meant to show, `npm run e2e:snapshots -- --update-snapshots` makes them again; every changed image is looked at before it's committed.
 
 **Acceptance tests:** a second run matches every image.
