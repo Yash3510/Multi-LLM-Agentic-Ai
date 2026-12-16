@@ -45,7 +45,9 @@ On macOS (arm64), Node 24.21.0, on this branch, stacked on `fix/WP-UI-10-stand-i
 - `npm run e2e -- e2e/studio.spec.ts e2e/pitch-demo.spec.ts e2e/sign-in.spec.ts`: 22 passed (desktop, tablet and the server project). The throwaway spec is kept outside the repository.
 - ESLint and Prettier clean on the changed files.
 
-`just check`, each recipe run directly on the commit that adds this entry: the results follow in the next commit.
+`just check`, each recipe run directly on `72ac06f4`, the commit that adds this entry, as `just` isn't installed here: 18 of 18 passed, two of them on a second run. On the first run, 16 passed: ruff format and check, pyright, the import contracts, the repo, neutrality and docs checks (the docs check against `0594b7f8`), the SBOM, the licence gate, the import scan and the bundle check; pytest 808 passed (97 deselected); the web lint and the design lint; svelte-check 1576 files, 0 errors, 0 warnings; the tools' 21 tests. Vitest and the browser tests failed because the Mac was asleep, not because of the code. The lid was closed at 01:37 while the web lint ran, and `caffeinate -i` doesn't keep a Mac with its lid shut awake. The power log shows it then slept except for a few seconds every quarter of an hour, so the remaining recipes ran only in those seconds: one Vitest test ran past its 5 s limit, two Vitest workers didn't start, and the browser tests' server didn't answer within its 60 s. Run again on the same commit on 2026-12-15 under `caffeinate -dims`, with no sleep in the power log during the run: Vitest 739 passed (118 files); the browser tests 101 passed (desktop, tablet and the server project).
+
+**Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets.
 
 ## Decisions
 
