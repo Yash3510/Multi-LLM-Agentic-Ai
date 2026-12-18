@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
-import type { DataSource, Notice, RunEvent } from './types';
+import type { CollectionView, DataSource, Notice, RunEvent } from './types';
 
 const collect = async <T>(events: AsyncIterable<T>) => {
   const seen: T[] = [];
@@ -1877,21 +1877,22 @@ describe('fake collections', () => {
     await watch.next();
     const { document, duplicate } = await source.uploadDocument(
       'plant-notes',
-      pdf('Pump checks.pdf', '%PDF-1.7 pump checks'),
+      pdf('Weekly checks.pdf', '%PDF-1.7 weekly checks'),
     );
     expect(duplicate).toBe(false);
     expect(document).toMatchObject({
-      name: 'Pump checks.pdf',
+      name: 'Weekly checks.pdf',
       kind: 'pdf',
       state: 'uploading',
-      hash: sha('%PDF-1.7 pump checks'),
+      hash: sha('%PDF-1.7 weekly checks'),
       addedBy: 'Asha Rao',
     });
     const seen: string[] = [];
     while (seen.at(-1) !== 'indexed') {
       const next = watch.next();
       if (seen.length) await vi.advanceTimersToNextTimerAsync();
-      seen.push((await next).value?.documents.find((one) => one.id === document.id)?.state ?? '');
+      const view: CollectionView | undefined = (await next).value;
+      seen.push(view?.documents.find((one) => one.id === document.id)?.state ?? '');
     }
     expect(seen).toEqual(['uploading', 'scanning', 'parsing', 'indexed']);
     expect(await plantNotes(source)).toMatchObject({ documents: 3, ingesting: 0 });
@@ -1899,8 +1900,8 @@ describe('fake collections', () => {
     expect(last).toMatchObject({
       type: 'file.write',
       group: 'evidence',
-      outputs: sha('%PDF-1.7 pump checks'),
-      refs: { file: document.id, size: '20', content_type: 'application/pdf' },
+      outputs: sha('%PDF-1.7 weekly checks'),
+      refs: { file: document.id, size: '22', content_type: 'application/pdf' },
     });
   });
 

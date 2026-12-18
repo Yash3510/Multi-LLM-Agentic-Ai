@@ -968,6 +968,66 @@ export interface ModelRecord {
   meta?: Record<string, unknown>;
 }
 
+/** A document collection (web-screens.md, /knowledge): documents that answers can cite. */
+export interface Collection {
+  id: string;
+  name: string;
+  description: string;
+  /** Its documents that are indexed, so answers can cite them. */
+  documents: number;
+  /** Its documents still moving through ingest. */
+  ingesting: number;
+  /** When a document last finished ingest, if one has. */
+  lastIngest?: Date;
+  owner: { id: string; name: string };
+}
+
+/** The collections a person may read, and whether they may create one (an Admin or an owner). */
+export interface CollectionList {
+  collections: Collection[];
+  mayCreate: boolean;
+}
+
+/** Where a document is in ingest; a failed one says why in `reason`. */
+export type IngestState = 'uploading' | 'scanning' | 'parsing' | 'indexed' | 'failed';
+
+/** A document in a collection, as its table and its file card show it. */
+export interface CollectionDocument {
+  id: string;
+  name: string;
+  /** Its type, from its name, shown as a tag: pdf, docx, txt… */
+  kind: string;
+  /** In bytes. */
+  size: number;
+  /** SHA-256 of its content, in hex. */
+  hash: string;
+  state: IngestState;
+  reason?: string;
+  added: Date;
+  addedBy: string;
+}
+
+/** What a collection accepts: its file types (extensions without the dot) and largest file. */
+export interface UploadLimits {
+  kinds: string[];
+  maxBytes: number;
+}
+
+/** A collection with its documents, newest first, as its page shows it. */
+export interface CollectionView {
+  collection: Collection;
+  documents: CollectionDocument[];
+  limits: UploadLimits;
+  /** Whether the signed-in person may upload here: its owner or an Admin. */
+  mayUpload: boolean;
+}
+
+/** An upload's outcome: the new document, or the one already holding the same content. */
+export interface Upload {
+  document: CollectionDocument;
+  duplicate: boolean;
+}
+
 /** Where screens get their data. The fake replay implements it now; the API client later. */
 export interface DataSource {
   /** The person signed in on this device, or undefined. A load function passes its own fetch. */
@@ -1304,6 +1364,30 @@ export interface DataSource {
   getWorkingPack(): Promise<Pack>;
   /** Makes an active pack the working pack; an inactive one is refused. */
   setWorkingPack(id: string): Promise<Pack>;
+  /** The collections the person may read, newest first, and whether they may create one. */
+  listCollections(): Promise<CollectionList>;
+  /**
+   * The collections as `listCollections` gives them, then again after each change (a document
+   * moving through ingest, a collection created) until the signal aborts.
+   */
+  watchCollections(signal?: AbortSignal): AsyncIterable<CollectionList>;
+  /**
+   * Creates a collection the person owns. A blank name is a `FieldError`; a person who is neither
+   * an Admin nor a collection's owner is refused.
+   */
+  createCollection(input: { name: string; description: string }): Promise<Collection>;
+  /**
+   * A collection with its documents, then again after each change until the signal aborts; for
+   * one that doesn't exist or can't be read, undefined, once.
+   */
+  watchCollection(id: string, signal?: AbortSignal): AsyncIterable<CollectionView | undefined>;
+  /**
+   * Uploads a file into a collection, refusing a type or size outside its limits and a person who
+   * isn't its owner or an Admin. The document then moves through ingest on its own (scanning,
+   * parsing, then indexed, or failed with the reason), seen through `watchCollection`. Content the
+   * collection already holds isn't added again: the document holding it comes back as a duplicate.
+   */
+  uploadDocument(collection: string, file: File): Promise<Upload>;
   /** A case with its history, or undefined. */
   getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */

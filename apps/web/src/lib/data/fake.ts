@@ -47,13 +47,19 @@ import type {
   Usage,
   UsageDay,
   Memory,
+  Collection,
+  CollectionDocument,
+  CollectionList,
+  CollectionView,
   Evidence,
   FileInfo,
+  IngestState,
   Message,
   Run,
   RunEvent,
   RunPack,
   StreamEvent,
+  UploadLimits,
   User,
   WorkspaceItem,
   WorkspaceModel,
@@ -827,8 +833,9 @@ const sortedKeys = (value: unknown): unknown =>
           .map(([key, inner]) => [key, sortedKeys(inner)]),
       )
     : value;
-const sha256 = async (text: string) => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+const sha256 = async (content: string | ArrayBuffer) => {
+  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 };
 
@@ -1139,6 +1146,53 @@ const documents = (): StoredDocument[] =>
     updated: new Date(Date.now() - 60 * 86_400_000),
     owner: { name: '4CE Administrator', email: 'admin@example.test' },
   }));
+
+// What a collection accepts (web-screens.md, /knowledge/[collectionId]), until the server says.
+const LIMITS: UploadLimits = {
+  kinds: ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'csv'],
+  maxBytes: 50 * 1024 * 1024,
+};
+// The middle of the EICAR test file, the industry's harmless stand-in for malware, which the fake's
+// scan hook flags. Only this part is written here, so no scanner takes this file for the test file.
+const SCAN_FLAG = 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE';
+// The binary kinds start with their format's header; the others must hold some text.
+const HEADERS: Record<string, string> = { pdf: '%PDF-', docx: 'PK', xlsx: 'PK', pptx: 'PK' };
+// The collections answers draw on, two months old: the batch reports the stored run cites, and the
+// plant notes the capture account kept. Each document's hash is worked out from its stand-in text
+// when the source starts, never written down.
+const COLLECTIONS = [
+  {
+    id: 'batch-reports',
+    name: 'Batch reports',
+    description: 'The batch reports the checks read their measurements from.',
+    owner: { id: 'u-admin', name: '4CE Administrator' },
+  },
+  {
+    id: 'plant-notes',
+    name: 'Plant notes',
+    description: 'Standard operating procedures and reference readings for rotating equipment.',
+    owner: { id: 'u-asha', name: 'Asha Rao' },
+  },
+];
+const COLLECTION_DOCUMENTS: [collection: string, name: string, size: number, text: string][] = [
+  ['batch-reports', 'CASE-0142 first batch report.pdf', 184_320, '%PDF-1.7 Ratio: not measured.'],
+  [
+    'batch-reports',
+    'CASE-0142 second batch report.pdf',
+    191_488,
+    '%PDF-1.7 Measured ratio: 82.5 %.',
+  ],
+  [
+    'plant-notes',
+    'MEC-014_readings_unit-101B.txt',
+    2048,
+    'Bearing temperature readings for unit 101B.',
+  ],
+  ['plant-notes', 'MEC-014_notes.txt', 1331, 'Notes on the unit 101B readings.'],
+];
+// A file's kind, from its name: the extension, in lower case.
+const kindOf = (name: string) =>
+  name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
 
 /** A year and a half of usage ending today, with a few active days near the end: 12 messages
  * over 6 chats, all with the orchestrator, peaking at 27.3k tokens; the longest streak is 2. */
@@ -1697,6 +1751,113 @@ export function createFakeSource({
     const { id, name, email, role, status } = one;
     user = { id, name, email, role, ...(status ? { status } : {}) };
     return user;
+  };
+  // Collections and their documents (WP-UI-09): the seeded ones, then each made here, newest first.
+  // A document moves through ingest on this source's own clock whether anyone watches or not, and
+  // each change wakes whoever watches.
+  type KeptDocument = {
+    collection: string;
+    text: string;
+    indexedAt?: Date;
+    doc: CollectionDocument;
+  };
+  type KeptCollection = Pick<Collection, 'id' | 'name' | 'description' | 'owner'>;
+  const collections: KeptCollection[] = structuredClone(COLLECTIONS);
+  const kept: KeptDocument[] = COLLECTION_DOCUMENTS.map(
+    ([collection, name, size, text], index) => ({
+      collection,
+      text,
+      indexedAt: hoursAgo(60 * 24),
+      doc: {
+        id: `${collection}-${index + 1}`,
+        name,
+        kind: kindOf(name),
+        size,
+        hash: '',
+        state: 'indexed',
+        added: hoursAgo(60 * 24),
+        addedBy: COLLECTIONS.find((one) => one.id === collection)?.owner.name ?? 'system',
+      },
+    }),
+  );
+  const hashed = Promise.all(kept.map(async (one) => (one.doc.hash = await sha256(one.text))));
+  let made = 0;
+  let knowledgeVersion = 0;
+  const knowledgeWake: (() => void)[] = [];
+  const knowledgeChanged = () => {
+    knowledgeVersion += 1;
+    for (const wake of knowledgeWake.splice(0)) wake();
+  };
+  // Settles at the first change after `seen`, or when the signal aborts.
+  const knowledgeChange = (seen: number, signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      if (knowledgeVersion !== seen || signal?.aborted) return resolve();
+      const done = () => {
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      knowledgeWake.push(done);
+      signal?.addEventListener('abort', done, { once: true });
+    });
+  // A view now, then again after each change, until the signal aborts.
+  async function* watching<T>(view: () => Promise<T>, signal?: AbortSignal) {
+    while (!signal?.aborted) {
+      const seen = knowledgeVersion;
+      yield await view();
+      await knowledgeChange(seen, signal);
+    }
+  }
+  const owns = (one: KeptCollection) => one.owner.id === user?.id;
+  const mayCreate = () => holds('admin') || collections.some(owns);
+  const summary = (one: KeptCollection): Collection => {
+    const mine = kept.filter((doc) => doc.collection === one.id);
+    const indexed = mine.filter((doc) => doc.doc.state === 'indexed');
+    const last = Math.max(...indexed.map((doc) => doc.indexedAt?.getTime() ?? 0));
+    return {
+      ...structuredClone(one),
+      documents: indexed.length,
+      ingesting: mine.filter((doc) => !['indexed', 'failed'].includes(doc.doc.state)).length,
+      ...(indexed.length ? { lastIngest: new Date(last) } : {}),
+    };
+  };
+  const collectionList = async (): Promise<CollectionList> => {
+    await hashed;
+    return { collections: collections.map(summary), mayCreate: mayCreate() };
+  };
+  const collectionView = async (id: string): Promise<CollectionView | undefined> => {
+    await hashed;
+    const one = collections.find((other) => other.id === id);
+    return (
+      one && {
+        collection: summary(one),
+        documents: kept
+          .filter((doc) => doc.collection === id)
+          .map((doc) => structuredClone(doc.doc)),
+        limits: structuredClone(LIMITS),
+        mayUpload: holds('admin') || owns(one),
+      }
+    );
+  };
+  // Moves a document through ingest at this source's pace, one change at a time: sent, scanned (the
+  // EICAR test file is flagged), then read (a binary kind must start with its format's header, any
+  // other must hold some text), then indexed.
+  const ingest = async (one: KeptDocument) => {
+    const step = async (ms: number, state: IngestState, reason?: string) => {
+      await sleep(ms * pace);
+      one.doc.state = state;
+      if (reason) one.doc.reason = reason;
+      if (state === 'indexed') one.indexedAt = new Date();
+      knowledgeChanged();
+    };
+    await step(300, 'scanning');
+    if (one.text.includes(SCAN_FLAG)) return step(800, 'failed', 'The malware scan flagged it.');
+    await step(800, 'parsing');
+    const header = HEADERS[one.doc.kind];
+    const kind = one.doc.kind === 'pdf' ? 'a PDF' : `a ${one.doc.kind.toUpperCase()} file`;
+    if (header && !one.text.startsWith(header))
+      return step(1000, 'failed', `It couldn't be read as ${kind}.`);
+    if (!header && !one.text.trim()) return step(1000, 'failed', 'No text could be read from it.');
+    return step(1000, 'indexed');
   };
 
   return {
@@ -2871,6 +3032,82 @@ export function createFakeSource({
       if (!found.active) throw new Error(`${found.title} is not active.`);
       workingId = id;
       return structuredClone(found);
+    },
+    listCollections: collectionList,
+    watchCollections(signal) {
+      return watching(collectionList, signal);
+    },
+    async createCollection({ name, description }) {
+      if (!mayCreate())
+        throw new Error("Only an Admin or a collection's owner can create a collection.");
+      if (!name.trim()) throw new FieldError('name', 'A collection needs a name.');
+      made += 1;
+      const one: KeptCollection = {
+        id: `collection-${made}`,
+        name: name.trim(),
+        description: description.trim(),
+        owner: { id: user?.id ?? '', name: user?.name ?? '' },
+      };
+      collections.unshift(one);
+      knowledgeChanged();
+      return summary(one);
+    },
+    async *watchCollection(id, signal) {
+      for await (const view of watching(() => collectionView(id), signal)) {
+        yield view;
+        if (!view) return;
+      }
+    },
+    async uploadDocument(id, file) {
+      await hashed;
+      const one = collections.find((other) => other.id === id);
+      if (!one) throw new Error("That collection doesn't exist.");
+      if (!holds('admin') && !owns(one))
+        throw new Error("Only the collection's owner or an Admin can add documents to it.");
+      const kind = kindOf(file.name);
+      const kinds = LIMITS.kinds.map((other) => other.toUpperCase());
+      if (!LIMITS.kinds.includes(kind))
+        throw new Error(
+          `A collection takes ${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)} files.`,
+        );
+      if (file.size > LIMITS.maxBytes)
+        throw new Error(`Files can be up to ${LIMITS.maxBytes / 1024 / 1024} MB.`);
+      const bytes = await file.arrayBuffer();
+      const hash = await sha256(bytes);
+      const same = kept.find(
+        (doc) => doc.collection === id && doc.doc.hash === hash && doc.doc.state !== 'failed',
+      );
+      if (same) return { document: structuredClone(same.doc), duplicate: true };
+      made += 1;
+      const added: KeptDocument = {
+        collection: id,
+        text: new TextDecoder().decode(bytes),
+        doc: {
+          id: `document-${made}`,
+          name: file.name,
+          kind,
+          size: file.size,
+          hash,
+          state: 'uploading',
+          added: new Date(),
+          addedBy: user?.name ?? 'system',
+        },
+      };
+      kept.unshift(added);
+      // The file store writes one entry per stored file, its content's hash as the output and
+      // never its name (docs/architecture/storage.md).
+      write(
+        'file.write',
+        {
+          file: added.doc.id,
+          size: String(file.size),
+          content_type: file.type || 'application/octet-stream',
+        },
+        { outputs: hash },
+      );
+      knowledgeChanged();
+      void ingest(added);
+      return { document: structuredClone(added.doc), duplicate: false };
     },
     async getSovereignty() {
       // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.
