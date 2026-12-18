@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-10
+updated: 2026-12-18
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-18 | [apps/web: collections and their ingest on the fake](2026/12/2026-12-18-wp-wp-ui-09-collections-data.md) | WP-UI-09 (part 1) |
 | 2026-12-18 | [docs: the state after the screens batch](2026/12/2026-12-18-docs-state-after-the-screens-batch.md) | — |
 | 2026-12-16 | [apps/web: the pitch demo's snapshots, through Git LFS](2026/12/2026-12-16-wp-adr-0035-pitch-demo-snapshots.md) | ADR-0035 §13 (step 15, part 3) |
 | 2026-12-11 | [apps/web: the QR codes on the receipt and the audit sheet](2026/12/2026-12-11-wp-wp-ui-03-qr-code.md) | WP-UI-03 (part 4) |
