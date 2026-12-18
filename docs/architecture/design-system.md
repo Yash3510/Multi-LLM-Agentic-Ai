@@ -321,7 +321,7 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 
 **The layout matches the Word deliverable,** so paper and file agree.
 
-The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview on the sunken ground with one Print button, in print only the sheet. Its QR code waits for M2.
+The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview on the sunken ground with one Print button, in print only the sheet. Its footer ends with the record's QR code (`QrCode`): the verification page's full address at the record's ledger entry, dark on white in both themes and in print, with a quiet zone of four modules. The receipt shows the same code under its ledger entry, with a link to the page.
 
 ## Icons
 

@@ -1198,7 +1198,7 @@ just web-dev                                   # the web app on http://localhost
   - 2: the evidence read into boxes, verdicts with their clauses and a calculation on the assessment, and a run the Challenger sends back once, replanned, then approved at the gate;
   - 3: the second sector pack activated and made the working pack, the shell taking its word, and the run's starter told a second person must approve;
   - 4: an authority rule routing an approval to the Approver;
-  - 5: the stored run's release verified, unchanged, and its evidence pack exported from the receipt (the QR code waits for the owner);
+  - 5: the stored run's release verified, unchanged, and its evidence pack exported from the receipt (the QR code waited for the owner; since [part 4](#wp-ui-03-part-4-the-qr-codes) the step opens the page from the receipt's link);
   - 6: in Pack Studio a limit changes, the pack's tests run, and the new version is signed into the ledger.
 - No screen changes.
 
@@ -1395,6 +1395,20 @@ just web-dev                                   # the web app on http://localhost
 **Tests:** `sign-in.test.ts`: the email field focuses on the first frame, but not over the password field the person went to first, failed before the fix and passes after; switching to a new account focuses the name field, passing before and after, so the fix can't stop it. In the browser, with a throwaway spec: holding the sign-in page's first frame back until the password field had focus failed 6 of 6 before the fix, as CI did, and passed 6 of 6 after. Unforced, with the CPU slowed and 6 workers, CI's flow failed 3 of 80 before the fix; after it, 160 of 160 passed (80 each).
 
 **Not changed:** Pack Studio's browser test and its timeouts, which waited correctly; the crossfade itself.
+
+**Reviewer:** R3.
+
+### WP-UI-03, part 4: the QR codes
+
+**Built** on `wp/WP-UI-03-qr-code`, with no pull request ([log](../log/2026/12/2026-12-11-wp-wp-ui-03-qr-code.md)), stacked on [the sign-in focus fix](#fix-the-sign-in-forms-first-field-took-focus-late). The owner approved the package, uqr 0.1.3 (MIT), on 2026-12-10.
+
+**What it does:** a record with a ledger entry carries a QR code for the verification page at that entry, `/verify/<fingerprint>?at=<entry>`, as a full address a phone can open. On the receipt it sits under the ledger entry with a link to the same page; on the audit sheet, at the end of the footer, after the print time and the ledger position. No ledger entry, no code.
+
+**How:** `QrCode` draws uqr's grid (error correction M, a quiet zone of four modules) as one SVG path of dark modules on a white ground, in the primitive white and black, so it reads the same in both themes and in print; nothing is inserted as markup. The address is the page's own origin and base path (`appHref`).
+
+**Tests:** `qr-code.test.ts`: every dark module, the quiet zone, one image with its name. `signoff.test.ts`: the receipt's code and link, and none before a ledger entry. `audit.test.ts`: the footer's code. Both compare the drawn code with the code for the expected address. The pitch demo's step 5 starts from the receipt: the code shows, and its link opens the verification page.
+
+**Not changed:** the verification page; the deliverable files.
 
 **Reviewer:** R3.
 

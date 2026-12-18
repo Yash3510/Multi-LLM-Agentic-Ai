@@ -130,8 +130,15 @@ test.describe('the pitch demo', () => {
   test('step 5: the release verifies, unchanged, and its evidence pack exports', async ({
     page,
   }) => {
-    // The QR code on the deliverable waits for the owner; the page opens from its address.
-    await page.goto(`/verify/${fingerprint}?at=1042`);
+    // The receipt's QR code carries the verification page's address, and its link opens the page.
+    await page.goto('/runs/run-0142');
+    await page.getByRole('tab', { name: 'Receipt' }).click();
+    const record = page.getByRole('tabpanel', { name: 'Receipt' });
+    await expect(
+      record.getByRole('img', { name: "QR code for this record's verification page" }),
+    ).toBeVisible();
+    await record.getByRole('link', { name: 'Open the verification page' }).click();
+    await expect(page).toHaveURL(new RegExp(`/verify/${fingerprint}\\?at=1042$`));
     await expect(
       page.getByRole('heading', { level: 1, name: 'Released, unchanged' }),
     ).toBeVisible();

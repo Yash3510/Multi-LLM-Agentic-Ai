@@ -8,6 +8,8 @@
   import { formatStageTime } from '$lib/data/stages';
   import { formatDateTime, formatHashFull, formatHashShort } from '$lib/ui/format';
   import { COPY_HOLD_MS, writeClipboard } from './clipboard';
+  import Link from './Link.svelte';
+  import QrCode from './QrCode.svelte';
   import {
     PROVENANCE,
     provenanceRows,
@@ -15,6 +17,7 @@
     sourceUses,
     timelineSpans,
   } from '$lib/ui/details';
+  import { appHref } from '$lib/ui/app-href';
   import { glide } from '$lib/ui/glide';
   import { renderMarkdown, safeHtml } from '$lib/ui/markdown';
   import './glide.css';
@@ -266,8 +269,19 @@
             </dd>
             <dt>External connections</dt>
             <dd>{receipt.externalCalls ?? 'Not observed'} during the run</dd>
-            {#if receipt.ledger !== undefined}<dt>Ledger entry</dt>
-              <dd>{receipt.ledger}</dd>{/if}
+            {#if receipt.ledger !== undefined}
+              {@const verify = `/verify/${receipt.fingerprint}?at=${receipt.ledger}` as const}
+              <dt>Ledger entry</dt>
+              <dd>{receipt.ledger}</dd>
+              <dt>Verification</dt>
+              <dd class="verify">
+                <QrCode
+                  value={new URL(appHref(verify), location.origin).href}
+                  label="QR code for this record's verification page"
+                />
+                <Link href={verify}>Open the verification page</Link>
+              </dd>
+            {/if}
             <dt>Working time</dt>
             <dd>{formatStageTime(receipt.seconds * 1000)}</dd>
           </dl>
@@ -540,6 +554,12 @@
     align-items: baseline;
     gap: var(--spacing-1) var(--spacing-3);
     margin: 0;
+  }
+
+  /* The QR code stands above its link, not on the text's baseline. */
+  .record dd.verify {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .print {

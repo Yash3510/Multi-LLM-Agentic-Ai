@@ -1,8 +1,9 @@
 <script lang="ts">
   // The verification page (web-screens.md, /verify/[fingerprint]; WP-UI-11, parts 1 and 2): whether
   // a released text is in the ledger, unchanged, and when and by whom it was released. A check that
-  // couldn't run is never shown as valid. It opens from its address; the QR codes wait. Anyone may
-  // open it; signed out, it stands outside the app shell without the run, subject or approver.
+  // couldn't run is never shown as valid. It opens from its address, which the receipt's and the
+  // audit sheet's QR codes carry. Anyone may open it; signed out, it stands outside the app shell
+  // without the run, subject or approver.
   import { m } from '$lib/i18n/generated/messages.js';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import Link from '$lib/ui/components/Link.svelte';
