@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-11
+updated: 2026-12-18
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -57,6 +57,10 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `setPackActive(id, active)` | the `Pack` switched and the ledger entry written (`pack.activate` or `pack.deactivate`). Activating one without its approver's signature, with a failing test or with a needed pack inactive is refused, saying why | the pack registry's Activate and Deactivate |
 | `getWorkingPack()` | the working `Pack`, whose `vocabulary` (for now its word for the subject) the screens use | the pack switcher, the shell |
 | `setWorkingPack(id)` | the `Pack` made the working pack; one that isn't active is refused | the pack switcher |
+| `listCollections()` / `watchCollections(signal?)` | a `CollectionList`: the `Collection`s the person may read, newest first (id, name, description, how many documents are indexed and how many are still in ingest, when a document last finished ingest, the owner), and whether they may create one (an Admin or a collection's owner). Watching gives the list now, then again after each change, until the signal aborts | the collections page (`/knowledge`) |
+| `createCollection({name, description})` | the `Collection` made, owned by the signed-in person. A blank name is a `FieldError`; a person who is neither an Admin nor an owner is refused | the New collection dialog |
+| `watchCollection(id, signal?)` | a `CollectionView`: the `Collection`, its `CollectionDocument`s newest first (name, kind, size, content hash, `IngestState` and a failure's reason, when it was added and by whom), the `UploadLimits` (file types and largest size) and whether the person may upload (its owner or an Admin); then again after each change, until the signal aborts. `undefined`, once, for a collection that doesn't exist | the collection page (`/knowledge/[collectionId]`) |
+| `uploadDocument(collection, file)` | an `Upload`: the new document, `uploading`, which then moves through ingest on its own: `scanning`, `parsing`, then `indexed`, or `failed` with the reason. Content the collection already holds, by its SHA-256, isn't added again: the document holding it comes back as a duplicate. A type or size outside the limits, or a person who isn't the owner or an Admin, is refused, saying why. Each stored file writes `file.write` | the collection page's upload area |
 | `listStudio()` / `startDraft(packId)` / `getDraft(packId)` | Pack Studio: a `StudioHome` (the packs the signed-in person may author, each with its signed version and any open draft's base, changes and failing tests, and whether they hold Pack Author); a `Draft` (the pack, its base version and hash, its `StudioRule`s, a band rule with its bands, its `PackTest`s with the verdict each got, and its changes against the base). Starting a draft without Pack Author is refused | Pack Studio's home (`/studio`) and draft workspace (`/studio/[packId]`) |
 | `approveVersion(packId, version)` | the approver's ledger entry, once a Pack Approver adds their signature to a version its author signed, making it installable. Refused without Pack Approver, from the version's own author, or for a version not waiting. `listStudio()` also says whether the person holds Pack Approver and lists the versions waiting for an approver (pack, version, author, ledger entry) | Pack Studio's home, for a Pack Approver |
 | `signDraft(packId, version)` | the version signed by its author, with its hash and ledger entry; the draft closes and the version joins the pack's versions (`getPack`), waiting for an approver. Refused when nothing changed, when a test fails (named) or without Pack Author; a version that isn't three numbers or doesn't come after the base is refused as a `FieldError`. The fake records the signature as `pack.sign`, a type the ledger doesn't document yet; the owner kept it as the proposal for WP-PK-03 to settle (2026-12-08) | saving and signing a version (`/studio/[packId]/sign`) |
@@ -122,6 +126,16 @@ The person's Stop button cancels the run. Leaving the chat aborts the follow onl
 | `listSkills()` | `Skill[]`: id, name, description, instructions, on/off, updated time, owner, whether the person may change it; the model editor's picker shows only the switched-on ones | the Skills list and the model editor's Skills picker |
 | `getSkill(id)`, `createSkill({id, name, description, instructions})`, `updateSkill(id, {name, description, instructions})`, `setSkillActive(id, active)`, `deleteSkill(id)` | one skill; create (switched on; rejects a taken id); change its text without touching on/off; switch it; delete it | the skill editor and Skills list |
 | `saveModel(record)` | creates a custom model from `ModelRecord` (id, name, base, params, meta; empty values left out) and returns it as a `WorkspaceModel`; rejects with a message naming the id when it is taken | the model editor's Save & Create |
+
+## Collections
+
+What the knowledge screens read ([WP-UI-09](frontend.md#wp-ui-09-part-1-collections-and-their-ingest-on-the-fake)), on the fake until the server's ingest (WP-KN-01 to WP-KN-03) serves it:
+
+- **Two stand-in collections:** the batch reports the stored run cites, and the plant notes. Their documents' hashes are worked out from their stand-in text, never written down.
+- **Who may do what:** everyone reads every collection (row-level security is M2); an Admin or a collection's owner creates collections and uploads.
+- **Limits:** PDF, DOCX, XLSX, PPTX, TXT, MD and CSV files, up to 50 MB each, as stand-ins until the server sets them.
+- **Ingest:** each step waits a moment at the source's pace, one change at a time. The scan hook flags a file holding the EICAR test file's marker; reading fails a binary kind that doesn't start with its format's header, and a text kind with no text.
+- **The ledger:** each stored file writes `file.write` (refs `file`, `size` and `content_type`, the content's hash as the output), as the file store does. Creating a collection writes nothing yet: its entry type is WP-KN-01's to name.
 
 ## Messages
 

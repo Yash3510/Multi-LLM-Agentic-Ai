@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-16
+updated: 2026-12-18
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1436,6 +1436,47 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** Linux's and Windows's images, which need a CI job a person adds, whose checkout turns on `lfs: true`; the tablet width; an image of the sheet printed from the dark theme; `/ui`'s snapshots (ADR-0035 §13), a named follow-up.
 
 **Reviewer:** R3.
+
+### WP-UI-09, part 1: collections and their ingest on the fake
+
+**Built** on `wp/WP-UI-09-collections-data`, with no pull request ([log](../log/2026/12/2026-12-18-wp-wp-ui-09-collections-data.md)), off `4ce-core` at `3536a078`. Step 9 of the build order, Knowledge. The owner approved the plan on 2026-12-18 ("Yes to all"): `/knowledge` replaces the workspace's knowledge, and Knowledge stays in M1. Part 2 is the collections page, part 3 the collection and its uploads, part 4 removes the workspace's knowledge.
+
+**Goal:** the data the knowledge screens read (web-screens.md, `/knowledge` and `/knowledge/[collectionId]`), on the fake until the server's ingest (WP-KN-01 to WP-KN-03) serves it.
+
+**Interface:**
+
+- In `types.ts`: `Collection`, `CollectionList`, `IngestState`, `CollectionDocument`, `UploadLimits`, `CollectionView` and `Upload`. The calls are `listCollections`, `watchCollections`, `createCollection`, `watchCollection` and `uploadDocument` ([web data contract](web-data-contract.md#collections)).
+- The fake holds two stand-in collections: the batch reports the stored run cites, and the plant notes. Everyone reads them (row-level security is M2); an Admin or a collection's owner creates collections and uploads.
+- An upload outside the limits is refused, as is one from a person who may not upload. The limits are PDF, DOCX, XLSX, PPTX, TXT, MD and CSV files up to 50 MB, stand-ins until the server sets them.
+- An upload within them is hashed with SHA-256 and stored with `file.write`, as the file store writes it. It then moves through ingest on the fake's clock, one change at a time: scanning, which flags the EICAR test file's marker; parsing, where a binary kind must start with its format's header and a text kind must hold some text; then indexed.
+- The same content again in the same collection comes back as the document holding it.
+- Watching gives the view now, then again after each change, so a page shows each state as it comes.
+
+**Acceptance tests:** Vitest (`fake.test.ts`), eight tests:
+
+- the stand-ins with their counts;
+- creating a collection, and a blank name refused;
+- only an Admin or an owner creating or uploading;
+- an upload's four states one at a time, counted once indexed, with its `file.write`;
+- the same content recognised;
+- a type and a size refused;
+- the scan's flag, an unreadable PDF and an empty text file, each failing with its reason;
+- a missing collection, watched as nothing.
+
+**Ledger:** `file.write` for each stored file. Creating a collection writes nothing on the fake: its entry type is WP-KN-01's to name. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the web data contract and a work-log entry.
+
+**Out of scope:**
+
+- the screens (parts 2 and 3);
+- classification and row-level security (M2, WP-UI-17);
+- deleting or re-reading a document;
+- a document's own page (later, WP-UI-25).
+
+**Depends on:** `4ce-core` at `3536a078`. **Reviewer:** R3. **Size:** one branch, about 560 changed lines with its tests and docs.
 
 ## When `apps/web` lands on `4ce-core`
 
