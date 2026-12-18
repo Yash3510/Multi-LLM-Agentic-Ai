@@ -1,11 +1,52 @@
 import { fireEvent, render } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import SignInForm from './SignInForm.svelte';
 
 const fill = async (field: HTMLElement, value: string) =>
   fireEvent.input(field, { target: { value } });
 
 describe('SignInForm', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('focuses the email field once laid out, but not over a field the person went to first', () => {
+    // A route's view transition holds frames back, so the first frame can come after the person,
+    // or a browser test, has moved on to the password and begun typing.
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    const first = render(SignInForm, {
+      props: { mode: 'sign-in', product: '4CE', onsubmit: vi.fn() },
+    });
+    for (const frame of frames.splice(0)) frame(0);
+    expect(document.activeElement).toBe(first.getByLabelText('Email'));
+    first.unmount();
+
+    const { getByLabelText } = render(SignInForm, {
+      props: { mode: 'sign-in', product: '4CE', onsubmit: vi.fn() },
+    });
+    getByLabelText('Password').focus();
+    for (const frame of frames.splice(0)) frame(0);
+    expect(document.activeElement).toBe(getByLabelText('Password'));
+  });
+
+  it('focuses the name field on switching to a new account, though the switch kept focus', async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frames.push(frame);
+      return frames.length;
+    });
+    const props = { mode: 'sign-in' as const, product: '4CE', onsubmit: vi.fn(), canSignUp: true };
+    const { getByRole, getByLabelText, rerender } = render(SignInForm, { props });
+    for (const frame of frames.splice(0)) frame(0);
+    // A click focuses the button in Chrome, and the button stays as the form changes around it.
+    getByRole('button', { name: 'Create an account' }).focus();
+    await rerender({ ...props, mode: 'sign-up' });
+    for (const frame of frames.splice(0)) frame(0);
+    expect(document.activeElement).toBe(getByLabelText('Name'));
+  });
+
   it('names the missing field instead of submitting', async () => {
     const onsubmit = vi.fn();
     const { getByRole, getByLabelText } = render(SignInForm, {

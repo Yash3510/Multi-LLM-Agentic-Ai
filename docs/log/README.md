@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-11 | [apps/web: the sign-in form's first field took focus late](2026/12/2026-12-11-fix-wp-ui-06-sign-in-focus.md) | WP-UI-06 (fix) |
 | 2026-12-11 | [apps/web: the stand-in data's assessments and higher role](2026/12/2026-12-11-fix-wp-ui-10-stand-in-gaps.md) | WP-UI-10 (fix) |
 | 2026-12-10 | [apps/web: the verification page signed out](2026/12/2026-12-10-wp-wp-ui-11-verify-signed-out.md) | WP-UI-11 (part 2) |
 | 2026-12-09 | [apps/web: each run's own pack, and Pack Studio's second person](2026/12/2026-12-09-fix-wp-ui-10-follow-ups.md) | WP-UI-10 (fix) |
