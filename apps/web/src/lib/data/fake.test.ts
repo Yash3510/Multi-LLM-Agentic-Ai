@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
-import type { Notice, RunEvent } from './types';
+import type { DataSource, Notice, RunEvent } from './types';
 
 const collect = async <T>(events: AsyncIterable<T>) => {
   const seen: T[] = [];
@@ -1811,5 +1811,143 @@ describe('fake admin leftovers', () => {
     expect((await source.listUsers())[1].avatar).toBe('initials');
     expect((await source.userChats(self.id)).length).toBeGreaterThan(0);
     expect(await source.userChats(other.id)).toEqual([]);
+  });
+});
+
+describe('fake collections', () => {
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+  const pdf = (name: string, text = '%PDF-1.7 stand-in') =>
+    new File([text], name, { type: 'application/pdf' });
+  // Watches a collection until each named document has finished ingest, giving their last states.
+  const settled = async (source: DataSource, collection: string, ids: string[]) => {
+    for await (const view of source.watchCollection(collection)) {
+      const mine = view?.documents.filter((one) => ids.includes(one.id)) ?? [];
+      if (mine.every((one) => one.state === 'indexed' || one.state === 'failed')) return mine;
+    }
+    return [];
+  };
+  const plantNotes = async (source: DataSource) =>
+    (await source.listCollections()).collections.find((one) => one.id === 'plant-notes');
+
+  it('lists the stand-in collections with their counts, last ingest and owner', async () => {
+    const { collections, mayCreate } = await createFakeSource({ pace: 0 }).listCollections();
+    expect(mayCreate).toBe(true);
+    expect(collections.map((one) => one.name)).toEqual(['Batch reports', 'Plant notes']);
+    expect(collections[0]).toMatchObject({
+      documents: 2,
+      ingesting: 0,
+      owner: { name: '4CE Administrator' },
+    });
+    expect(collections[0].lastIngest).toBeInstanceOf(Date);
+  });
+
+  it('creates a collection the person owns, first in the list, and refuses a blank name', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const made = await source.createCollection({ name: ' Supplier audits ', description: '' });
+    expect(made).toMatchObject({
+      name: 'Supplier audits',
+      documents: 0,
+      owner: { name: 'Asha Rao' },
+    });
+    expect((await source.listCollections()).collections[0].id).toBe(made.id);
+    await expect(source.createCollection({ name: ' ', description: '' })).rejects.toThrow(
+      FieldError,
+    );
+  });
+
+  it('lets only an Admin or an owner create a collection or upload to one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.signUp('Ravi Iyer', 'ravi@example.org', 'unused');
+    expect((await source.listCollections()).mayCreate).toBe(false);
+    await expect(source.createCollection({ name: 'Mine', description: '' })).rejects.toThrow(
+      /Admin/,
+    );
+    expect(
+      (await source.watchCollection('plant-notes')[Symbol.asyncIterator]().next()).value,
+    ).toMatchObject({ mayUpload: false });
+    await expect(source.uploadDocument('plant-notes', pdf('a.pdf'))).rejects.toThrow(
+      /owner or an Admin/,
+    );
+  });
+
+  it('moves an upload through ingest one state at a time, then counts it and writes file.write', async () => {
+    vi.useFakeTimers();
+    const source = createFakeSource({ pace: 1 });
+    const watch = source.watchCollection('plant-notes')[Symbol.asyncIterator]();
+    await watch.next();
+    const { document, duplicate } = await source.uploadDocument(
+      'plant-notes',
+      pdf('Pump checks.pdf', '%PDF-1.7 pump checks'),
+    );
+    expect(duplicate).toBe(false);
+    expect(document).toMatchObject({
+      name: 'Pump checks.pdf',
+      kind: 'pdf',
+      state: 'uploading',
+      hash: sha('%PDF-1.7 pump checks'),
+      addedBy: 'Asha Rao',
+    });
+    const seen: string[] = [];
+    while (seen.at(-1) !== 'indexed') {
+      const next = watch.next();
+      if (seen.length) await vi.advanceTimersToNextTimerAsync();
+      seen.push((await next).value?.documents.find((one) => one.id === document.id)?.state ?? '');
+    }
+    expect(seen).toEqual(['uploading', 'scanning', 'parsing', 'indexed']);
+    expect(await plantNotes(source)).toMatchObject({ documents: 3, ingesting: 0 });
+    const last = (await source.listLedger()).entries.at(-1);
+    expect(last).toMatchObject({
+      type: 'file.write',
+      group: 'evidence',
+      outputs: sha('%PDF-1.7 pump checks'),
+      refs: { file: document.id, size: '20', content_type: 'application/pdf' },
+    });
+  });
+
+  it('recognises the same content uploaded again by its hash, and adds nothing', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const first = await source.uploadDocument('plant-notes', pdf('a.pdf', '%PDF-1.7 same'));
+    await settled(source, 'plant-notes', [first.document.id]);
+    const again = await source.uploadDocument('plant-notes', pdf('copy.pdf', '%PDF-1.7 same'));
+    expect(again.duplicate).toBe(true);
+    expect(again.document).toMatchObject({ id: first.document.id, name: 'a.pdf' });
+    expect(await plantNotes(source)).toMatchObject({ documents: 3 });
+  });
+
+  it('refuses a type or a size outside the limits, saying which', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await expect(
+      source.uploadDocument('plant-notes', new File(['MZ'], 'tool.exe')),
+    ).rejects.toThrow(/PDF, DOCX, XLSX, PPTX, TXT, MD and CSV/);
+    const big = pdf('big.pdf');
+    Object.defineProperty(big, 'size', { value: 50 * 1024 * 1024 + 1 });
+    await expect(source.uploadDocument('plant-notes', big)).rejects.toThrow(/up to 50 MB/);
+  });
+
+  it("fails a file the scan flags, or one that can't be read, with the reason, counting neither", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const uploads = [];
+    for (const file of [
+      new File(['A test file: EICAR-STANDARD-ANTIVIRUS-TEST-FILE'], 'notes.txt'),
+      pdf('scan.pdf', 'not a pdf'),
+      new File([''], 'empty.txt'),
+    ])
+      uploads.push(await source.uploadDocument('plant-notes', file));
+    const done = await settled(
+      source,
+      'plant-notes',
+      uploads.map((one) => one.document.id),
+    );
+    expect(done.map(({ name, state, reason }) => ({ name, state, reason }))).toEqual([
+      { name: 'empty.txt', state: 'failed', reason: 'No text could be read from it.' },
+      { name: 'scan.pdf', state: 'failed', reason: "It couldn't be read as a PDF." },
+      { name: 'notes.txt', state: 'failed', reason: 'The malware scan flagged it.' },
+    ]);
+    expect(await plantNotes(source)).toMatchObject({ documents: 2, ingesting: 0 });
+  });
+
+  it('watches a collection that does not exist as nothing, once', async () => {
+    const views = await collect(createFakeSource({ pace: 0 }).watchCollection('nope'));
+    expect(views).toEqual([undefined]);
   });
 });
