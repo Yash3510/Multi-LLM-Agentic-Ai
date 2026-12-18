@@ -34,7 +34,9 @@ The state was last updated on 2026-12-10, and the docs check refuses one older t
 
 ## How it was verified
 
-- `uv run python tools/docs_check.py --base bbf6ed6c` (the branch below): passed.
+- `uv run python tools/docs_check.py --base bbf6ed6c` (the branch below): passed. Each branch of the batch against its own base: branches 1 to 5 fail only on `docs/state.md`'s age (8 days), which this branch fixes.
+- `git merge-tree --write-tree` for each step of the merge command onto `d32219fb`, in its order, each step's merge made with `git commit-tree` for the next: all six clean, and each step's tree is its branch's own.
+- Every recipe of `just check`, run directly on `f2b78a6c` in a worktree of its own (`just` and gitleaks aren't installed here, so `just secrets` wasn't run): ruff format (277 files already formatted) and ruff check, pyright (0 errors), the import contracts (14 kept), the repo and neutrality checks, the SBOM, the licence gate (78 components), the import scan (114 files), the bundle check (5 services), the docs check with `--base bbf6ed6c`, pytest (808 passed, 97 deselected: the PostgreSQL, Redis and MinIO tests, which have CI jobs of their own), the web lint, the design lint, svelte-check (1,581 files, 0 errors, 0 warnings), the web unit tests (119 files, 742 tests), the tools' tests (3 files, 21 tests) and the browser tests (101 passed, 1.9 m): all 18 exit 0.
 
 ## Decisions
 
