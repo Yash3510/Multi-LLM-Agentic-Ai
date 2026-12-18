@@ -2219,7 +2219,8 @@ export function createFakeSource({
           entry: entry.seq,
           chain: view.chain,
           checkpoint: view.checkpoint,
-          ...(user ? { release: { runId, subject, approver: entry.actor, at: entry.at } } : {}),
+          releasedAt: entry.at,
+          ...(user ? { release: { runId, subject, approver: entry.actor } } : {}),
         };
       }
       return { fingerprint, result: 'unknown' };

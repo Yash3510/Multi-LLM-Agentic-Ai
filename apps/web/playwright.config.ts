@@ -2,12 +2,12 @@ import { defineConfig, devices } from '@playwright/test';
 import { ACCOUNTS } from './e2e/account';
 
 const port = 4310;
-// The sign-in tests run on the dev server, the build that signs in on the 4CE server (ADR-0046),
-// which sends /api to a throwaway 4CE server.
+// The sign-in tests, and the verification page signed out, run on the dev server, the build that
+// signs in on the 4CE server (ADR-0046), which sends /api to a throwaway 4CE server.
 const devPort = 4311;
 const serverPort = 4312;
 const desktop = { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } };
-const signIn = /sign-in\.spec\.ts$/;
+const signIn = /(sign-in|verify-signed-out)\.spec\.ts$/;
 
 export default defineConfig({
   testDir: 'e2e',

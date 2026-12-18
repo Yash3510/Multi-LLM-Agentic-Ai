@@ -1318,12 +1318,15 @@ describe('fake verification', () => {
     expect((await source.verifyRelease(fingerprint, 1041)).result).toBe('unknown');
   });
 
-  it('leaves the release out for someone signed out', async () => {
+  it('leaves the release out for someone signed out, but still says when it was released', async () => {
     const source = createFakeSource({ pace: 0 });
+    const { releasedAt } = await source.verifyRelease(fingerprint, 1042);
+    expect(releasedAt).toEqual(expect.any(String));
     await source.signOut();
     const found = await source.verifyRelease(fingerprint, 1042);
     expect(found.result).toBe('released');
     expect(found.release).toBeUndefined();
+    expect(found.releasedAt).toBe(releasedAt);
   });
 });
 

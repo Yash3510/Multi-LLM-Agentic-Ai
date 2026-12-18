@@ -1,11 +1,13 @@
 <script lang="ts">
-  // The verification page (web-screens.md, /verify/[fingerprint]; WP-UI-11, part 1): whether a
-  // released text is in the ledger, unchanged, and when and by whom it was released. A check that
-  // couldn't run is never shown as valid. It opens from its address; the QR codes wait.
+  // The verification page (web-screens.md, /verify/[fingerprint]; WP-UI-11, parts 1 and 2): whether
+  // a released text is in the ledger, unchanged, and when and by whom it was released. A check that
+  // couldn't run is never shown as valid. It opens from its address; the QR codes wait. Anyone may
+  // open it; signed out, it stands outside the app shell without the run, subject or approver.
   import { m } from '$lib/i18n/generated/messages.js';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
+  import Logomark from '$lib/ui/components/Logomark.svelte';
   import TopBar from '$lib/ui/components/TopBar.svelte';
   import { formatDateTime, formatHashFull, toIntlLocale } from '$lib/ui/format';
   import Icon from '$lib/ui/icons/Icon.svelte';
@@ -42,11 +44,18 @@
 <svelte:head><title>{`Verification / ${m.app_name()}`}</title></svelte:head>
 
 <div class="verify">
-  <TopBar title="Verification">
-    {#snippet end()}
-      <LiveEgress />
-    {/snippet}
-  </TopBar>
+  {#if data.user}
+    <TopBar title="Verification">
+      {#snippet end()}
+        <LiveEgress />
+      {/snippet}
+    </TopBar>
+  {:else}
+    <header class="bar">
+      <Logomark size={24} />
+      <span>Verification</span>
+    </header>
+  {/if}
   <div class="page">
     <section class="result" data-result={result}>
       {#if result === 'released'}<Icon name="signature-verified" size={32} />{/if}
@@ -64,7 +73,12 @@
         >
       </div>
       {#if found?.entry}
-        <p><Link href={`/ledger?at=${found.entry}`}>Ledger entry {found.entry}</Link></p>
+        <!-- The ledger needs signing in, so someone signed out gets the entry's number only. -->
+        {#if data.user}
+          <p><Link href={`/ledger?at=${found.entry}`}>Ledger entry {found.entry}</Link></p>
+        {:else}
+          <p>Ledger entry {found.entry}</p>
+        {/if}
         {#if broken !== undefined}
           <p class="stop" role="alert">Entry {broken} was changed after it was written.</p>
         {:else if found.chain?.state === 'intact'}
@@ -78,25 +92,35 @@
           </p>
         {/if}
       {/if}
-      {#if found?.release}
+      {#if found?.release || found?.releasedAt}
         <dl>
-          <dt>Run</dt>
-          <dd>
-            <Link href={`/runs/${encodeURIComponent(found.release.runId)}`}
-              >{found.release.runId}</Link
-            >
-          </dd>
-          {#if found.release.subject}
-            <dt>Subject</dt>
-            <dd>{found.release.subject}</dd>
+          {#if found.release}
+            <dt>Run</dt>
+            <dd>
+              <Link href={`/runs/${encodeURIComponent(found.release.runId)}`}
+                >{found.release.runId}</Link
+              >
+            </dd>
+            {#if found.release.subject}
+              <dt>Subject</dt>
+              <dd>{found.release.subject}</dd>
+            {/if}
+            <dt>Approved by</dt>
+            <dd>{found.release.approver}</dd>
           {/if}
-          <dt>Approved by</dt>
-          <dd>{found.release.approver}</dd>
-          <dt>Released</dt>
-          <dd>
-            <time datetime={found.release.at}>{formatDateTime(found.release.at, { locale })}</time>
-          </dd>
+          {#if found.releasedAt}
+            <dt>Released</dt>
+            <dd>
+              <time datetime={found.releasedAt}>{formatDateTime(found.releasedAt, { locale })}</time
+              >
+            </dd>
+          {/if}
         </dl>
+      {/if}
+      {#if !data.user && found?.releasedAt}
+        <p class="quiet">
+          <Link href="/auth">Sign in</Link> to see the run, its subject and who approved it.
+        </p>
       {/if}
     {/if}
   </div>
@@ -108,6 +132,16 @@
     flex: 1;
     flex-direction: column;
     min-block-size: 0;
+  }
+
+  /* Signed out, the mark and the page's name stand in for the app shell's top bar. */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-2);
+    padding: var(--spacing-3) var(--spacing-4);
+    color: var(--color-ink-2);
+    font-size: var(--text-body);
   }
 
   /* One column, as it is likely opened on a scanning device. */
