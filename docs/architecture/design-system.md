@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-11
+updated: 2026-12-16
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -36,6 +36,8 @@ The bar is set above today's UI. It keeps the calm, slow, premium feel that was 
 3. **Component aliases,** which only point at semantic roles, e.g. `--rail-wire: var(--color-line-control)`.
 
 **Themes** swap the semantic values under `<html data-theme>` with `color-scheme` set. The options are system, light and dark.
+
+**A measured value two places use,** and that isn't on the primitives' ramp, is named once in `theme.css`, beside the roles. `--prose-light` is the light theme's answer prose ink: the light theme's `--color-prose` points at it, and so does the audit sheet, which keeps it in either theme.
 
 ### Neutrals: one graphite family
 
@@ -321,7 +323,7 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 
 **The layout matches the Word deliverable,** so paper and file agree.
 
-The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview on the sunken ground with one Print button, in print only the sheet. Its footer ends with the record's QR code (`QrCode`): the verification page's full address at the record's ledger entry, dark on white in both themes and in print, with a quiet zone of four modules. The receipt shows the same code under its ledger entry, with a link to the page.
+The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview on the sunken ground with one Print button, in print only the sheet. The sheet is paper in either theme, on screen as in print: it takes paper's colour roles, which print gives the whole page, with the light theme's prose ink (`--prose-light`), and its `Logomark` and `StageRail` (with the rail's `NodeGlyph`s) take `paper`, which keeps their light look. Its footer ends with the record's QR code (`QrCode`): the verification page's full address at the record's ledger entry, dark on white in both themes and in print, with a quiet zone of four modules. The receipt shows the same code under its ledger entry, with a link to the page.
 
 ## Icons
 
@@ -417,4 +419,4 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
   - scaling above 1
 - **Contrast test:** every text token on every surface token.
 - **axe** on every route.
-- **Playwright snapshots** of `/ui` and the pitch-demo screens in light, dark, reduced motion, Hindi and print.
+- **Playwright snapshots** of `/ui` and the pitch-demo screens in light, dark, reduced motion, Hindi and print. The pitch demo's are built, a set of their own outside `just check` (`npm run e2e:snapshots`, macOS's images through Git LFS); `/ui`'s are planned.

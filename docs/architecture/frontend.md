@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-11
+updated: 2026-12-16
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1409,6 +1409,31 @@ just web-dev                                   # the web app on http://localhost
 **Tests:** `qr-code.test.ts`: every dark module, the quiet zone, one image with its name. `signoff.test.ts`: the receipt's code and link, and none before a ledger entry. `audit.test.ts`: the footer's code. Both compare the drawn code with the code for the expected address. The pitch demo's step 5 starts from the receipt: the code shows, and its link opens the verification page.
 
 **Not changed:** the verification page; the deliverable files.
+
+**Reviewer:** R3.
+
+### The pitch demo, part 3: the snapshots
+
+**Built** on `wp/ADR-0035-pitch-demo-snapshots`, with no pull request of its own ([log](../log/2026/12/2026-12-16-wp-adr-0035-pitch-demo-snapshots.md)), stacked on [WP-UI-03, part 4](#wp-ui-03-part-4-the-qr-codes). The owner chose a set of its own, with macOS's images and kept out of `just check`, on 2026-12-10, and to store the images through Git LFS on 2026-12-15.
+
+**Goal:** reference images of the pitch demo's screens in light, dark, reduced motion, Hindi and print (ADR-0035 §13), so a change that alters how a demo screen looks fails a comparison until someone looks at it.
+
+**Interface:**
+
+- `npm run e2e:snapshots` (`playwright.snapshots.config.ts`, `snapshots/pitch-demo.spec.ts`): a screen for each of the six steps (the Sovereignty page; the stored run's assessment; Packs; the review before release that asks for a higher role, after step 4's question; the verification page; Pack Studio, reached as step 6 reaches it) and the audit sheet, each in the five modes: 35 images. The window is 1440 px wide and grows until nothing in it scrolls, as the app scrolls inside its own frame, so each image holds the whole screen. It runs on a demo build of its own on port 4313, never a server already running, at a fixed moment (2026-12-10, 10:00 in Asia/Kolkata, the browser's time zone, with `en-IN` as its locale), and waits for each screen's content before the picture.
+- The images are `snapshots/images/<screen>-<mode>-desktop-darwin.png`, stored through Git LFS, as `.gitattributes` already sends every PNG there. The folder is set in the config, as Playwright's own (`pitch-demo.spec.ts-snapshots`) isn't kebab-case and fails the repo check.
+- After a change meant to show, `npm run e2e:snapshots -- --update-snapshots` makes them again; every changed image is looked at before it's committed.
+- What the images found: in the dark theme the audit sheet's parts took the dark colours, on screen and when printed from the dark theme, and its logo, sign-off step and glyph went white on white. The sheet now takes paper's colour roles on screen, as print gives the whole page, with the light theme's prose ink (`--prose-light`, which `theme.css` names once for both); and `Logomark`, `StageRail` and `NodeGlyph` take `paper` (set on the sheet), which keeps their light look in either theme and in print.
+
+**Acceptance tests:** a second run matches every image. With the audit sheet's fix and the old images, the four on-screen audit images fail and the printed one passes.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/playwright.snapshots.config.ts`, `apps/web/snapshots/`, `apps/web/package.json` (the script), `apps/web/svelte.config.js` (type checking), `apps/web/README.md`; for the audit sheet, `src/routes/runs/[runId]/audit/+page.svelte`, `src/lib/ui/components/` (`Logomark`, `StageRail`, `NodeGlyph`) and `src/lib/ui/tokens/theme.css`, under `apps/web/`.
+
+**Docs:** this page, [web screens](web-screens.md) (the pitch demo), the [design system](design-system.md#checks) (Checks), the web README, `state.md` and a work-log entry.
+
+**Out of scope:** Linux's and Windows's images, which need a CI job a person adds, whose checkout turns on `lfs: true`; the tablet width; an image of the sheet printed from the dark theme; `/ui`'s snapshots (ADR-0035 §13), a named follow-up.
 
 **Reviewer:** R3.
 

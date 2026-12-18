@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-11
+updated: 2026-12-16
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -32,7 +32,7 @@ Section numbers (§) refer to the master plan (v3.8). Work package ids (WP) are 
 5. Verification: a QR code opens the verification page; an evidence pack verifies offline on a second machine.
 6. Pack Studio: a limit changes, the pack's tests run, and the new version is signed into the ledger.
 
-The pitch demo's browser test (`apps/web/e2e/pitch-demo.spec.ts`, ADR-0035 §13) runs all six steps against the demo build ([the pitch demo, part 1](frontend.md#the-pitch-demo-part-1-steps-2-to-6-against-the-fake)). It shows where they meet the fake today: in step 3 the run's starter is told a second person must approve and signs out, and the 4CE Administrator, made a Reviewer beforehand, signs in on the sign-in page as themselves, finds the work in their queue and approves it, as the owner chose: the demo signs in as its own people ([the pitch demo, part 2](frontend.md#the-pitch-demo-part-2-the-second-person-signs-in)); step 5 opens the verification page from the receipt, whose QR code carries the page's address ([WP-UI-03, part 4](frontend.md#wp-ui-03-part-4-the-qr-codes)). Not yet: the snapshots in light, dark, reduced motion, Hindi and print, on hold until CI has reference images for each platform, and running against the real server.
+The pitch demo's browser test (`apps/web/e2e/pitch-demo.spec.ts`, ADR-0035 §13) runs all six steps against the demo build ([the pitch demo, part 1](frontend.md#the-pitch-demo-part-1-steps-2-to-6-against-the-fake)). It shows where they meet the fake today: in step 3 the run's starter is told a second person must approve and signs out, and the 4CE Administrator, made a Reviewer beforehand, signs in on the sign-in page as themselves, finds the work in their queue and approves it, as the owner chose: the demo signs in as its own people ([the pitch demo, part 2](frontend.md#the-pitch-demo-part-2-the-second-person-signs-in)); step 5 opens the verification page from the receipt, whose QR code carries the page's address ([WP-UI-03, part 4](frontend.md#wp-ui-03-part-4-the-qr-codes)). Its screens have reference images in light, dark, reduced motion, Hindi and print, a set of their own (`npm run e2e:snapshots`, [the pitch demo, part 3](frontend.md#the-pitch-demo-part-3-the-snapshots)), macOS's so far. Not yet: Linux's and Windows's images, which wait for a CI job a person adds, and running against the real server.
 
 **Who uses a screen** is given two ways, because the plan uses "role" for both:
 

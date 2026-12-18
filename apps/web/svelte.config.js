@@ -11,7 +11,12 @@ const config = {
     // Browser tests live outside src, so the generated tsconfig has to be told to check them.
     typescript: {
       config: (tsconfig) => {
-        tsconfig.include.push('../playwright.config.ts', '../e2e/**/*.ts');
+        tsconfig.include.push(
+          '../playwright.config.ts',
+          '../e2e/**/*.ts',
+          '../playwright.snapshots.config.ts',
+          '../snapshots/**/*.ts',
+        );
       },
     },
   },
