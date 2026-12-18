@@ -115,11 +115,13 @@ describe('SignOffPanel', () => {
     expect(ondecide).toHaveBeenCalledWith('released');
   });
 
-  it('under an authority result, says it needs a higher role, with the rule that routed it', () => {
+  it('under an authority result, names the higher role and its core role, with the rule that routed it', async () => {
+    const ondecide = vi.fn();
     const routed = {
       ...request,
       gate: {
         ...gated.gate,
+        role: 'admin' as const,
         makerChecker: false,
         authority: {
           rule: 'R7',
@@ -133,18 +135,40 @@ describe('SignOffPanel', () => {
       },
     };
     const { getByRole, getByText } = render(SignOffPanel, {
-      props: {
-        request: routed,
-        draft: 'Yes [1].',
-        sources,
-        model,
-        ondecide: vi.fn(),
-        you: 'u-ravi',
-      },
+      props: { request: routed, draft: 'Yes [1].', sources, model, ondecide, you: 'u-ravi' },
     });
-    expect(getByText('This needs a higher role: Approver.')).toBeTruthy();
+    expect(getByText('This needs a higher role: Approver (Admin).')).toBeTruthy();
     expect(
       getByText('R7 · Batch size 1,200 units · Up to 10,000 units: Approver · clause 7.2'),
+    ).toBeTruthy();
+    // Whether the person holds it is the data source's to say: the panel doesn't know their roles.
+    await fireEvent.input(getByRole('textbox'), { target: { value: 'approve' } });
+    await fireEvent.click(getByRole('button', { name: 'Approve' }));
+    expect(ondecide).toHaveBeenCalledWith('released');
+  });
+
+  it("under both an authority result and maker-checker, tells the run's starter someone else must approve", () => {
+    const routed = {
+      ...request,
+      gate: {
+        ...gated.gate,
+        role: 'admin' as const,
+        authority: {
+          rule: 'R7',
+          parameter: 'Batch size',
+          value: '1,200',
+          row: 'Up to 10,000 units: Approver',
+          clause: '7.2',
+          role: 'Approver',
+        },
+      },
+    };
+    const { getByRole, getByText } = render(SignOffPanel, {
+      props: { request: routed, draft: 'Yes.', sources, model, ondecide: vi.fn(), you: 'u-asha' },
+    });
+    expect(getByText('You started this run, so someone else must approve it.')).toBeTruthy();
+    expect(
+      getByText('R7 · Batch size 1,200 · Up to 10,000 units: Approver · clause 7.2'),
     ).toBeTruthy();
     expect(getByRole('button', { name: 'Approve' }).hasAttribute('disabled')).toBe(true);
   });

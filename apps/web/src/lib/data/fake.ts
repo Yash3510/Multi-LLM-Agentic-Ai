@@ -898,6 +898,13 @@ const PACKS: Pack[] = [
   },
 ];
 
+/** A pack as a run's receipt and assessment name it: its name, version and hash. */
+const sealedPack = ({ title, version, id }: Pack) => ({
+  name: title,
+  version,
+  hash: PACK_HASHES[id] ?? PACK.hash,
+});
+
 /** A pack as its runs name it: its name and version, and its names for the roles it renames. */
 const runPack = ({ title, version, vocabulary }: Pack): RunPack => ({
   name: title,
@@ -1637,6 +1644,10 @@ export function createFakeSource({
       locked: held?.locked ?? false,
     };
   };
+  const myRoles = () => {
+    const self = user ? accounts()[0] : undefined;
+    return self ? accessOf(self).roles : [];
+  };
   // A change keeps at least one unlocked Admin, and writes a numbered config.change entry.
   const changeAccess = (id: string, change: { roles?: AccessRole[]; locked?: boolean }) => {
     const everyone = accounts().map(accessOf);
@@ -2225,19 +2236,19 @@ export function createFakeSource({
       }
       return { fingerprint, result: 'unknown' };
     },
-    // A run waiting at the gate is a pending approval for a Reviewer, asked for by its starter.
+    // A run waiting at the gate is a pending approval for its gate role, asked for by its starter.
     async listApprovals() {
-      const self = user ? accounts()[0] : undefined;
-      const roles = self ? accessOf(self).roles : [];
+      const roles = myRoles();
       const approvals = [...runs.values()]
         .filter((run) => !run.finished && !run.decided && run.events.at(-1)?.type === 'sign-off')
         .map((run): Approval => {
           const mine = run.by !== undefined && run.by.id === user?.id;
+          const gateRole = run.gate?.role ?? 'reviewer';
           return {
             runId: run.id,
             question: run.question,
             pack: runPack(run.pack),
-            gateRole: 'reviewer',
+            gateRole,
             requestedBy: run.by?.name ?? '',
             since: new Date(run.events.at(-1)?.at ?? Date.now()).toISOString(),
             state: run.gate?.authority
@@ -2246,13 +2257,12 @@ export function createFakeSource({
                 ? 'second-person'
                 : 'pending',
             higherRole: run.gate?.authority?.role,
-            // Not the person's to decide when they started it under maker-checker, already gave
-            // the first of two approvals, or an authority rule routed it to a higher role.
+            // Not the person's to decide when they don't hold its role, started it under
+            // maker-checker or already gave the first of two approvals.
             forMe:
-              roles.includes('reviewer') &&
+              roles.includes(gateRole) &&
               !(run.gate?.makerChecker && mine) &&
-              !run.gate?.approvedBy?.some((one) => one.id === user?.id) &&
-              !run.gate?.authority,
+              !run.gate?.approvedBy?.some((one) => one.id === user?.id),
             mine,
           };
         })
@@ -2733,18 +2743,21 @@ export function createFakeSource({
       if (user) run.by = { id: user.id, name: user.name };
       // Standing in for the policy engine (§7.4): §4.5 makes maker-checker always-on at tier 3;
       // the fake turns it on from tier 2, so the demo's second sector pack needs a second person.
+      // As for its other demo runs, the question picks the rest: one asking for two people plays
+      // under the two-person rule; one about the batch size carries the stored run's authority
+      // result (R7), routing the approval to a higher role.
+      const authority = /batch size/i.test(question) ? ASSESSMENTS[0]?.authority : undefined;
       if (run.by)
         run.gate = {
-          role: 'reviewer',
+          // The higher role is one of the pack's own roles, whose core role decides: the stand-in
+          // packs give their Approver to Admins (demo data; how a rule pack names it is open, R1).
+          role: authority ? 'admin' : 'reviewer',
           startedBy: run.by,
           makerChecker: workingPack().tier >= 2,
           // Its pack's names for the roles name who approves, whichever pack is working later.
           pack: runPack(run.pack),
-          // As for its other demo runs, the question picks the rest: one asking for two people
-          // plays under the two-person rule; one about the batch size carries the stored run's
-          // authority result (R7), routing the approval to a higher role.
           ...(/two people/i.test(question) ? { approvedBy: [] } : {}),
-          ...(/batch size/i.test(question) ? { authority: ASSESSMENTS[0]?.authority } : {}),
+          ...(authority ? { authority } : {}),
         };
       const gate = run.gate;
       const gated = (steps: Step[]) =>
@@ -2890,9 +2903,23 @@ export function createFakeSource({
       const { identifier, type, pack } = summary;
       return structuredClone({ id, identifier, type, pack, ...detail });
     },
+    // The stored run's assessment, or any run's once its Analyst is done. Every run reads what the
+    // stored run read, so it has the same verdicts, under the pack it was asked under; it carries
+    // the authority result only when an authority rule routed its gate.
     async getAssessment(runId) {
       const found = ASSESSMENTS.find((one) => one.runId === runId);
-      return found && structuredClone(found);
+      if (found) return structuredClone(found);
+      const run = runs.get(runId);
+      const stored = ASSESSMENTS[0];
+      const analysed = run?.events.some((one) => one.type === 'status' && one.stage === 'author');
+      if (!run || !stored || !analysed) return undefined;
+      return structuredClone({
+        runId,
+        pack: sealedPack(run.pack),
+        verdicts: stored.verdicts,
+        ...(stored.calculations ? { calculations: stored.calculations } : {}),
+        ...(run.gate?.authority ? { authority: run.gate.authority } : {}),
+      });
     },
     async getEvidence(id) {
       const found = evidence.find((one) => one.id === id);
@@ -2958,7 +2985,8 @@ export function createFakeSource({
       if (reason !== undefined && !reason.trim()) throw new Error('A return needs a reason.');
       const gate = run.gate;
       if (outcome === 'released' && gate) {
-        if (gate.authority) throw new Error(`This needs a higher role: ${gate.authority.role}.`);
+        if (gate.authority && !myRoles().includes(gate.role))
+          throw new Error(`This needs a higher role: ${gate.authority.role}.`);
         if (gate.makerChecker && gate.startedBy.id === user?.id)
           throw new Error('You started this run, so someone else must approve it.');
         if (gate.approvedBy && user) {
@@ -2977,8 +3005,7 @@ export function createFakeSource({
       run.decided = true;
       const why = outcome === 'withheld' ? reason?.trim() : undefined;
       const seconds = working(run.events);
-      const { title: name, version, id } = run.pack;
-      const pack = { name, version, hash: PACK_HASHES[id] ?? PACK.hash };
+      const pack = sealedPack(run.pack);
       void play(run, closing(outcome, user?.name ?? 'Asha Rao', { seconds, reason: why, pack }));
     },
   };

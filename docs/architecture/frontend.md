@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1335,7 +1335,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Tests:** `fake.test.ts`, the receipt and the evidence pack of a run asked under Batch checks and decided with Core working, and the queue's and the gate's run pack with its role names; `approvals.test.ts` and `signoff.test.ts`, the gate role in the run's own pack's words whatever the working pack; the pitch demo's step 3, the released run's Receipt tab reading Batch checks 0.3.0. Each failed before the fix. Pack Studio's browser test changed only the test, so it had nothing to fail on first.
 
-**Not changed:** the stored chats' runs, and their assessments, were asked under Core and still name it. The fake routes every gate to the reviewer role, so a pack's other role names don't show there.
+**Not changed:** the stored chats' runs, and their assessments, were asked under Core and still name it. The fake routes every gate to the reviewer role, so a pack's other role names don't show there. [The stand-in data's fix](#fix-the-stand-in-datas-assessments-and-higher-role) changed both.
 
 ### WP-UI-11, part 2: the verification page signed out
 
@@ -1360,6 +1360,27 @@ just web-dev                                   # the web app on http://localhost
 **Files:** `src/routes/+layout.ts` and `+layout.svelte`, `src/routes/verify/[fingerprint]/` (`+page.ts`, `+page.svelte` and its test), `src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `e2e/verify-signed-out.spec.ts` and `playwright.config.ts`, all under `apps/web/`.
 
 **Out of scope:** the QR codes; coming back to the page after signing in (sign-in lands on a new chat, as it always has); whether a signed-in person may see the details, which the server will decide by access; the loading state.
+
+**Reviewer:** R3.
+
+### Fix: the stand-in data's assessments and higher role
+
+**Built** on `fix/WP-UI-10-stand-in-gaps`, with no pull request ([log](../log/2026/12/2026-12-11-fix-wp-ui-10-stand-in-gaps.md)), stacked on WP-UI-11, part 2. The two gaps [the follow-ups' fix](#fix-each-runs-own-pack-and-pack-studios-second-person) left; the owner asked for both and chose how the higher role works (2026-12-10).
+
+**Problem:**
+
+- Only the stored run had an assessment, so a live run's said no rules applied, though its Analyst had compared the reading with the limit, and nothing showed the pack a live run was asked under.
+- The fake routed every gate to the reviewer role and refused every release under an authority result, so nobody could release a run an authority rule had routed to a higher role.
+
+**Fix:**
+
+- Every run has an assessment once its Analyst is done: the stored run's verdicts and calculations, as every run reads what the stored run read, under the pack it was asked under (name, version and hash), with its gate's authority result when it has one. A run whose Analyst failed has none.
+- The higher role, as the owner chose: an authority result's role names one of the pack's own roles, whose core role says who may approve, and the stand-in packs give their Approver to Admins. So the gate's role is Admin: the queue's "Who decides" reads Admin and the run is an Admin's to decide, and `decide` refuses anyone else, saying "This needs a higher role: Approver." Withholding and returning stay open to anyone, as before.
+- The sign-off panel can't see the person's access roles, so under an authority result it names the higher role with the core role behind it, "This needs a higher role: Approver (Admin).", with the rule that routed it, and leaves Approve to the data source's check. Under maker-checker the run's starter is still told someone else must approve, with Approve disabled.
+
+**Tests:** `fake.test.ts`: every run's assessment once its Analyst is done, under its own pack, with the authority result only when its gate has one; the batch size question's gate going to Admin, an Admin's to decide and release; someone without Admin refused, who may still withhold. `signoff.test.ts`: the authority line with its core role, Approve left to the data source; with maker-checker too, the starter told someone else must approve. The pitch demo's step 3, the Batch checks run's assessment reading Batch checks@0.3.0, and step 4, the demo's Admin releasing the batch size run; `approvals.spec.ts`, that run an Admin's to decide. Each failed before the fix, except the refusal, which held before and after.
+
+**Not changed:** packs don't list their own roles in the data contract, so the Approver's core role is the fake's stand-in; whether a rule pack's `approver_role` names a pack role, and how, is open for R1. The demo's person, Asha Rao, holds Admin and Core has no maker-checker, so she may release the batch size run she asked. At a Reviewer's gate the fake still checks no role, as before.
 
 **Reviewer:** R3.
 

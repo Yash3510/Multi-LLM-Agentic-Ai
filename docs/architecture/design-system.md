@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-10
+updated: 2026-12-11
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -392,7 +392,7 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
 - **The registry follows the tables above:** `subject` is `cube-focus` (it was the banned `cube`) and `sovereignty` is `globe-simple-x` (it was `shield-check`). The shell's destinations take them: the subject in the working pack's word (`subject`), Sovereignty (`sovereignty`) and Packs (`pack`).
 - **The pack switcher** sits at the top of the open sidebar: the working pack's title and risk tier in `ink-2`, as a menu of one-of choices when more than one pack is active. A switch crossfades the page once (`slow`; 120 ms at most under reduced motion), after the pages' data has reloaded in the new words.
 - **The access roles list** (People's Access roles tab) reads like the pack registry: a list at default density with the person's name in ink and their email in `ink-3`, their access roles in the plan's order, groups, last sign-in as an age, and Locked in `caution`. Edit roles opens a small dialog of the eight roles as checkboxes; Lock asks first, naming the ledger entry. The line above the table is `ok` for an entry written and `stop` for a refusal. Roles show in the working pack's names; in the dialog a renamed role gives the core name as its description.
-- **The sign-off panel's gate line** names who approves, on its own line under the panel's header in `gray-600`, with the role in the words of the pack the run was asked under. It turns amber when the signed-in person can't approve (they started the run under maker-checker, gave the first of two approvals, or an authority rule needs a higher role), and Approve is disabled. Under an authority rule a second line gives the rule, the value it judged, the row that matched and the clause.
+- **The sign-off panel's gate line** names who approves, on its own line under the panel's header in `gray-600`, with the role in the words of the pack the run was asked under. It turns amber when the signed-in person can't approve (they started the run under maker-checker or gave the first of two approvals), and Approve is disabled. Under an authority rule it names the higher role with the core role behind it, as "This needs a higher role: Approver (Admin).", and a second line gives the rule, the value it judged, the row that matched and the clause; whether the person holds that role is the data source's to check.
 - **Saving and signing a version** is one column: the changes with the old value struck through in `stop` and the new in `ok`, the test summary (`stop` with the failing test named, which disables Sign), the new version as a field, and Sign as author as the primary action. Once signed, the version, its short hash and a link to its ledger entry replace the form.
 - **The approver's signature** is a small dialog from Pack Studio's home: who signed the version as its author, then the field "Type approve to sign" and Approve, disabled until the word is typed, as the sign-off panel is. The entry written is `ok`; a refusal is `stop`.
 - **The rule editor** lists a band rule's bands, each a small form: its limit as a field labelled with the unit and an Apply, then its verdict mark, clause and disposition in `ink-3`; the last band reads "Above the band before". A refused limit is the field's error. The rule's tests sit beside it, as in the workspace.

@@ -185,7 +185,7 @@ describe('fake source', () => {
     await expect(source.verifyObservation('nope', 'ob-1')).rejects.toThrow();
   });
 
-  it("gives the stored run's assessment, verdict by verdict, and none for a run without rules", async () => {
+  it("gives the stored run's assessment, verdict by verdict, and none for a run whose Analyst failed", async () => {
     const source = createFakeSource({ pace: 0 });
     const assessment = await source.getAssessment('run-0142');
     expect(assessment?.pack).toMatchObject({ name: 'Core', version: '1.0.0' });
@@ -204,7 +204,48 @@ describe('fake source', () => {
       limits: 'Up to 85 %',
     });
     expect(assessment?.verdicts[4]?.value).toBeUndefined();
-    expect(await source.getAssessment('run-demo')).toBeUndefined();
+    const failed = await source.ask('c-0142', 'Is the server down?');
+    await collect(source.followRun(failed, 0));
+    expect(await source.getAssessment(failed)).toBeUndefined();
+  });
+
+  it('gives every run its assessment once its Analyst is done, under the pack it was asked under', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const stored = await source.getAssessment('run-0142');
+    // The other stored run was asked under Core too, and no authority rule routed it.
+    expect(await source.getAssessment('run-demo')).toEqual({
+      runId: 'run-demo',
+      pack: stored?.pack,
+      verdicts: stored?.verdicts,
+      calculations: stored?.calculations,
+    });
+    await source.setPackActive('batch-checks', true);
+    await source.setWorkingPack('batch-checks');
+    const id = await source.ask('c-0143', 'Is the ratio within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.setWorkingPack('core');
+    // It reads what the stored run read, so the same verdicts; no authority rule routed it.
+    expect(await source.getAssessment(id)).toEqual({
+      runId: id,
+      pack: {
+        name: 'Batch checks',
+        version: '0.3.0',
+        hash: (await source.getPack('batch-checks'))?.hash,
+      },
+      verdicts: stored?.verdicts,
+      calculations: stored?.calculations,
+    });
+  });
+
+  it("carries the authority result on a run's assessment when its gate has one", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the batch size within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    expect((await source.getAssessment(id))?.authority).toMatchObject({
+      rule: 'R7',
+      clause: '7.2',
+      role: 'Approver',
+    });
   });
 
   it("gives the stored run's calculations, with units, and its authority result", async () => {
@@ -1130,18 +1171,34 @@ describe('fake two-person and authority', () => {
     expect(rest.map((event) => event.type)).toEqual(['decision', 'receipt', 'done']);
   });
 
-  it('routes a question about the batch size to a higher role, and refuses to release', async () => {
+  it('routes a question about the batch size to the higher role its pack names, which an Admin holds', async () => {
     const source = createFakeSource({ pace: 0 });
     const id = await source.ask('c-0143', 'Is the batch size within the limit?');
-    expect(lastGate(await toSignOff(source.followRun(id, 0)))?.authority).toMatchObject({
-      rule: 'R7',
-      clause: '7.2',
-      role: 'Approver',
+    const first = await toSignOff(source.followRun(id, 0));
+    expect(lastGate(first)).toMatchObject({
+      role: 'admin',
+      authority: { rule: 'R7', clause: '7.2', role: 'Approver' },
     });
     expect((await source.listApprovals()).approvals[0]).toMatchObject({
+      gateRole: 'admin',
       state: 'higher-role',
       higherRole: 'Approver',
+      forMe: true,
     });
+    await source.decide(id, 'released');
+    expect((await collect(source.followRun(id, first.length)))[0]).toMatchObject({
+      type: 'decision',
+      outcome: 'released',
+      by: 'Asha Rao',
+    });
+  });
+
+  it('refuses the release to someone without that role, who may still withhold', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const id = await source.ask('c-0143', 'Is the batch size within the limit?');
+    await toSignOff(source.followRun(id, 0));
+    await source.signUp('Ravi Kumar', 'ravi@example.test', 'demo-only-1');
+    expect((await source.listApprovals()).approvals[0]).toMatchObject({ runId: id, forMe: false });
     await expect(source.decide(id, 'released')).rejects.toThrow(
       'This needs a higher role: Approver.',
     );

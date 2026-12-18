@@ -108,15 +108,23 @@ test.describe('the pitch demo', () => {
     await expect(page.getByRole('tabpanel', { name: 'Receipt' })).toContainText(
       'Batch checks 0.3.0',
     );
+    // So does its assessment, opened from its Analyst stage.
+    await page.getByRole('tab', { name: /^Analyst/ }).click();
+    await page.getByRole('link', { name: 'Open the assessment' }).click();
+    await expect(page.locator('p', { hasText: 'Rules from' })).toContainText('Batch checks@0.3.0');
   });
 
   test('step 4: an authority rule routes the approval to a higher role', async ({ page }) => {
     test.slow();
     const review = await ask(page, 'Is the batch size within the limit?');
-    await expect(review.getByText('This needs a higher role: Approver.')).toBeVisible({
+    await expect(review.getByText('This needs a higher role: Approver (Admin).')).toBeVisible({
       timeout: 45_000,
     });
-    await expect(review.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await expect(review.getByText('R7 · Batch size 1,200 units')).toBeVisible();
+    // The stand-in packs give their Approver role to Admins, and the demo's person is one.
+    await review.getByRole('textbox', { name: 'Type approve to release' }).fill('approve');
+    await review.getByRole('button', { name: 'Approve' }).click();
+    await expect(review).toBeHidden();
   });
 
   test('step 5: the release verifies, unchanged, and its evidence pack exports', async ({
