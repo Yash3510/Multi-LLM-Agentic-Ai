@@ -32,6 +32,8 @@
     controls?: string;
     /** Told the stage the rail shows the run at: where the light rests, trailing the run. */
     onshown?: (stage: RailStage) => void;
+    /** On paper (the audit sheet): the light look in either theme and in print. */
+    paper?: boolean;
   };
 
   let {
@@ -44,6 +46,7 @@
     onselect,
     controls,
     onshown,
+    paper = false,
   }: Props = $props();
 
   let clock = $state(Date.now());
@@ -210,6 +213,7 @@
 {#if run.rail}
   <div
     class="rail"
+    data-paper={paper ? '' : undefined}
     data-replanned={run.replans > 0 ? '' : undefined}
     data-sweep={sweep ? '' : undefined}
   >
@@ -248,7 +252,7 @@
               .filter(Boolean)
               .join(', ')}
           >
-            <NodeGlyph state={LOOK[state]} size={14} bloom={blooms[index] ?? 0} />
+            <NodeGlyph state={LOOK[state]} size={14} bloom={blooms[index] ?? 0} {paper} />
             <span class="name"
               >{NAMES[
                 stage
@@ -305,7 +309,7 @@
     --light-glow: rgb(124 58 237 / 0.26);
   }
 
-  :global([data-theme='dark']) .rail {
+  :global([data-theme='dark']) .rail:not([data-paper]) {
     --wire: var(--color-gray-700);
     --charged: var(--color-gray-600);
     --held: var(--color-amber-600);
@@ -375,23 +379,32 @@
     --label: var(--color-amber-700);
   }
 
-  :global([data-theme='dark']) .column:is([data-state='done'], [data-state='withheld']) .node {
+  :global([data-theme='dark'])
+    .rail:not([data-paper])
+    .column:is([data-state='done'], [data-state='withheld'])
+    .node {
     --label: var(--color-gray-100);
   }
 
-  :global([data-theme='dark']) .column:is([data-state='active'], [data-state='released']) .node {
+  :global([data-theme='dark'])
+    .rail:not([data-paper])
+    .column:is([data-state='active'], [data-state='released'])
+    .node {
     --label: var(--color-white);
   }
 
-  :global([data-theme='dark']) .column[data-state='requeued'] .node {
+  :global([data-theme='dark']) .rail:not([data-paper]) .column[data-state='requeued'] .node {
     --label: var(--color-gray-400);
   }
 
-  :global([data-theme='dark']) .column[data-state='skipped'] .node {
+  :global([data-theme='dark']) .rail:not([data-paper]) .column[data-state='skipped'] .node {
     --label: var(--color-gray-600);
   }
 
-  :global([data-theme='dark']) .column:is([data-state='fail'], [data-state='interrupted']) .node {
+  :global([data-theme='dark'])
+    .rail:not([data-paper])
+    .column:is([data-state='fail'], [data-state='interrupted'])
+    .node {
     --label: var(--color-yellow-300);
   }
 
@@ -426,7 +439,7 @@
     letter-spacing: 0;
   }
 
-  :global([data-theme='dark']) :is(.time, .note) {
+  :global([data-theme='dark']) .rail:not([data-paper]) :is(.time, .note) {
     opacity: 0.75;
   }
 
@@ -621,7 +634,7 @@
     }
   }
 
-  :global([data-theme='dark']) .arc path.spark {
+  :global([data-theme='dark']) .rail:not([data-paper]) .arc path.spark {
     stroke: var(--color-yellow-300);
   }
 
@@ -631,7 +644,7 @@
     }
   }
 
-  :global([data-theme='dark']) .arc path {
+  :global([data-theme='dark']) .rail:not([data-paper]) .arc path {
     stroke: var(--color-amber-600);
   }
 
@@ -647,7 +660,7 @@
     white-space: nowrap;
   }
 
-  :global([data-theme='dark']) .arc-label {
+  :global([data-theme='dark']) .rail:not([data-paper]) .arc-label {
     color: var(--color-yellow-300);
   }
 </style>

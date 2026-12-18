@@ -51,12 +51,12 @@
     </div>
     <article class="sheet" aria-label="Audit sheet">
       <header class="head">
-        <Logomark size={22} />
+        <Logomark size={22} paper />
         {#if receipt?.classification}<p class="banner">{receipt.classification}</p>{/if}
         <b>Audit sheet</b>
       </header>
       <h1>{data.run.question}</h1>
-      <StageRail {events} finished={data.run.finished} paced={false} />
+      <StageRail {events} finished={data.run.finished} paced={false} paper />
 
       <section aria-labelledby="approval">
         <h2 id="approval">Approval</h2>
@@ -133,11 +133,12 @@
 </div>
 
 <style>
-  /* On screen, a preview: the A4 sheet on the sunken ground. */
+  /* On screen, a preview: the A4 sheet on the sunken ground, framed in the page's own line. */
   .preview {
     flex: 1;
     padding: var(--spacing-6) var(--spacing-4) var(--spacing-12);
     background-color: var(--color-surface-sunken);
+    --sheet-frame: var(--color-line-1);
   }
 
   .bar,
@@ -155,12 +156,40 @@
     font-size: var(--text-small);
   }
 
-  /* The paper is black on white in either theme, with 1 px rules and no fills (design system). */
+  /* The paper is black on white in either theme, with 1 px rules and no fills (design system).
+     What it shows draws with the colour roles, so on screen it takes paper's roles, as print gives
+     them to the whole page (app.css), with the light theme's prose ink (theme.css); its logo and
+     stage rail keep their light look (paper). */
   .sheet {
+    color-scheme: light;
+    --color-surface-page: var(--ref-white);
+    --color-surface-raised: var(--ref-white);
+    --color-surface-sunken: var(--ref-white);
+    --color-surface-hover: var(--ref-white);
+    --color-accent-soft: var(--ref-white);
+    --color-ok-soft: var(--ref-white);
+    --color-caution-soft: var(--ref-white);
+    --color-stop-soft: var(--ref-white);
+    --glass-soft: var(--ref-white);
+    --color-ink-1: var(--ref-black);
+    --color-ink-2: var(--ref-black);
+    --color-ink-3: var(--ref-black);
+    --color-prose: var(--prose-light);
+    --color-line-1: var(--ref-black);
+    --color-line-2: var(--ref-black);
+    --color-line-control: var(--ref-black);
+    --color-accent: var(--ref-black);
+    --color-ok: var(--ref-black);
+    --color-ok-mark: var(--ref-black);
+    --color-caution: var(--ref-black);
+    --color-caution-mark: var(--ref-black);
+    --color-stop: var(--ref-black);
+    --color-stop-mark: var(--ref-black);
+
     box-sizing: border-box;
     min-block-size: 297mm;
     padding: 16mm;
-    border: 1px solid var(--color-line-1);
+    border: 1px solid var(--sheet-frame);
     background-color: var(--ref-white);
     color: var(--ref-black);
     font-size: var(--text-small);

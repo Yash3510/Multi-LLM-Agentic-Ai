@@ -23,9 +23,11 @@
     label?: string;
     /** Bumped on each landing: one soft ring grows and fades (look S4). */
     bloom?: number;
+    /** On paper (the audit sheet): the light look in either theme and in print. */
+    paper?: boolean;
   };
 
-  let { state, size = 12, label, bloom = 0 }: Props = $props();
+  let { state, size = 12, label, bloom = 0, paper = false }: Props = $props();
 
   // A node that mounts finished is drawn complete; one that finishes in front of the reader
   // plays the close (look S4): dots stretch into the ring, the centre or the mark draws in.
@@ -49,6 +51,7 @@
   width={size}
   height={size}
   class="node"
+  data-paper={paper ? '' : undefined}
   data-state={state}
   data-fresh={fresh ? '' : undefined}
   role={label ? 'img' : undefined}
@@ -106,7 +109,7 @@
     --node-lit: var(--color-violet-600);
   }
 
-  :global([data-theme='dark']) .node {
+  :global([data-theme='dark']) .node:not([data-paper]) {
     --node-ink: var(--color-white);
     --node-done: var(--color-gray-300);
     --node-wait: var(--color-gray-700);
