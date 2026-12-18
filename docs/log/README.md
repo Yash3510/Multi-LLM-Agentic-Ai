@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-16 | [apps/web: the pitch demo's snapshots, through Git LFS](2026/12/2026-12-16-wp-adr-0035-pitch-demo-snapshots.md) | ADR-0035 §13 (part 3) |
 | 2026-12-11 | [apps/web: the QR codes on the receipt and the audit sheet](2026/12/2026-12-11-wp-wp-ui-03-qr-code.md) | WP-UI-03 (part 4) |
 | 2026-12-11 | [apps/web: the sign-in form's first field took focus late](2026/12/2026-12-11-fix-wp-ui-06-sign-in-focus.md) | WP-UI-06 (fix) |
 | 2026-12-11 | [apps/web: the stand-in data's assessments and higher role](2026/12/2026-12-11-fix-wp-ui-10-stand-in-gaps.md) | WP-UI-10 (fix) |
