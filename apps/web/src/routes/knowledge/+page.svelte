@@ -1,15 +1,18 @@
 <script lang="ts">
   // Collections (web-screens.md, /knowledge; WP-UI-09, part 2): the document collections a person
   // may read, so they know what answers can draw on, with each one's documents, last ingest and
-  // owner, kept live while ingest runs. An Admin or a collection's owner may create one; the
-  // source decides in the end.
+  // owner, kept live while ingest runs. Each opens from its name (part 3). An Admin or a
+  // collection's owner may create one, which then opens; the source decides in the end.
+  import { goto } from '$app/navigation';
   import { data as source, FieldError, type CollectionList } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import { ago } from '$lib/ui/ago';
+  import { appHref } from '$lib/ui/app-href';
   import Button from '$lib/ui/components/Button.svelte';
   import Dialog from '$lib/ui/components/Dialog.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
   import Field from '$lib/ui/components/Field.svelte';
+  import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import Skeleton from '$lib/ui/components/Skeleton.svelte';
   import TextInput from '$lib/ui/components/TextInput.svelte';
@@ -48,8 +51,9 @@
     saving = true;
     refused = undefined;
     try {
-      await source.createCollection({ name, description });
+      const made = await source.createCollection({ name, description });
       creating = false;
+      await goto(appHref(`/knowledge/${encodeURIComponent(made.id)}`));
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       refused = { field: error instanceof FieldError ? error.field : undefined, text };
@@ -109,7 +113,11 @@
             {#each list.collections as one (one.id)}
               <tr>
                 <th scope="row"
-                  ><span class="name"><Icon name="database" size={16} />{one.name}</span></th
+                  ><span class="name"
+                    ><Icon name="database" size={16} /><Link
+                      href={`/knowledge/${encodeURIComponent(one.id)}`}>{one.name}</Link
+                    ></span
+                  ></th
                 >
                 <td>
                   {one.documents}
