@@ -1593,6 +1593,38 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 3,200 changed lines, nearly all of them removed code.
 
+### WP-SK-05, part 1: installed skills on the fake
+
+**Built** on `wp/WP-SK-05-skills-data`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-sk-05-skills-data.md)), stacked on [WP-UI-09, part 5](#wp-ui-09-part-5-the-workspace-loses-its-knowledge). Step 14 of the build order, skills. The owner approved the plan on 2026-12-18 ("Yes to all"): WP-SK-05 is split, building `/admin/skills` and `/admin/skills/[skillId]`, while Skill Studio, permission diffs and usage signals become a Phase 3 package, planned, whose id R1 assigns. Later parts add the guard that lets a Skill Approver into `/admin/skills` alone, the Skills page, installing, a skill's page, and the removal of the workspace's skills.
+
+**Goal:** the data the Skills pages read (web-screens.md, `/admin/skills` and `/admin/skills/[skillId]`), on the fake until the skills service (WP-SK-01 to WP-SK-04) serves it.
+
+**Interface:**
+
+- In `types.ts`: `SkillSource`, `SkillStatus`, `SkillScope`, `SkillPermissions`, `InstalledSkill`, `SkillList` and `SkillDetail`. The calls are `listInstalledSkills`, `getInstalledSkill`, `approveSkill`, `disableSkill` and `uninstallSkill` ([web data contract](web-data-contract.md#skills)); they don't clash with the workspace's skill calls, which go in a later part.
+- The fake holds four stand-ins: two built-in skills, a third-party draft that runs a script and reaches the network, and one the organisation added, now disabled.
+- A skill needing a tier-3 pack, running scripts or reaching the network needs two approvers (§7.27): the second must be someone else, and covers what the first did. Approving needs Skill Approver; a disabled skill starts its approvals again.
+- Disabling takes effect at once; a built-in skill or a pack's can't be uninstalled.
+
+**Acceptance tests:** Vitest (`fake.test.ts`), six tests:
+
+- the stand-ins in order with their source, version, status, scope and permissions, and Skill Approver letting a person approve;
+- one skill in full: instructions, files, findings, tests, versions and its ledger;
+- one approval from a Skill Approver for the organisation, with its `skill.approve`, and anyone without the role refused;
+- two approvers for a skill that runs a script and reaches the network: the same person twice refused, a second approval for other groups refused, then someone else's taken;
+- approving for chosen groups by name, with none or an unknown group refused;
+- disabling an approved skill and uninstalling a third-party one, each with its entry; a draft can't be disabled, nor a built-in skill uninstalled.
+
+**Ledger:** `skill.approve`, `skill.disable` and `skill.uninstall`, in the skills group; the ledger doesn't define skill entries yet, so these names, with `skill.install`, are **proposed** (the owner's approval, 2026-12-18). **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the web data contract, web-screens.md (R1's question 8, decided) and a work-log entry.
+
+**Out of scope:** the pages (later parts); installing (a later part); versions beyond the installed one, and permission diffs on update (the Phase 3 package).
+
+**Depends on:** WP-UI-09, part 5. **Reviewer:** R3. **Size:** one branch, about SIZE changed lines with its tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:

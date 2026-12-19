@@ -135,7 +135,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 | `/cases/[caseId]/trends`                 | Trends over a case's history       | Later     | —         | UI-26        |
 | `/packs/install`                         | Install or upgrade a pack          | Later     | —         | UI-21        |
 | `/studio/[packId]/documents` and more    | Pack Studio v2                     | Later     | —         | UI-22        |
-| `/studio/skills`                         | Skill Studio                       | Later     | —         | SK-05        |
+| `/studio/skills`                         | Skill Studio                       | Later     | —         | planned      |
 | `/admin/views`                           | Business views                     | Later     | —         | UI-19        |
 | `/admin/policies`                        | Policies                           | Later     | —         | UI-20        |
 | `/admin/connectors`                      | Data and cloud connectors          | Later     | —         | UI-24        |
@@ -652,7 +652,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 ### Pack Studio v2 and Skill Studio (later)
 
 - **Pack Studio v2** (`/studio/[packId]/documents`, `/workflows`, `/templates`): mark fields on a sample document with the evidence viewer, edit workflows, and edit deliverable templates. Phase 3. Depends on WP-RD-01, WP-RT-03, WP-DL-01.
-- **Skill Studio** (`/studio/skills`): an organisation's experts write skills in the open format. Phase 3, part of WP-SK-05.
+- **Skill Studio** (`/studio/skills`): an organisation's experts write skills in the open format. Phase 3, a package of its own with permission diffs on update and usage signals, planned; R1 assigns its id.
 
 ## Skills
 
@@ -728,7 +728,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 | WP-UI-02 | The sign-off panel's fail-closed release (M1)                                                           |
 | WP-UI-03 | Receipt, provenance, checks, revision cards, file cards for deliverables, `/runs/[runId]/audit`         |
 | WP-UI-04 | `/sovereignty` and the sovereignty view                                                                 |
-| WP-SK-05 | `/admin/skills`, `/admin/skills/[skillId]` (M2) and Skill Studio (later); no new id is proposed         |
+| WP-SK-05 | `/admin/skills` and `/admin/skills/[skillId]` (M2); Skill Studio is a Phase 3 package, planned          |
 | WP-OB-01 | `/ops`                                                                                                  |
 
 The new packages follow, in the §12 table format. Each is written in the §12 template before it starts. Where a dependency is backend work with no WP id in §12, it is named by section; those are listed for R1 in the open questions.
@@ -808,7 +808,7 @@ For R1 unless marked otherwise. This page states its assumption for each; changi
 5. **Fixture data (frontend owner).** ADR-0035 §4 says fixtures use the packs' synthetic demo data, while the neutrality check covers `apps/` (WP-F-04). This page assumes fixtures in `apps/web` stay neutral and pack-flavoured data reaches the browser only from the server.
 6. **Rail nodes (frontend owner).** The rail is labelled with the six run roles, but the default workflow (§7.11) also has deterministic, execute and release stages with no role. How those appear is settled on `/ui/motion` before the rail is built.
 7. **Backend work without a WP id in §12** that M2 screens depend on: the policy engine (§7.4), classification (§7.5), QR codes and the evidence-pack export with its verifier (§7.16), the Pack Studio service (§7.1), the Phase 2 rule types (§7.9), verification layers 2–4 (§7.14) and Deep Cache (§7.7).
-8. **Splitting WP-SK-05.** It bundles the Skills page (Phase 2) with Skill Studio, permission diffs and usage signals (Phase 3). Splitting it lets the M2 part close.
+8. **Splitting WP-SK-05.** It bundles the Skills page (Phase 2) with Skill Studio, permission diffs and usage signals (Phase 3). Splitting it lets the M2 part close. **Decided by the owner on 2026-12-18:** split. WP-SK-05 builds `/admin/skills` and `/admin/skills/[skillId]`; Skill Studio, permission diffs and usage signals become a Phase 3 package, planned, whose id R1 assigns.
 9. **Knowledge at M1.** Assumed needed because chat answers cite documents. **Decided by the owner on 2026-12-18:** Knowledge stays in M1, and `/knowledge` replaces the workspace's knowledge. Whether today's demo script uses it is unverified: the script isn't in the repository, and the pitch demo's screens include no knowledge screen.
 10. **The pack approver's signature.** Proposed to use the sign-off panel's typed `approve`; confirm.
 11. **`/ui` in the appliance build (frontend owner).** Ship it, or strip it from production builds.

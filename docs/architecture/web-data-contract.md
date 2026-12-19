@@ -129,6 +129,22 @@ What the knowledge screens read ([WP-UI-09](frontend.md#wp-ui-09-part-1-collecti
 - **Ingest:** each step waits a moment at the source's pace, one change at a time. The scan hook flags a file holding the EICAR test file's marker; reading fails a binary kind that doesn't start with its format's header, and a text kind with no text.
 - **The ledger:** each stored file writes `file.write` (refs `file`, `size` and `content_type`, the content's hash as the output), as the file store does. Creating a collection writes nothing yet: its entry type is WP-KN-01's to name.
 
+## Skills
+
+What the Skills pages read ([WP-SK-05](frontend.md#wp-sk-05-part-1-installed-skills-on-the-fake)), on the fake until the skills service (WP-SK-01 to WP-SK-04) serves it:
+
+| Call | Returns | Used by |
+| --- | --- | --- |
+| `listInstalledSkills()` | a `SkillList`: each `InstalledSkill` (name, description, source: built-in, pack, organisation or third-party; version, the SHA-256 of its files, status: draft, approved or disabled; whom it's approved for, the organisation or groups by name; its `SkillPermissions`: the packs it needs with their risk tier, its scripts and the hosts it may reach; how many approvers it needs and who has approved it; who installed it and when), built-in first, then the rest newest first; and whether the signed-in person may approve (Skill Approver) | the Skills page (`/admin/skills`) |
+| `getInstalledSkill(id)` | a `SkillDetail`: the `InstalledSkill`, its `SKILL.md` as installed (untrusted, shown only once sanitised), its files with their sizes, the scan's findings (a flag for the approver to weigh, a note for information), its tests with their results, its versions with hashes and its ledger entries; or `undefined` | the skill's page (`/admin/skills/[skillId]`) |
+| `approveSkill(id, scope)` | the `InstalledSkill` and the `skill.approve` entry, once a Skill Approver approves a draft or disabled skill for the organisation or chosen groups (by id). A skill that needs a tier-3 pack, runs scripts or reaches the network needs two approvers: after the first it waits, and the second must be someone else and cover what the first did. A disabled skill starts its approvals again. Refused without Skill Approver, for an approved skill, with no group chosen, or for a group that doesn't exist | the Skills page's Approve |
+| `disableSkill(id)` | the `InstalledSkill`, disabled at once, and the `skill.disable` entry; a skill that isn't approved is refused | Disable |
+| `uninstallSkill(id)` | the `skill.uninstall` entry, the skill gone; a built-in skill or a pack's is refused, saying to disable it instead | Uninstall |
+
+- **The stand-ins:** two built-in skills, a third-party draft that runs a script and reaches the network (so it needs two approvers), and one the organisation added, now disabled. The format is a stand-in until WP-SK-01 and WP-SK-02 settle it: a `SKILL.md` whose front matter names the skill, then its instructions; its scripts are its files under `scripts/`. Hashes are worked out from the files, never written down.
+- **The ledger:** `skill.approve` (refs `skill`, `version` and `for`: `organisation` or the group ids; the skill's hash as the output), `skill.disable` and `skill.uninstall` (refs `skill` and `version`), in the ledger's skills group. The ledger doesn't define skill entries yet: the owner approved these names, with `skill.install`, as **proposed** (2026-12-18), for the skills service to settle.
+- **Who may do what:** approving needs Skill Approver. The fake checks nothing more; the real backend must enforce every rule here itself.
+
 ## Messages
 
 A `Message` is a user message or a response. A response carries its `runId`, its run's numbered `events` and `finished`. Everything the answer shows (the stage rail, the status line, tools, sources, sign-off and receipt) is derived from the events, so a reloaded chat looks the same as a live one. A direct reply (no agent chain) carries `direct`: its status line, the model and the time.
