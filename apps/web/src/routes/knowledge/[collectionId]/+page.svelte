@@ -1,11 +1,20 @@
 <script lang="ts">
   // A collection (web-screens.md, /knowledge/[collectionId]; WP-UI-09, part 3): who owns it, then
   // each document with its kind, size, hash prefix and ingest state until it can be cited, kept
-  // live while ingest runs. Uploading into it is part 4.
-  import { data as source, type CollectionView, type IngestState } from '$lib/data';
+  // live while ingest runs. Its owner or an Admin drops or chooses files (part 4), each followed
+  // on its own file card; the source decides in the end.
+  import {
+    data as source,
+    type CollectionDocument,
+    type CollectionView,
+    type FileInfo,
+    type IngestState,
+  } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import { ago } from '$lib/ui/ago';
+  import Button from '$lib/ui/components/Button.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
+  import FileCard from '$lib/ui/components/FileCard.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import LiveEgress from '$lib/ui/components/LiveEgress.svelte';
   import Skeleton from '$lib/ui/components/Skeleton.svelte';
@@ -53,6 +62,66 @@
   });
 
   const title = $derived(view?.collection.name ?? 'Knowledge');
+
+  // This visit's uploads, newest first: each file as chosen, then the document the source made of
+  // it (or the one it already holds with the same content), or why it refused it.
+  type Sent = {
+    key: number;
+    file: File;
+    document?: CollectionDocument;
+    duplicate?: boolean;
+    refused?: string;
+  };
+  let sent = $state<Sent[]>([]);
+  let picker = $state<HTMLInputElement>();
+  let dragging = $state(false);
+  let keys = 0;
+
+  async function send(collection: string, file: File) {
+    const key = keys++;
+    sent.unshift({ key, file });
+    // The upload as kept in `sent`, so a change to it shows.
+    const kept = () => sent.find((one) => one.key === key);
+    try {
+      const { document, duplicate } = await source.uploadDocument(collection, file);
+      Object.assign(kept() ?? {}, { document, duplicate });
+    } catch (error) {
+      Object.assign(kept() ?? {}, {
+        refused: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  function upload(files: FileList | null | undefined) {
+    const collection = view?.collection.id;
+    if (collection) for (const file of Array.from(files ?? [])) void send(collection, file);
+  }
+
+  // An upload's card: its document as the source has it now, once there is one.
+  function card(one: Sent): { file: FileInfo; note?: string } {
+    const doc = view?.documents.find((other) => other.id === one.document?.id) ?? one.document;
+    const dot = one.file.name.lastIndexOf('.');
+    const kind = doc?.kind ?? (dot > 0 ? one.file.name.slice(dot + 1).toLowerCase() : '');
+    const state = one.refused ? 'failed' : (doc?.state ?? 'uploading');
+    const file: FileInfo = {
+      name: one.file.name,
+      kind,
+      size: one.file.size,
+      hash: doc?.hash ?? '',
+      state: state === 'indexed' ? 'ready' : state,
+    };
+    if (one.refused) return { file, note: one.refused };
+    if (one.duplicate) return { file, note: `Already here as ${doc?.name}` };
+    return { file, note: state === 'indexed' ? 'Indexed' : doc?.reason };
+  }
+
+  // What a collection takes, as the source's limits say.
+  const takes = $derived.by(() => {
+    const kinds = view?.limits.kinds.map((kind) => kind.toUpperCase()) ?? [];
+    const named =
+      kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}` : kinds[0];
+    return view ? `${named}, up to ${fileSize(view.limits.maxBytes)} each` : '';
+  });
 </script>
 
 <svelte:head><title>{`${title} / ${m.app_name()}`}</title></svelte:head>
@@ -100,14 +169,70 @@
           <dd>{collection.lastIngest ? ago(collection.lastIngest) : 'Not yet'}</dd>
         </dl>
       </header>
-      {#if !view.documents.length}
-        <EmptyState
-          icon="file-text"
-          title="No documents yet"
-          detail={view.mayUpload
-            ? "Documents added here can be cited once they're indexed."
-            : "The collection's owner or an Admin can add documents."}
+      {#if view.mayUpload}
+        {#snippet uploadAction()}
+          <Button variant="primary" size="small" onclick={() => picker?.click()}>Upload</Button>
+        {/snippet}
+        <input
+          bind:this={picker}
+          type="file"
+          multiple
+          hidden
+          aria-label="Documents to upload"
+          accept={view.limits.kinds.map((kind) => `.${kind}`).join(',')}
+          onchange={(event) => {
+            upload(event.currentTarget.files);
+            event.currentTarget.value = '';
+          }}
         />
+        <div
+          class="drop"
+          class:dragging
+          role="group"
+          aria-label="Upload documents"
+          ondragover={(event) => {
+            event.preventDefault();
+            dragging = true;
+          }}
+          ondragleave={(event) => {
+            const inside = event.relatedTarget instanceof Node;
+            if (!inside || !event.currentTarget.contains(event.relatedTarget)) dragging = false;
+          }}
+          ondrop={(event) => {
+            event.preventDefault();
+            dragging = false;
+            upload(event.dataTransfer?.files);
+          }}
+        >
+          {#if !view.documents.length && !sent.length}
+            <EmptyState
+              icon="file-text"
+              title="No documents yet"
+              detail={`Drop files here, or upload them: ${takes}. Once indexed, answers can cite them.`}
+              action={uploadAction}
+            />
+          {:else}
+            <p class="prompt">Drop files here, or {@render uploadAction()}</p>
+            <p class="takes">{takes}.</p>
+          {/if}
+        </div>
+      {/if}
+      {#if sent.length}
+        <ul class="uploads" aria-label="Uploads" aria-live="polite">
+          {#each sent as one (one.key)}
+            {@const shown = card(one)}
+            <li><FileCard file={shown.file} note={shown.note} /></li>
+          {/each}
+        </ul>
+      {/if}
+      {#if !view.documents.length}
+        {#if !view.mayUpload}
+          <EmptyState
+            icon="file-text"
+            title="No documents yet"
+            detail="The collection's owner or an Admin can add documents."
+          />
+        {/if}
       {:else}
         <div class="scroll">
           <table>
@@ -196,10 +321,48 @@
     font-size: var(--text-small);
   }
 
-  .loading {
+  .loading,
+  .uploads {
     display: flex;
     flex-direction: column;
     gap: var(--spacing-2);
+  }
+
+  /* The upload area: a dashed box that takes dropped files, firmer while they are over it. */
+  .drop {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
+    padding: var(--spacing-3) var(--spacing-4);
+    border: 1px dashed var(--color-line-2);
+    border-radius: var(--radius-card);
+  }
+
+  .drop.dragging {
+    border-color: var(--color-ink-3);
+    background-color: var(--color-surface-sunken);
+  }
+
+  .prompt,
+  .takes {
+    margin: 0;
+  }
+
+  .prompt {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-2);
+  }
+
+  .takes {
+    color: var(--color-ink-3);
+    font-size: var(--text-small);
+  }
+
+  .uploads {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .failed,
