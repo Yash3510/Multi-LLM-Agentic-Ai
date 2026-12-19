@@ -48,6 +48,7 @@
     // The pack names its subject: the destination takes the working pack's word.
     { href: '/cases', label: working.pack?.vocabulary.subject.many ?? 'Cases', icon: 'subject' },
     { href: '/approvals', label: 'Approvals', icon: 'sign-off' },
+    { href: '/knowledge', label: 'Knowledge', icon: 'database' },
     { href: '/sovereignty', label: 'Sovereignty', icon: 'sovereignty' },
     { href: '/ledger', label: 'Ledger', icon: 'ledger' },
     { href: '/packs', label: 'Packs', icon: 'pack' },

@@ -1,9 +1,8 @@
 import { fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { data, FieldError, type Collection, type CollectionList, type User } from '$lib/data';
+import { data, FieldError, type Collection, type CollectionList } from '$lib/data';
 import Page from './+page.svelte';
 
-const asha: User = { id: 'u-asha', name: 'Asha Rao', email: 'asha@example.org', role: 'admin' };
 const twoMonths = new Date(Date.now() - 60 * 86_400_000);
 const reports: Collection = {
   id: 'batch-reports',
@@ -32,7 +31,8 @@ const watching = (...lists: CollectionList[]) =>
     for (const one of lists) yield one;
     await new Promise((stop) => signal?.addEventListener('abort', stop));
   });
-const page = () => render(Page, { props: { data: { user: asha, chats: [] }, params: {} } });
+// The page reads nothing from its load: everything comes from watching the list.
+const page = () => render(Page);
 
 describe('the collections page', () => {
   afterEach(() => vi.restoreAllMocks());
