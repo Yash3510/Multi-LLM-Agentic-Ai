@@ -1536,6 +1536,33 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 2. **Reviewer:** R3. **Size:** one branch, about 510 changed lines with its tests, docs and log; the page's styles are a third of it.
 
+### WP-UI-09, part 4: uploads and their file cards
+
+**Built** on `wp/WP-UI-09-uploads`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-uploads.md)), stacked on [part 3](#wp-ui-09-part-3-a-collections-page).
+
+**Goal:** a collection's owner or an Admin uploads documents and watches each one through ingest until it can be cited (web-screens.md, `/knowledge/[collectionId]`).
+
+**Interface:**
+
+- The upload area, for the collection's owner or an Admin: a dashed box that takes dropped files, with Upload opening the file picker (several files at once, of the kinds the source's limits allow), and what a collection takes, from those limits. With no documents, it holds the empty state, Upload its one action.
+- Each file sent gets a file card, newest first, in a list that screen readers follow politely: Uploading…, then its document's state as the watch reports it (Scanning…, Reading…, Indexed), with the hash prefix once known. A refusal (kind, size, permission) or a failed ingest (the malware scan's flag, a file that can't be read) says why on its card. Content the collection already holds is recognised by its hash: "Already here as" the document that holds it.
+- `FileCard` takes an optional note after the state, and leaves the hash out until it is known.
+
+**Acceptance tests:**
+
+- Vitest (`collection.test.ts`, five more): a dropped file's card followed to Indexed, with its hash prefix; a refusal on its card, and what a collection takes; a re-upload recognised; Upload only for the owner or an Admin; Upload as the empty state's one action, opening the picker. `file-card.test.ts`, one more: the note, and no hash until it is known.
+- Playwright (`e2e/knowledge.spec.ts`, one more): a text file uploaded into Batch reports reaches Indexed on its card and in the table, and the same content again is "Already here as" it.
+
+**Ledger:** nothing new; the fake writes a `file.write` entry for each document it keeps ([part 1](#wp-ui-09-part-1-collections-and-their-ingest-on-the-fake)). **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/knowledge/[collectionId]/` (`+page.svelte`, `collection.test.ts`), `apps/web/src/lib/ui/components/` (`FileCard.svelte`, `file-card.test.ts`), `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far), the [design system](design-system.md) (the file card's note, the upload area) and a work-log entry.
+
+**Out of scope:** progress within one large file (the fake takes a file at once); cancelling an upload; removing a document; classification (M2).
+
+**Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 420 changed lines with its tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
