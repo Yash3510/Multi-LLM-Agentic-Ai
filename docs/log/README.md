@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-19 | [apps/web: a collection's page](2026/12/2026-12-19-wp-wp-ui-09-collection-page.md) | WP-UI-09 (part 3) |
 | 2026-12-19 | [apps/web: the collections page](2026/12/2026-12-19-wp-wp-ui-09-collections-page.md) | WP-UI-09 (part 2) |
 | 2026-12-18 | [apps/web: collections and their ingest on the fake](2026/12/2026-12-18-wp-wp-ui-09-collections-data.md) | WP-UI-09 (part 1) |
 | 2026-12-18 | [docs: the state after the screens batch](2026/12/2026-12-18-docs-state-after-the-screens-batch.md) | — |
