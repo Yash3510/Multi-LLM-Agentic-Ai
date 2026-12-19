@@ -1563,6 +1563,36 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 410 changed lines with its tests, docs and log.
 
+### WP-UI-09, part 5: the workspace loses its knowledge
+
+**Built** on `wp/WP-UI-09-remove-workspace-knowledge`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-remove-workspace-knowledge.md)), stacked on [part 4](#wp-ui-09-part-4-uploads-and-their-file-cards). The owner's decision (2026-12-18): `/knowledge` replaces the workspace's knowledge, and the old addresses go there.
+
+**Goal:** one place for knowledge. The workspace keeps Models, Prompts, Skills and Tools.
+
+**Interface:**
+
+- `/workspace/knowledge`, `/workspace/knowledge/create` and `/workspace/knowledge/[id]` redirect to `/knowledge`, before anything is read.
+- The workspace's tab row has four tabs, and `workspaceCounts()` no longer counts knowledge bases.
+- The model editor's Knowledge picker lists the collections (`listCollections()`) by name and description, and the admin access preview names them as the knowledge a person can reach.
+- Removed: the knowledge base types (`KnowledgeBase`, `KnowledgeDocument`, `KnowledgeFolder`, `ContentQuery`) and their fourteen calls, from `listKnowledge` to `resetKnowledge`, with the fake's bases, folders and documents; the components only they used (`KnowledgeList`, `KnowledgeRow`, `KnowledgeDetail`, `ContentRow`, `CreateKnowledgeDialog`, `NewDirectoryDialog`, `TextComposer`, `AccessPanel`); and `lib/ui/knowledge.ts` down to `fileSize`, which the file card and a collection's documents table use.
+- Kept: the groups' Knowledge permission switches, an admin setting for the server's knowledge.
+
+**Acceptance tests:**
+
+- Vitest: `workspace.test.ts` (four tabs with their counts) and `fake.test.ts` (the counts without knowledge bases; the model editor's data offers the collections; the access preview names them).
+- Playwright (`e2e/knowledge.spec.ts`, two more): the three old addresses land on `/knowledge`; the model editor's Select Knowledge offers Batch reports and Plant notes.
+- The tests of the removed code go with it: the three knowledge component suites, the fake's eight knowledge tests and the knowledge row text's three. What they tested no longer exists, so no check is weakened.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/workspace/` (`+layout.svelte`, `[tab]/`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/src/lib/ui/` (`knowledge.ts`, `knowledge.test.ts`, `components/WorkspaceTabs.svelte`, `components/workspace.test.ts`, and the removed components and tests), `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far), the design system (the file card's size) and a work-log entry.
+
+**Out of scope:** the workspace's Skills tab (WP-SK-05 replaces it); the icons only the removed screens drew, which stay in the generated icon set.
+
+**Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 3,200 changed lines, nearly all of them removed code.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:

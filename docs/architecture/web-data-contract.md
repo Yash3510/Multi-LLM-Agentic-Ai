@@ -28,7 +28,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `getDefaultPermissions()` / `saveDefaultPermissions(p)` | the permissions everyone with the user role has, as stored; missing keys fall back to built-in defaults (`lib/ui/permissions.ts`); the chat key `tool_settings` maps to the API's per-tool settings permission | the default permissions editor |
 | `leaderboard()` / `listFeedback()` / `deleteFeedback(id)` / `restoreFeedback(id)` / `modelActivity(model, days)` | model standings (`LeaderboardEntry`: Elo rating, wins, losses, top tags), feedback records (`Feedback`: result won/draw/lost, detailed rating, reason, comment, tags, prompt and response), and a model's wins and losses per day (0 days = all time); a delete can be undone in the same session | the admin Evaluations pages |
 | `listFunctions()` / `getFunction(id)` | server-side functions (`ServerFunction`: type pipe/filter/action/event, version, description, code, enabled, global, owner), read only in this build; saving, enabling and running wait for the 4CE server | the admin Functions pages |
-| `previewAccess(id)` | what a person (or group) can reach, by name: groups, models, knowledge, tools | the admin access preview |
+| `previewAccess(id)` | what a person (or group) can reach, by name: groups, models, knowledge (the collections), tools | the admin access preview |
 | `getAdminSettings(panel)` / `saveAdminSettings(panel, values)` | an admin settings panel's stored values by key, merged on save (unset keys use the panel's defaults in `lib/ui/admin-panels.ts`); logged | the admin settings tabs |
 | `exportAdminData(kind)` / `importAdminConfig(config)` | admin exports (config and chats as JSON, users as CSV; the database file only where supported) and a config import that returns the previous config for undo; each logged | the admin Database tab |
 | `adminMaintenance(task)` | Documents' Danger Zone: reset uploads, reset vectors (both permanent) or reindex; logged | the admin Documents tab |
@@ -57,7 +57,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `setPackActive(id, active)` | the `Pack` switched and the ledger entry written (`pack.activate` or `pack.deactivate`). Activating one without its approver's signature, with a failing test or with a needed pack inactive is refused, saying why | the pack registry's Activate and Deactivate |
 | `getWorkingPack()` | the working `Pack`, whose `vocabulary` (for now its word for the subject) the screens use | the pack switcher, the shell |
 | `setWorkingPack(id)` | the `Pack` made the working pack; one that isn't active is refused | the pack switcher |
-| `listCollections()` / `watchCollections(signal?)` | a `CollectionList`: the `Collection`s the person may read, newest first (id, name, description, how many documents are indexed and how many are still in ingest, when a document last finished ingest, the owner), and whether they may create one (an Admin or a collection's owner). Watching gives the list now, then again after each change, until the signal aborts | the collections page (`/knowledge`) |
+| `listCollections()` / `watchCollections(signal?)` | a `CollectionList`: the `Collection`s the person may read, newest first (id, name, description, how many documents are indexed and how many are still in ingest, when a document last finished ingest, the owner), and whether they may create one (an Admin or a collection's owner). Watching gives the list now, then again after each change, until the signal aborts | the collections page (`/knowledge`) and the model editor's Knowledge picker |
 | `createCollection({name, description})` | the `Collection` made, owned by the signed-in person. A blank name is a `FieldError`; a person who is neither an Admin nor an owner is refused | the New collection dialog |
 | `watchCollection(id, signal?)` | a `CollectionView`: the `Collection`, its `CollectionDocument`s newest first (name, kind, size, content hash, `IngestState` and a failure's reason, when it was added and by whom), the `UploadLimits` (file types and largest size) and whether the person may upload (its owner or an Admin); then again after each change, until the signal aborts. `undefined`, once, for a collection that doesn't exist | the collection page (`/knowledge/[collectionId]`) |
 | `uploadDocument(collection, file)` | an `Upload`: the new document, `uploading`, which then moves through ingest on its own: `scanning`, `parsing`, then `indexed`, or `failed` with the reason. Content the collection already holds, by its SHA-256, isn't added again: the document holding it comes back as a duplicate. A type or size outside the limits, or a person who isn't the owner or an Admin, is refused, saying why. Each stored file writes `file.write` | the collection page's upload area |
@@ -103,19 +103,9 @@ The person's Stop button cancels the run. Leaving the chat aborts the follow onl
 
 | Call | Returns | Used by |
 | --- | --- | --- |
-| `workspaceCounts()` | how many models, knowledge bases, prompts, skills and tools the person can see | the workspace tabs |
+| `workspaceCounts()` | how many models, prompts, skills and tools the person can see | the workspace tabs |
 | `listModels()` | `WorkspaceModel[]`: id, name, base model, description, updated time, owner, and whether it is enabled, hidden and writable by the person | the workspace Models list |
 | `listBaseModels()` | `WorkspaceItem[]` (id, name): the models a custom model can build on | the model editor's Base Model picker |
-| `listKnowledge()` | `KnowledgeBase[]`: id, name, description, updated time, owner, file count (when known), whether the person may change it, and its source (`local`, or `connected` with provider, source name and auth mode) | the Knowledge list and the model editor's Knowledge picker |
-| `createKnowledge(name, description)` | creates a private knowledge base and returns it | the create-knowledge dialog |
-| `deleteKnowledge(id)` | deletes a knowledge base | the Knowledge list's row menu |
-| `getKnowledge(id)` / `updateKnowledge(id, {name, description})` | one knowledge base (undefined when missing); saves its name and description | the knowledge detail header (saved a second after typing stops) |
-| `listContents(base, {folder, query, content, sort, direction})` | one folder's `KnowledgeFolder[]` and `KnowledgeDocument[]` (folders first) and the total; `query` matches names, and the extracted text too when `content` is set | the knowledge detail list |
-| `getDocumentText(id)` / `saveDocumentText(id, text)` | a document's extracted text, the text retrieval indexes; saving replaces it | the document sheet |
-| `addDocument(base, {name, text, size?, folder?})` | adds a document from typed text or an uploaded file's extracted text | Add text content, Upload files |
-| `removeDocument(base, id)` | removes a document from this base only; the stored file stays | a document's Delete |
-| `createFolder(base, name, parent?)`, `renameItem(base, id, name)`, `deleteFolder(base, id, {contents})` | folders: create inside the open folder, rename a folder or document, delete a folder with its contents or move them up to its parent | the knowledge detail |
-| `resetKnowledge(base)` | removes every document and folder from the base | Reset |
 | `listPrompts()` / `getPrompt(id)` | `Prompt`: id, name, command (no slash), live text, tags, on/off, updated time, owner, whether the person may change it, and the live version's id | the Prompts list and prompt page |
 | `createPrompt({name, command, content, tags})` | creates a prompt whose first version is live | the create-prompt dialog, clone and JSON import |
 | `updatePrompt(id, {name, command, tags})`, `setPromptActive(id, active)`, `deletePrompt(id)` | rename, switch on or off, delete | the prompt page and list |
@@ -126,6 +116,8 @@ The person's Stop button cancels the run. Leaving the chat aborts the follow onl
 | `listSkills()` | `Skill[]`: id, name, description, instructions, on/off, updated time, owner, whether the person may change it; the model editor's picker shows only the switched-on ones | the Skills list and the model editor's Skills picker |
 | `getSkill(id)`, `createSkill({id, name, description, instructions})`, `updateSkill(id, {name, description, instructions})`, `setSkillActive(id, active)`, `deleteSkill(id)` | one skill; create (switched on; rejects a taken id); change its text without touching on/off; switch it; delete it | the skill editor and Skills list |
 | `saveModel(record)` | creates a custom model from `ModelRecord` (id, name, base, params, meta; empty values left out) and returns it as a `WorkspaceModel`; rejects with a message naming the id when it is taken | the model editor's Save & Create |
+
+The workspace's own knowledge bases are gone ([WP-UI-09, part 5](frontend.md#wp-ui-09-part-5-the-workspace-loses-its-knowledge)): knowledge is the collections below, and the model editor's Knowledge picker lists `listCollections()`.
 
 ## Collections
 
