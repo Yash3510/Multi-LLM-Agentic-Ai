@@ -1476,7 +1476,7 @@ just web-dev                                   # the web app on http://localhost
 - deleting or re-reading a document;
 - a document's own page (later, WP-UI-25).
 
-**Depends on:** `4ce-core` at `3536a078`. **Reviewer:** R3. **Size:** one branch, about 560 changed lines with its tests and docs.
+**Depends on:** `4ce-core` at `3536a078`. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests and docs.
 
 ## When `apps/web` lands on `4ce-core`
 

@@ -65,4 +65,4 @@ The full `just check` of this branch's tip is recorded in part 2's entry, as the
 - Creating a collection writes no ledger entry on the fake; WP-KN-01 names its type.
 - The limits (types, 50 MB) are stand-ins until the server sets them.
 - A document can't be deleted or read again; neither is in M1's plan for this screen.
-- About 560 changed lines with tests and docs, over the 400-line guide: the calls, the ingest steps and their tests make one unit.
+- About 600 changed lines with tests and docs, over the 400-line guide: the calls, the ingest steps and their tests make one unit.
