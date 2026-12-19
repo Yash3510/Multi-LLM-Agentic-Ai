@@ -4,17 +4,13 @@ import ModelRow from './ModelRow.svelte';
 import WorkspaceTabs from './WorkspaceTabs.svelte';
 
 describe('WorkspaceTabs', () => {
-  it('lists the five tabs in order with their counts and marks the current one', () => {
+  it('lists the four tabs in order with their counts and marks the current one', () => {
     const { getAllByRole } = render(WorkspaceTabs, {
-      props: {
-        current: 'models',
-        counts: { models: 0, knowledge: 3, prompts: 0, skills: 0, tools: 1200 },
-      },
+      props: { current: 'models', counts: { models: 0, prompts: 0, skills: 0, tools: 1200 } },
     });
     const links = getAllByRole('link');
     expect(links.map((link) => link.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Models 0',
-      'Knowledge 3',
       'Prompts 0',
       'Skills 0',
       'Tools 1.2K',

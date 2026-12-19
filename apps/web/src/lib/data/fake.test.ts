@@ -484,26 +484,20 @@ describe('fake source', () => {
 describe('fake workspace', () => {
   it('counts each workspace tab and lists models', async () => {
     const source = createFakeSource({ pace: 0 });
-    expect(await source.workspaceCounts()).toEqual({
-      models: 0,
-      knowledge: 3,
-      prompts: 0,
-      skills: 0,
-      tools: 7,
-    });
+    expect(await source.workspaceCounts()).toEqual({ models: 0, prompts: 0, skills: 0, tools: 7 });
     expect(await source.listModels()).toEqual([]);
   });
 });
 
 describe('fake model editor data', () => {
-  it('offers the base models, knowledge, tools and skills the capture account has', async () => {
+  it('offers the base models, collections, tools and skills the capture account has', async () => {
     const source = createFakeSource({ pace: 0 });
     expect((await source.listBaseModels()).map((model) => model.name)).toEqual([
       '4CE / TONY (Orchestrator)',
       'qwen/qwen3-vl-4b',
       'qwen/qwen3-1.7b',
     ]);
-    expect(await source.listKnowledge()).toHaveLength(3);
+    expect((await source.listCollections()).collections).toHaveLength(2);
     expect(await source.listTools()).toHaveLength(7);
     expect(await source.listSkills()).toEqual([]);
   });
@@ -876,12 +870,12 @@ describe('fake admin people', () => {
 });
 
 describe('fake access preview', () => {
-  it('lists the models, knowledge and tools a person can reach', async () => {
+  it('lists the models, collections and tools a person can reach', async () => {
     const source = createFakeSource({ pace: 0 });
     const preview = await source.previewAccess('u-admin');
     expect(preview.groups).toEqual([]);
     expect(preview.models.length).toBeGreaterThan(0);
-    expect(preview.knowledge.length).toBe((await source.listKnowledge()).length);
+    expect(preview.knowledge).toEqual(['Batch reports', 'Plant notes']);
     expect(preview.tools.length).toBe((await source.listTools()).length);
   });
 });
