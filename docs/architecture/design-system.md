@@ -3,7 +3,7 @@ title: Design system
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-16
+updated: 2026-12-19
 covers:
   - apps/web/src/lib/ui/
 tags: [4ce, architecture, frontend]
@@ -379,6 +379,7 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
 | Deliverables       | `file-*`                  |
 | Signature verified | `seal-check`              |
 | Sovereignty        | `globe-simple-x`          |
+| Knowledge          | `database`                |
 
 **Rules:**
 
@@ -404,6 +405,7 @@ The audit sheet (`/runs/[runId]/audit`) follows these rules: on screen a preview
 - **The evidence-pack export** is a dialog from the receipt's Export evidence pack label (the `evidence-pack` glyph): what the zip holds as label and value, with hashes short, then its classification and size, and one Export. Once exported, the zip's file card and its ledger entry; a denial is `stop`, naming the policy.
 - **The ledger** opens with the chain's state: `ok` when intact (with the latest checkpoint), `stop` when broken (an alert), `caution` when it couldn't be checked. The entries are a compact table with hashes short and the previous one linking to the entry before; a sealed entry carries the `signature-verified` glyph, and a broken entry's row is `stop`. A row opens inline to its full hashes in groups of four and its refs. The shell's Ledger destination takes the `ledger` glyph.
 - **The approval queue** lists approvals at comfortable density (40 px rows): the run's question as a link, with its subject under it in `ink-3`; the gate role in the words of the pack the run was asked under, whichever pack is working. All, For me to decide and I asked for are a segmented control, as the case list's filter is. With nothing waiting, the page names the roles it checked. The shell's Approvals destination takes the `sign-off` glyph.
+- **The collections list** (Knowledge) reads like the pack registry: a list at default density with the `database` glyph by each name, the documents still in ingest after the count in `ink-3`, the last ingest as an age, and the owner. New collection is the one primary action, offered only to an Admin or an owner; it opens a small dialog of a name and a description. The shell's Knowledge destination takes the `database` glyph.
 - **The role names** (People's Role names tab): a read-only list at default density, a row per core role and a column per active pack. A pack's own name is in ink; a core name it keeps is in `ink-3`.
 - **The sovereignty view, large** (the Sovereignty page): the external connection count with the `sovereignty` glyph at title size, then the canary's result (`ok` when blocked, `stop` when it reached out) and the last sample's time. A count the monitor couldn't take is the dashed "Could not check", never zero. A connector switched on is `caution`, with where it may reach. The facts stay live: a store asks every 3 seconds while anything shows them and the tab is in view, and at once when the tab shows again; the egress pill in each top bar takes its count from it (`LiveEgress`), and the receipt's external-calls label is the compact view, with the `sovereignty` glyph, opening the page.
 - **The generator** (`tools/icons`, run as `just icons`) builds every icon component. It rejects any filter, gradient, mask, transform or opacity other than 0.2, and draws a contact sheet at 16, 20, 24 and 32 px next to Phosphor neighbours.

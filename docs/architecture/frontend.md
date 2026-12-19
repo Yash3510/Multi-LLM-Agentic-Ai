@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-18
+updated: 2026-12-19
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1477,6 +1477,35 @@ just web-dev                                   # the web app on http://localhost
 - a document's own page (later, WP-UI-25).
 
 **Depends on:** `4ce-core` at `3536a078`. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests and docs.
+
+### WP-UI-09, part 2: the collections page
+
+**Built** on `wp/WP-UI-09-collections-page`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-collections-page.md)), stacked on [part 1](#wp-ui-09-part-1-collections-and-their-ingest-on-the-fake). The owner settled web-screens.md's open question 9 on 2026-12-18: Knowledge stays in M1.
+
+**Goal:** the document collections a person may read, so they know what answers can draw on (web-screens.md, `/knowledge`).
+
+**Interface:**
+
+- `/knowledge` (`+page.svelte`): the page watches `watchCollections`, so it draws at once with skeleton rows, shows the list when it comes, keeps it live while ingest runs, and shows the source's refusal if it doesn't load.
+- A table at default density: each collection's name with the `database` glyph, its documents (with those still in ingest after the count), its last ingest as an age ("Not yet" before any), and its owner. Classification is M2.
+- New collection, for an Admin or a collection's owner: a small dialog of a name and a description. A refused name shows on its field; any other refusal under the fields. The list takes the new collection from the watch.
+- With no collections, the empty state, its one action New collection for those who may create one.
+- The shell's Knowledge destination, after Approvals as web-screens.md lists the navigation, with the `database` glyph.
+
+**Acceptance tests:**
+
+- Vitest (`routes/knowledge/knowledge.test.ts`, six): the columns; the documents in ingest and a count changing live; New collection only for a person who may create one; the empty state's one action; creating from the dialog, with a refused name on its field; skeleton rows, then the refusal.
+- Playwright (`e2e/knowledge.spec.ts`): the shell's Knowledge opens the collections, and a collection made from New collection joins the list first.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/knowledge/` (`+page.svelte`, `knowledge.test.ts`), `apps/web/src/lib/ui/components/AppShell.svelte`, `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far, question 9 decided), the [design system](design-system.md) (the collections list, the `database` glyph) and a work-log entry.
+
+**Out of scope:** opening a collection (part 3); classification (M2); sorting and filters, as a person reads only a few collections.
+
+**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 380 changed lines with its tests and docs.
 
 ## When `apps/web` lands on `4ce-core`
 

@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-16
+updated: 2026-12-19
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -521,6 +521,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Depends on:** WP-KN-01; classification (§7.5) and row-level security at M2, which have no WP id in §12.
 - **States:** empty: no collections yet; one action: New collection. loading: skeleton rows. error: failed to load. live: a collection's count changes while ingest runs. decided: n/a.
 - **Milestone:** M1. **Demo step:** —. **Tablet:** no.
+- **Built so far** ([WP-UI-09, part 2](frontend.md#wp-ui-09-part-2-the-collections-page)), on the fake source: the collections as a table at default density (name, documents with those still in ingest, last ingest as an age, owner), kept live while ingest runs; New collection for an Admin or a collection's owner, a refused name shown on its field; the empty state with its one action; skeleton rows while loading and the refusal when the list doesn't load; the shell's Knowledge destination. Not yet: classification (M2), each name opening its collection (part 3).
 
 ### `/knowledge/[collectionId]`: Collection and upload
 
@@ -807,7 +808,7 @@ For R1 unless marked otherwise. This page states its assumption for each; changi
 6. **Rail nodes (frontend owner).** The rail is labelled with the six run roles, but the default workflow (§7.11) also has deterministic, execute and release stages with no role. How those appear is settled on `/ui/motion` before the rail is built.
 7. **Backend work without a WP id in §12** that M2 screens depend on: the policy engine (§7.4), classification (§7.5), QR codes and the evidence-pack export with its verifier (§7.16), the Pack Studio service (§7.1), the Phase 2 rule types (§7.9), verification layers 2–4 (§7.14) and Deep Cache (§7.7).
 8. **Splitting WP-SK-05.** It bundles the Skills page (Phase 2) with Skill Studio, permission diffs and usage signals (Phase 3). Splitting it lets the M2 part close.
-9. **Knowledge at M1.** Assumed needed because chat answers cite documents; confirm against today's demo script.
+9. **Knowledge at M1.** Assumed needed because chat answers cite documents. **Decided by the owner on 2026-12-18:** Knowledge stays in M1, and `/knowledge` replaces the workspace's knowledge. Whether today's demo script uses it is unverified: the script isn't in the repository, and the pitch demo's screens include no knowledge screen.
 10. **The pack approver's signature.** Proposed to use the sign-off panel's typed `approve`; confirm.
 11. **`/ui` in the appliance build (frontend owner).** Ship it, or strip it from production builds.
 12. **Who may read the notices.** §2.7 puts the page in the admin; this page proposes that anyone signed in can read it.
