@@ -1439,7 +1439,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-09, part 1: collections and their ingest on the fake
 
-**Built** on `wp/WP-UI-09-collections-data`, with no pull request ([log](../log/2026/12/2026-12-18-wp-wp-ui-09-collections-data.md)), off `4ce-core` at `3536a078`. Step 9 of the build order, Knowledge. The owner approved the plan on 2026-12-18 ("Yes to all"): `/knowledge` replaces the workspace's knowledge, and Knowledge stays in M1. Part 2 is the collections page, part 3 the collection and its uploads, part 4 removes the workspace's knowledge.
+**Built** on `wp/WP-UI-09-collections-data`, with no pull request ([log](../log/2026/12/2026-12-18-wp-wp-ui-09-collections-data.md)), off `4ce-core` at `3536a078`. Step 9 of the build order, Knowledge. The owner approved the plan on 2026-12-18 ("Yes to all"): `/knowledge` replaces the workspace's knowledge, and Knowledge stays in M1. Part 2 is the collections page, part 3 a collection's page, part 4 its uploads, and part 5 removes the workspace's knowledge.
 
 **Goal:** the data the knowledge screens read (web-screens.md, `/knowledge` and `/knowledge/[collectionId]`), on the fake until the server's ingest (WP-KN-01 to WP-KN-03) serves it.
 
@@ -1505,7 +1505,36 @@ just web-dev                                   # the web app on http://localhost
 
 **Out of scope:** opening a collection (part 3); classification (M2); sorting and filters, as a person reads only a few collections.
 
-**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 380 changed lines with its tests and docs.
+**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 450 changed lines with its tests, docs and log.
+
+### WP-UI-09, part 3: a collection's page
+
+**Built** on `wp/WP-UI-09-collection-page`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-collection-page.md)), stacked on [part 2](#wp-ui-09-part-2-the-collections-page).
+
+**Goal:** one collection's documents, each followed through ingest until it can be cited (web-screens.md, `/knowledge/[collectionId]`), read-only until uploads come in part 4.
+
+**Interface:**
+
+- `/knowledge/[collectionId]` (`+page.svelte`): the page watches `watchCollection` for the id in its address, so it draws at once with skeleton rows, keeps each document's state live while ingest runs, and shows the source's refusal if it doesn't load. A collection the source doesn't have shows "Collection not found".
+- The header: the name, the description, then the owner, the documents (with those still in ingest) and the last ingest as label and value. Back to Knowledge sits above it.
+- A table at default density: each document's name, its kind as the file card's neutral type tag, its size and hash prefix as the file card writes them, its ingest state (a failed one in `stop` with the reason), when it was added and by whom. Classification is M2.
+- With no documents, "No documents yet"; it says who may add them to a person who may not.
+- On `/knowledge`, each collection's name opens it, and a collection made from New collection opens at once.
+
+**Acceptance tests:**
+
+- Vitest (`routes/knowledge/[collectionId]/collection.test.ts`, five): the header and a document's columns, with Back to Knowledge; a document followed from scanning to failed with its reason; no documents yet; a collection that doesn't exist; skeleton rows, then the refusal. In `knowledge.test.ts`, two more: each name links to its collection, and Create opens the new collection.
+- Playwright (`e2e/knowledge.spec.ts`, two): the shell's Knowledge opens the collections and Batch reports opens from its name, with its indexed report; New collection opens the new collection, empty, and back on Knowledge it heads the list.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/knowledge/` (`+page.svelte`, `knowledge.test.ts`, and `[collectionId]/` with `+page.svelte` and `collection.test.ts`), `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far for both pages) and a work-log entry.
+
+**Out of scope:** uploading, the file cards and the empty state's Upload (part 4); classification (M2); a document's own page (later, WP-UI-25).
+
+**Depends on:** part 2. **Reviewer:** R3. **Size:** one branch, about 510 changed lines with its tests, docs and log; the page's styles are a third of it.
 
 ## When `apps/web` lands on `4ce-core`
 

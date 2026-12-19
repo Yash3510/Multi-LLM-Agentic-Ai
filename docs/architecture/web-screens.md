@@ -521,7 +521,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Depends on:** WP-KN-01; classification (§7.5) and row-level security at M2, which have no WP id in §12.
 - **States:** empty: no collections yet; one action: New collection. loading: skeleton rows. error: failed to load. live: a collection's count changes while ingest runs. decided: n/a.
 - **Milestone:** M1. **Demo step:** —. **Tablet:** no.
-- **Built so far** ([WP-UI-09, part 2](frontend.md#wp-ui-09-part-2-the-collections-page)), on the fake source: the collections as a table at default density (name, documents with those still in ingest, last ingest as an age, owner), kept live while ingest runs; New collection for an Admin or a collection's owner, a refused name shown on its field; the empty state with its one action; skeleton rows while loading and the refusal when the list doesn't load; the shell's Knowledge destination. Not yet: classification (M2), each name opening its collection (part 3).
+- **Built so far** ([WP-UI-09, part 2](frontend.md#wp-ui-09-part-2-the-collections-page)), on the fake source: the collections as a table at default density (name, documents with those still in ingest, last ingest as an age, owner), kept live while ingest runs; New collection for an Admin or a collection's owner, a refused name shown on its field; the empty state with its one action; skeleton rows while loading and the refusal when the list doesn't load; the shell's Knowledge destination. Each name opens its collection, and a new collection opens at once ([part 3](frontend.md#wp-ui-09-part-3-a-collections-page)). Not yet: classification (M2).
 
 ### `/knowledge/[collectionId]`: Collection and upload
 
@@ -537,6 +537,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - live: files moving through ingest, one state change at a time per card.
   - decided: indexed documents; a re-upload of the same content is recognised by its hash.
 - **Milestone:** M1; classification controls at M2. **Demo step:** —. **Tablet:** no.
+- **Built so far** ([WP-UI-09, part 3](frontend.md#wp-ui-09-part-3-a-collections-page)), on the fake source: the collection's name, description, owner, documents and last ingest; its documents as a table at default density (name, kind, size, hash prefix, ingest state with a failure's reason, added, added by), each state kept live while ingest runs; no documents yet; a collection that doesn't exist; skeleton rows while loading and the refusal when it doesn't load; Back to Knowledge. Not yet: the upload area, file cards and the empty state's Upload (part 4), classification (M2).
 
 ### `/knowledge/[collectionId]/[documentId]`: Document detail (later)
 
