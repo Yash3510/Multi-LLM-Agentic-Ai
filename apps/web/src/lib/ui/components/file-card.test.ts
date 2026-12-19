@@ -20,6 +20,15 @@ describe('FileCard', () => {
     expect(text).not.toContain('Scanning');
   });
 
+  it('adds a note after the state, and leaves out a hash not known yet', () => {
+    const { container } = render(FileCard, {
+      props: { file: { ...file, hash: '', state: 'failed' }, note: 'Files can be up to 50 MB.' },
+    });
+    expect(container.textContent).toContain('Failed');
+    expect(container.textContent).toContain('Files can be up to 50 MB.');
+    expect(container.querySelector('code')).toBeNull();
+  });
+
   it('says the state of a file that is not ready yet', () => {
     const { container } = render(FileCard, { props: { file: { ...file, state: 'scanning' } } });
     expect(container.textContent).toContain('Scanning');

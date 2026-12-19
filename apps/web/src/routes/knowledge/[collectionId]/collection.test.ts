@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { data, type CollectionDocument, type CollectionView } from '$lib/data';
 import Page from './+page.svelte';
@@ -37,6 +37,25 @@ const watching = (...views: (CollectionView | undefined)[]) =>
   });
 const page = (collectionId = 'batch-reports') =>
   render(Page, { props: { data: { user: undefined, chats: [] }, params: { collectionId } } });
+// The file picker behind Upload.
+const picker = (container: HTMLElement) => {
+  const input = container.querySelector('input[type="file"]');
+  if (!(input instanceof HTMLInputElement)) throw new Error('There is no file picker.');
+  return input;
+};
+const weekly = new File(['%PDF-1.7 weekly checks'], 'Weekly checks.pdf', {
+  type: 'application/pdf',
+});
+const added: CollectionDocument = {
+  ...report,
+  id: 'document-1',
+  name: 'Weekly checks.pdf',
+  size: 22,
+  hash: '4be2a91c07d3',
+  state: 'uploading',
+  added: new Date(),
+  addedBy: 'Asha Rao',
+};
 
 describe("a collection's page", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -92,6 +111,73 @@ describe("a collection's page", () => {
     const { findByText, getByRole } = page('gone');
     expect(await findByText('Collection not found')).toBeTruthy();
     expect(getByRole('link', { name: 'Back to Knowledge' })).toBeTruthy();
+  });
+
+  it('uploads a dropped file, its card following ingest until it is indexed', async () => {
+    let next: (one: CollectionView) => void = () => {};
+    vi.spyOn(data, 'watchCollection').mockImplementation(async function* () {
+      yield view();
+      for (;;) yield await new Promise<CollectionView>((resolve) => (next = resolve));
+    });
+    const upload = vi
+      .spyOn(data, 'uploadDocument')
+      .mockResolvedValue({ document: added, duplicate: false });
+    const { findByText, getByRole } = page();
+    await fireEvent.drop(await findByText(/^Drop files here/), {
+      dataTransfer: { files: [weekly] },
+    });
+    expect(upload).toHaveBeenCalledWith('batch-reports', weekly);
+    const uploads = getByRole('list', { name: 'Uploads' });
+    await vi.waitFor(() => expect(uploads.textContent).toContain('Weekly checks.pdf'));
+    next(view({ documents: [{ ...added, state: 'scanning' }, report] }));
+    await vi.waitFor(() => expect(uploads.textContent).toContain('Scanning…'));
+    next(view({ documents: [{ ...added, state: 'indexed' }, report] }));
+    await vi.waitFor(() => expect(uploads.textContent).toContain('Indexed'));
+    expect(uploads.textContent).toContain('4be2a91c…');
+  });
+
+  it('takes files from the picker, and says on its card why one was refused', async () => {
+    watching(view());
+    vi.spyOn(data, 'uploadDocument').mockRejectedValue(new Error('Files can be up to 50 MB.'));
+    const { container, findByText, getByRole } = page();
+    expect(await findByText(/PDF and TXT, up to 50\.0 MB each/)).toBeTruthy();
+    await fireEvent.change(picker(container), { target: { files: [weekly] } });
+    const uploads = getByRole('list', { name: 'Uploads' });
+    await vi.waitFor(() => expect(uploads.textContent).toContain('Files can be up to 50 MB.'));
+    expect(uploads.textContent).toContain('Failed');
+  });
+
+  it('recognises a re-upload of the same content by its hash', async () => {
+    watching(view());
+    vi.spyOn(data, 'uploadDocument').mockResolvedValue({ document: report, duplicate: true });
+    const { container, findByRole, getByRole } = page();
+    await findByRole('button', { name: 'Upload' });
+    const copy = new File(['%PDF-1.7 Ratio: not measured.'], 'Copy.pdf');
+    await fireEvent.change(picker(container), { target: { files: [copy] } });
+    const uploads = getByRole('list', { name: 'Uploads' });
+    await vi.waitFor(() =>
+      expect(uploads.textContent).toContain('Already here as CASE-0142 first batch report.pdf'),
+    );
+  });
+
+  it("offers Upload only to the collection's owner or an Admin", async () => {
+    watching(view({ mayUpload: false }));
+    const { container, findByRole, queryByRole, queryByText } = page();
+    await findByRole('row', { name: /^CASE-0142 first batch report\.pdf/ });
+    expect(queryByRole('button', { name: 'Upload' })).toBeNull();
+    expect(queryByText(/^Drop files here/)).toBeNull();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it("makes Upload the empty state's one action, opening the file picker", async () => {
+    watching(view({ documents: [] }));
+    const pick = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const { findByText, getAllByRole } = page();
+    expect(await findByText('No documents yet')).toBeTruthy();
+    const actions = getAllByRole('button', { name: 'Upload' });
+    expect(actions).toHaveLength(1);
+    await fireEvent.click(actions[0]);
+    expect(pick).toHaveBeenCalled();
   });
 
   it("shows skeleton rows while it loads, then the refusal when it doesn't load", async () => {

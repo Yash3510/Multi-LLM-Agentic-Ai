@@ -1,6 +1,7 @@
 // Collections on the demo build (web-screens.md, /knowledge and /knowledge/[collectionId]): reached
 // from the shell, with the stand-in collections, each opening from its name; a collection made
-// from New collection opens at once, and joins the list first.
+// from New collection opens at once, and joins the list first; a file uploaded into one is
+// followed on its card until it is indexed, and the same content again is recognised.
 import { expect, test } from '@playwright/test';
 
 test("the shell's Knowledge opens the collections, and each opens from its name", async ({
@@ -31,4 +32,22 @@ test('New collection opens the new collection, which then heads the list', async
   await expect(page.getByText('No documents yet')).toBeVisible();
   await page.getByRole('link', { name: 'Back to Knowledge' }).click();
   await expect(page.getByRole('row').nth(1)).toContainText('Supplier audits');
+});
+
+test('a file uploaded is followed to Indexed, and the same content again is recognised', async ({
+  page,
+}) => {
+  await page.goto('/knowledge/batch-reports');
+  const file = {
+    name: 'Weekly checks.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Weekly checks of the line.'),
+  };
+  const picker = page.getByLabel('Documents to upload');
+  await picker.setInputFiles(file);
+  const uploads = page.getByRole('list', { name: 'Uploads' });
+  await expect(uploads).toContainText('Indexed');
+  await expect(page.getByRole('row', { name: /^Weekly checks\.txt/ })).toContainText('Indexed');
+  await picker.setInputFiles({ ...file, name: 'Copy.txt' });
+  await expect(uploads).toContainText('Already here as Weekly checks.txt');
 });
