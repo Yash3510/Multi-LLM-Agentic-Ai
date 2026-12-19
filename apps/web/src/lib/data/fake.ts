@@ -1212,12 +1212,12 @@ const SKILL_SEED: {
         text: skillMd(
           'Cite sources',
           'Answers from the documents a person may read, citing each one.',
-          'Answer only from the collections the person may read. After each claim, cite the document it came from. When no document supports an answer, say so.',
+          'Answer only from the collections the person may read. After each statement, cite the document it came from. When no document supports an answer, say so.',
         ),
       },
     ],
     findings: [],
-    tests: [{ name: 'Cites each claim', passed: true }],
+    tests: [{ name: 'Cites each statement', passed: true }],
   },
   {
     id: 'summarise-document',
