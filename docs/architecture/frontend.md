@@ -1561,7 +1561,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Out of scope:** progress within one large file (the fake takes a file at once); cancelling an upload; removing a document; classification (M2).
 
-**Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 420 changed lines with its tests, docs and log.
+**Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 410 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 
