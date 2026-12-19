@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { data, FieldError, type Collection, type CollectionList } from '$lib/data';
 import Page from './+page.svelte';
 
+vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+const { goto } = await import('$app/navigation');
+
 const twoMonths = new Date(Date.now() - 60 * 86_400_000);
 const reports: Collection = {
   id: 'batch-reports',
@@ -45,6 +48,13 @@ describe('the collections page', () => {
       expect(row.textContent).toContain(part);
   });
 
+  it('opens each collection from its name', async () => {
+    watching(list());
+    const { findByRole } = page();
+    const link = await findByRole('link', { name: 'Batch reports' });
+    expect(link.getAttribute('href')).toBe('/knowledge/batch-reports');
+  });
+
   it('shows the documents still in ingest, and the count as it changes', async () => {
     let next: (one: CollectionList) => void = () => {};
     vi.spyOn(data, 'watchCollections').mockImplementation(async function* () {
@@ -73,7 +83,7 @@ describe('the collections page', () => {
     expect(getByRole('button', { name: 'New collection' })).toBeTruthy();
   });
 
-  it('creates a collection from the dialog, a refused name shown on its field', async () => {
+  it('creates a collection from the dialog, a refused name shown on its field, then opens it', async () => {
     watching(list());
     const create = vi
       .spyOn(data, 'createCollection')
@@ -89,7 +99,8 @@ describe('the collections page', () => {
     });
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
     expect(create).toHaveBeenLastCalledWith({ name: 'Supplier audits', description: '' });
-    await vi.waitFor(() => expect(queryByRole('dialog')).toBeNull());
+    await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/knowledge/collection-1'));
+    expect(queryByRole('dialog')).toBeNull();
   });
 
   it("shows skeleton rows while the list loads, then the refusal when it doesn't load", async () => {
