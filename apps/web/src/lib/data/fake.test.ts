@@ -1471,6 +1471,193 @@ describe('fake approving a version', () => {
   });
 });
 
+describe('fake installed skills', () => {
+  // Asha starts as an Admin only; a Skill Approver is made in People.
+  const approver = async (source: DataSource) => {
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'skill-approver']);
+  };
+
+  it('lists the stand-in skills, built-in first, with what each may do', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const { skills, mayApprove } = await source.listInstalledSkills();
+    expect(mayApprove).toBe(false);
+    expect(
+      skills.map(({ id, source, version, status, scope, approversNeeded }) => ({
+        id,
+        source,
+        version,
+        status,
+        scope,
+        approversNeeded,
+      })),
+    ).toEqual([
+      {
+        id: 'cite-sources',
+        source: 'built-in',
+        version: '1.0.0',
+        status: 'approved',
+        scope: 'organisation',
+        approversNeeded: 1,
+      },
+      {
+        id: 'summarise-document',
+        source: 'built-in',
+        version: '1.0.0',
+        status: 'approved',
+        scope: 'organisation',
+        approversNeeded: 1,
+      },
+      {
+        id: 'reference-lookup',
+        source: 'third-party',
+        version: '0.3.0',
+        status: 'draft',
+        scope: undefined,
+        approversNeeded: 2,
+      },
+      {
+        id: 'weekly-summary',
+        source: 'organisation',
+        version: '1.1.0',
+        status: 'disabled',
+        scope: 'organisation',
+        approversNeeded: 1,
+      },
+    ]);
+    expect(skills[2].permissions).toEqual({
+      packs: [],
+      scripts: ['scripts/lookup.py'],
+      network: ['data.example.org'],
+    });
+    expect(skills[3].permissions.packs).toEqual([{ id: 'core', title: 'Core', tier: 1 }]);
+    expect(skills[0].hash).toMatch(/^[0-9a-f]{64}$/);
+    await approver(source);
+    expect((await source.listInstalledSkills()).mayApprove).toBe(true);
+  });
+
+  it('opens one skill with its instructions, files, findings, tests, versions and ledger', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const detail = await source.getInstalledSkill('reference-lookup');
+    expect(detail?.instructions).toContain('# Look up reference data');
+    expect(detail?.files.map((one) => one.path)).toEqual(['SKILL.md', 'scripts/lookup.py']);
+    expect(detail?.findings).toEqual([
+      { level: 'flag', file: 'scripts/lookup.py', text: 'Runs a script.' },
+      { level: 'flag', file: 'SKILL.md', text: 'Reaches data.example.org over the network.' },
+    ]);
+    expect(detail?.tests).toEqual([{ name: 'Finds a value by its name', passed: true }]);
+    expect(detail?.versions).toEqual([
+      { version: '0.3.0', hash: detail?.skill.hash, installed: expect.any(Date) },
+    ]);
+    expect(detail?.ledger).toEqual([]);
+    expect(await source.getInstalledSkill('missing')).toBeUndefined();
+  });
+
+  it('takes one approval from a Skill Approver, for the organisation, writing skill.approve', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await expect(source.approveSkill('weekly-summary', 'organisation')).rejects.toThrow(
+      'Approving a skill needs the Skill Approver role.',
+    );
+    await approver(source);
+    const { skill, ledger } = await source.approveSkill('weekly-summary', 'organisation');
+    expect(skill).toMatchObject({
+      status: 'approved',
+      scope: 'organisation',
+      approvers: ['Asha Rao'],
+    });
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: ledger,
+      type: 'skill.approve',
+      group: 'skills',
+      refs: { skill: 'weekly-summary', version: '1.1.0', for: 'organisation' },
+    });
+    expect((await source.getInstalledSkill('weekly-summary'))?.ledger).toEqual([
+      { seq: ledger, type: 'skill.approve', at: expect.any(String), actor: 'Asha Rao' },
+    ]);
+    await expect(source.approveSkill('weekly-summary', 'organisation')).rejects.toThrow(
+      'Only a draft or a disabled skill waits for approval.',
+    );
+  });
+
+  it('waits for a second approver, someone else, for a skill that runs scripts or reaches the network', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await approver(source);
+    const first = await source.approveSkill('reference-lookup', 'organisation');
+    expect(first.skill).toMatchObject({
+      status: 'draft',
+      scope: 'organisation',
+      approvers: ['Asha Rao'],
+    });
+    await expect(source.approveSkill('reference-lookup', 'organisation')).rejects.toThrow(
+      'A second approver must be someone else.',
+    );
+    const other = await source.signIn('ravi@example.test', 'demo-only-1');
+    await source.setAccessRoles(other.id, ['skill-approver']);
+    const group = await source.createGroup({
+      name: 'Analysts',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await expect(source.approveSkill('reference-lookup', [group.id])).rejects.toThrow(
+      'A second approval must cover what the first did.',
+    );
+    const second = await source.approveSkill('reference-lookup', 'organisation');
+    expect(second.skill).toMatchObject({ status: 'approved', approvers: ['Asha Rao', 'ravi'] });
+  });
+
+  it('approves for chosen groups by name, and needs at least one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await approver(source);
+    const group = await source.createGroup({
+      name: 'Analysts',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await expect(source.approveSkill('weekly-summary', [])).rejects.toThrow(
+      'Choose the organisation or at least one group.',
+    );
+    await expect(source.approveSkill('weekly-summary', ['no-such-group'])).rejects.toThrow(
+      'No such group.',
+    );
+    const { skill, ledger } = await source.approveSkill('weekly-summary', [group.id]);
+    expect(skill.scope).toEqual(['Analysts']);
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: ledger,
+      refs: { for: group.id },
+    });
+  });
+
+  it('disables an approved skill at once, and uninstalls one that came from outside', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const disabled = await source.disableSkill('cite-sources');
+    expect(disabled.skill.status).toBe('disabled');
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: disabled.ledger,
+      type: 'skill.disable',
+      group: 'skills',
+      refs: { skill: 'cite-sources', version: '1.0.0' },
+    });
+    await expect(source.disableSkill('reference-lookup')).rejects.toThrow(
+      'Only an approved skill can be disabled.',
+    );
+    await expect(source.uninstallSkill('summarise-document')).rejects.toThrow(
+      "A built-in skill can't be uninstalled; disable it instead.",
+    );
+    const { ledger } = await source.uninstallSkill('reference-lookup');
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: ledger,
+      type: 'skill.uninstall',
+      refs: { skill: 'reference-lookup', version: '0.3.0' },
+    });
+    expect((await source.listInstalledSkills()).skills.map((one) => one.id)).not.toContain(
+      'reference-lookup',
+    );
+    expect(await source.getInstalledSkill('reference-lookup')).toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });
