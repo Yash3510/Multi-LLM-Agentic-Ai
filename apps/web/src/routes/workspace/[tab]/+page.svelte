@@ -6,7 +6,6 @@
   import { resolve } from '$app/paths';
   import { data as source } from '$lib/data';
   import CreatePromptDialog from '$lib/ui/components/CreatePromptDialog.svelte';
-  import KnowledgeList from '$lib/ui/components/KnowledgeList.svelte';
   import PromptList from '$lib/ui/components/PromptList.svelte';
   import SkillList from '$lib/ui/components/SkillList.svelte';
   import ToolList from '$lib/ui/components/ToolList.svelte';
@@ -120,17 +119,6 @@
       </div>
     {/if}
   </div>
-{:else if data.tab === 'knowledge'}
-  <KnowledgeList
-    bases={data.bases}
-    me={data.user?.email}
-    admin={data.user?.role === 'admin'}
-    onopen={(id) => goto(resolve('/workspace/[tab]/[id]', { tab: 'knowledge', id }))}
-    ondelete={async (id) => {
-      await source.deleteKnowledge(id);
-      await invalidateAll();
-    }}
-  />
 {:else if data.tab === 'prompts'}
   <PromptList
     prompts={data.prompts}

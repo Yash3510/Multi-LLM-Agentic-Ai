@@ -766,7 +766,7 @@ export interface Automation {
 export type AutomationDraft = Omit<Automation, 'id' | 'runs'> & { id?: string };
 
 /** The workspace tabs, in the running app's order. */
-export type WorkspaceTab = 'models' | 'knowledge' | 'prompts' | 'skills' | 'tools';
+export type WorkspaceTab = 'models' | 'prompts' | 'skills' | 'tools';
 
 /** A custom model in the workspace (a preset over a base model). */
 export interface WorkspaceModel {
@@ -786,55 +786,11 @@ export interface WorkspaceModel {
   avatar?: string;
 }
 
-/** A workspace item offered in a picker: a base model, knowledge base, tool or skill. */
+/** An item offered in a picker: a base model, collection, tool or skill. */
 export interface WorkspaceItem {
   id: string;
   name: string;
   description?: string;
-}
-
-/** A knowledge base: documents models and chats can retrieve from (workspace F60). */
-export interface KnowledgeBase extends WorkspaceItem {
-  updated: Date;
-  owner?: { name: string; email?: string };
-  /** How many files it holds, when the server says. */
-  files?: number;
-  /** The person may change it. */
-  writable: boolean;
-  /** Local, or read from an outside source. */
-  source: 'local' | 'connected';
-  provider?: string;
-  sourceName?: string;
-  auth?: string;
-  meta?: Record<string, string>;
-}
-
-/** A document in a knowledge base (workspace F75). */
-export interface KnowledgeDocument {
-  id: string;
-  name: string;
-  /** In bytes, when known. */
-  size?: number;
-  updated: Date;
-  owner?: { name: string; email?: string };
-  folder?: string;
-}
-
-/** A folder inside a knowledge base (F76). */
-export interface KnowledgeFolder {
-  id: string;
-  name: string;
-  updated: Date;
-  parent?: string;
-}
-
-/** Which documents to show: one folder's, matching a search in names (and text, when asked). */
-export interface ContentQuery {
-  folder?: string;
-  query?: string;
-  content?: boolean;
-  sort?: 'name' | 'created' | 'updated';
-  direction?: 'asc' | 'desc';
 }
 
 /** A saved prompt, used in chat as a slash command (workspace F88 to F99). */
@@ -1119,7 +1075,7 @@ export interface DataSource {
   deleteUser(id: string): Promise<void>;
   /** Brings back a person deleted in this session (the Undo after a delete). */
   restoreUser(id: string): Promise<void>;
-  /** What a person can reach, by name: their groups, models, knowledge and tools. */
+  /** What a person can reach, by name: groups, models, knowledge (collections) and tools. */
   previewAccess(id: string): Promise<{
     groups: string[];
     models: string[];
@@ -1258,32 +1214,6 @@ export interface DataSource {
   listModels(): Promise<WorkspaceModel[]>;
   /** The models a custom model can build on. */
   listBaseModels(): Promise<WorkspaceItem[]>;
-  listKnowledge(): Promise<KnowledgeBase[]>;
-  /** Creates a private knowledge base. */
-  createKnowledge(name: string, description: string): Promise<KnowledgeBase>;
-  deleteKnowledge(id: string): Promise<void>;
-  getKnowledge(id: string): Promise<KnowledgeBase | undefined>;
-  updateKnowledge(id: string, change: { name: string; description: string }): Promise<void>;
-  /** One folder's subfolders and documents, folders first. */
-  listContents(
-    base: string,
-    query: ContentQuery,
-  ): Promise<{ folders: KnowledgeFolder[]; documents: KnowledgeDocument[]; total: number }>;
-  getDocumentText(id: string): Promise<string>;
-  saveDocumentText(id: string, text: string): Promise<void>;
-  /** Adds a document from text or an uploaded file's extracted text. */
-  addDocument(
-    base: string,
-    file: { name: string; text: string; size?: number; folder?: string },
-  ): Promise<KnowledgeDocument>;
-  /** Removes a document from this base; the stored file stays. */
-  removeDocument(base: string, id: string): Promise<void>;
-  createFolder(base: string, name: string, parent?: string): Promise<KnowledgeFolder>;
-  renameItem(base: string, id: string, name: string): Promise<void>;
-  /** Deletes a folder with everything in it, or moves its contents up to its parent. */
-  deleteFolder(base: string, id: string, options: { contents: boolean }): Promise<void>;
-  /** Removes every document and folder from the base. */
-  resetKnowledge(base: string): Promise<void>;
   listPrompts(): Promise<Prompt[]>;
   getPrompt(id: string): Promise<Prompt | undefined>;
   /** Creates a prompt; its first version is live. */

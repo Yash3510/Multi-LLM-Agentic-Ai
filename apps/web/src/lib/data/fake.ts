@@ -10,9 +10,6 @@ import type {
   Chat,
   ChatSummary,
   DataSource,
-  KnowledgeBase,
-  KnowledgeDocument,
-  KnowledgeFolder,
   Prompt,
   PromptVersion,
   Skill,
@@ -1078,24 +1075,13 @@ const CHATS: Chat[] = [
 ];
 
 /** `pace` scales every wait: 1 is real time, 0 replays at once (tests). */
-// Stand-ins sized like the capture account's workspace on the running app (3 base models, 3
-// knowledge bases, 7 tools), with neutral names.
+// Stand-ins sized like the capture account's workspace on the running app (3 base models, 7
+// tools), with neutral names.
 const BASE_MODELS: WorkspaceItem[] = [
   { id: '4ce-tony', name: '4CE / TONY (Orchestrator)' },
   { id: 'qwen/qwen3-vl-4b', name: 'qwen/qwen3-vl-4b' },
   { id: 'qwen/qwen3-1.7b', name: 'qwen/qwen3-1.7b' },
 ];
-// Two months old, as on the running app, so the rows read "2 months ago".
-const knowledge = (): KnowledgeBase[] =>
-  [0, 1, 2].map((index) => ({
-    id: `plant-notes-${index + 1}`,
-    name: 'Plant Notes',
-    description: 'Standard operating procedures and reference readings for rotating equipment.',
-    updated: new Date(Date.now() - 60 * 86_400_000),
-    owner: { name: '4CE Administrator', email: 'admin@example.test' },
-    writable: true,
-    source: 'local',
-  }));
 // The capture account's seven tools, a month old, with neutral descriptions.
 const tools = (): Tool[] =>
   [
@@ -1127,24 +1113,6 @@ const tools = (): Tool[] =>
     updated: new Date(Date.now() - (35 + index) * 86_400_000),
     owner: { name: '4CE Administrator', email: 'admin@example.test' },
     writable: true,
-  }));
-
-type StoredDocument = KnowledgeDocument & { base: string; text: string };
-type StoredFolder = KnowledgeFolder & { base: string };
-
-// The first base's two documents, as on the running app (sizes 2.0 KB and 1.3 KB).
-const documents = (): StoredDocument[] =>
-  [
-    ['MEC-014_readings_unit-101B.txt', 2048, 'Bearing temperature readings for unit 101B.'],
-    ['MEC-014_notes.txt', 1331, 'Notes on the unit 101B readings.'],
-  ].map(([name, size, text], index) => ({
-    id: `doc-${index + 1}`,
-    base: 'plant-notes-1',
-    name: String(name),
-    size: Number(size),
-    text: String(text),
-    updated: new Date(Date.now() - 60 * 86_400_000),
-    owner: { name: '4CE Administrator', email: 'admin@example.test' },
   }));
 
 // What a collection accepts (web-screens.md, /knowledge/[collectionId]), until the server says.
@@ -1329,9 +1297,6 @@ export function createFakeSource({
   feedback: seeded = [],
 }: { pace?: number; feedback?: Feedback[] } = {}): DataSource {
   const models: WorkspaceModel[] = [];
-  const bases = knowledge();
-  const docs = documents();
-  const folders: StoredFolder[] = [];
   const prompts: Prompt[] = [];
   let settings: UserSettings = {};
   let memories: Memory[] = [];
@@ -1429,22 +1394,6 @@ export function createFakeSource({
   const versions = new Map<string, PromptVersion[]>();
   const author = () => ({ name: user?.name ?? 'Deleted User' });
   const prompt = (id: string) => prompts.find((one) => one.id === id);
-  const count = (base: string) => docs.filter((doc) => doc.base === base).length;
-  // What the screens see: the stored record without its base and text.
-  const strip = (doc: StoredDocument): KnowledgeDocument => ({
-    id: doc.id,
-    name: doc.name,
-    size: doc.size,
-    updated: doc.updated,
-    owner: doc.owner,
-    folder: doc.folder,
-  });
-  const shownFolder = (folder: StoredFolder): KnowledgeFolder => ({
-    id: folder.id,
-    name: folder.name,
-    updated: folder.updated,
-    parent: folder.parent,
-  });
   // The session lives in memory only. Passwords are accepted and dropped: nothing checks, keeps
   // or forwards them.
   // A demo person is signed in from the start, so local work opens straight into the app.
@@ -1890,11 +1839,10 @@ export function createFakeSource({
       leave();
       return enter(person(name, email, 'admin'));
     },
-    // The capture account's workspace: no custom models, 3 knowledge bases, 7 tools.
+    // The capture account's workspace: no custom models, 7 tools.
     async workspaceCounts() {
       return {
         models: models.length,
-        knowledge: bases.length,
         prompts: prompts.length,
         skills: skills.length,
         tools: toolList.length,
@@ -1905,102 +1853,6 @@ export function createFakeSource({
     },
     async listBaseModels() {
       return BASE_MODELS;
-    },
-    async listKnowledge() {
-      return bases.map((base) => ({ ...base, files: count(base.id) }));
-    },
-    async getKnowledge(id) {
-      const base = bases.find((one) => one.id === id);
-      return base && { ...base, files: count(id) };
-    },
-    async updateKnowledge(id, change) {
-      Object.assign(bases.find((one) => one.id === id) ?? {}, change, { updated: new Date() });
-    },
-    async listContents(base, { folder, query = '', content = false, sort, direction = 'desc' }) {
-      const q = query.trim().toLowerCase();
-      const hit = (name: string, text = '') =>
-        name.toLowerCase().includes(q) || (content && text.toLowerCase().includes(q));
-      const inFolder = (item: { base: string; folder?: string; parent?: string }) =>
-        item.base === base && (item.folder ?? item.parent) === folder;
-      const order = <T extends { name: string; updated: Date }>(list: T[]) => {
-        if (!sort) return list;
-        const sign = direction === 'asc' ? 1 : -1;
-        return [...list].sort((a, b) =>
-          sort === 'name'
-            ? sign * a.name.localeCompare(b.name)
-            : sign * (a.updated.getTime() - b.updated.getTime()),
-        );
-      };
-      const shownFolders = order(folders.filter((one) => inFolder(one) && hit(one.name)));
-      const shownDocs = order(docs.filter((one) => inFolder(one) && hit(one.name, one.text)));
-      return {
-        folders: shownFolders.map(shownFolder),
-        documents: shownDocs.map(strip),
-        total: shownFolders.length + shownDocs.length,
-      };
-    },
-    async getDocumentText(id) {
-      return docs.find((doc) => doc.id === id)?.text ?? '';
-    },
-    async saveDocumentText(id, text) {
-      Object.assign(docs.find((doc) => doc.id === id) ?? {}, { text, updated: new Date() });
-    },
-    async addDocument(base, { name, text, size, folder }) {
-      const doc: StoredDocument = {
-        id: crypto.randomUUID(),
-        base,
-        name,
-        text,
-        size: size ?? new Blob([text]).size,
-        folder,
-        updated: new Date(),
-        owner: user && { name: user.name, email: user.email },
-      };
-      docs.unshift(doc);
-      return strip(doc);
-    },
-    async removeDocument(base, id) {
-      const at = docs.findIndex((doc) => doc.base === base && doc.id === id);
-      if (at >= 0) docs.splice(at, 1);
-    },
-    async createFolder(base, name, parent) {
-      const folder: StoredFolder = {
-        id: crypto.randomUUID(),
-        base,
-        name,
-        parent,
-        updated: new Date(),
-      };
-      folders.push(folder);
-      return shownFolder(folder);
-    },
-    async renameItem(base, id, name) {
-      const item = [...docs, ...folders].find((one) => one.base === base && one.id === id);
-      if (item) item.name = name;
-    },
-    async deleteFolder(base, id, { contents }) {
-      const target = folders.find((one) => one.base === base && one.id === id);
-      if (!target) return;
-      // Everything below the folder, at any depth.
-      const below = new Set([id]);
-      for (let grew = true; grew;) {
-        grew = false;
-        for (const folder of folders)
-          if (folder.parent && below.has(folder.parent) && !below.has(folder.id)) {
-            below.add(folder.id);
-            grew = true;
-          }
-      }
-      if (contents) {
-        for (let i = docs.length - 1; i >= 0; i--)
-          if (below.has(docs[i].folder ?? '')) docs.splice(i, 1);
-        for (let i = folders.length - 1; i >= 0; i--)
-          if (below.has(folders[i].id)) folders.splice(i, 1);
-      } else {
-        for (const doc of docs) if (doc.folder === id) doc.folder = target.parent;
-        for (const folder of folders) if (folder.parent === id) folder.parent = target.parent;
-        folders.splice(folders.indexOf(target), 1);
-      }
     },
     async getUserSettings() {
       return structuredClone(settings);
@@ -2106,31 +1958,6 @@ export function createFakeSource({
       const list = versions.get(id) ?? [];
       const at = list.findIndex((one) => one.id === version);
       if (at >= 0) list.splice(at, 1);
-    },
-    async resetKnowledge(base) {
-      for (let i = docs.length - 1; i >= 0; i--) if (docs[i].base === base) docs.splice(i, 1);
-      for (let i = folders.length - 1; i >= 0; i--)
-        if (folders[i].base === base) folders.splice(i, 1);
-    },
-    async createKnowledge(name, description) {
-      const made: KnowledgeBase = {
-        id: crypto.randomUUID(),
-        name,
-        description,
-        updated: new Date(),
-        owner: user && { name: user.name, email: user.email },
-        files: 0,
-        writable: true,
-        source: 'local',
-      };
-      bases.unshift(made);
-      return made;
-    },
-    async deleteKnowledge(id) {
-      bases.splice(
-        bases.findIndex((base) => base.id === id),
-        1,
-      );
     },
     async listTools() {
       return toolList.map((one) => ({ ...one }));
@@ -2488,7 +2315,7 @@ export function createFakeSource({
       return {
         groups: [],
         models: BASE_MODELS.map((one) => one.name),
-        knowledge: bases.map((one) => one.name),
+        knowledge: collections.map((one) => one.name),
         tools: toolList.map((one) => one.name),
       };
     },
