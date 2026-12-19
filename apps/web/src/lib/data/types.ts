@@ -984,6 +984,68 @@ export interface Upload {
   duplicate: boolean;
 }
 
+/** Where an installed skill came from (web-screens.md, /admin/skills). */
+export type SkillSource = 'built-in' | 'pack' | 'organisation' | 'third-party';
+
+/** A draft is tried before anyone approves it; disabling takes effect at once. */
+export type SkillStatus = 'draft' | 'approved' | 'disabled';
+
+/** Whom an approval covers: the whole organisation, or the named groups. */
+export type SkillScope = 'organisation' | string[];
+
+/**
+ * What a skill may do, as its SKILL.md declares it: the packs it needs, each with its risk tier,
+ * the scripts it may run and the hosts it may reach.
+ */
+export interface SkillPermissions {
+  packs: { id: string; title: string; tier: number }[];
+  scripts: string[];
+  network: string[];
+}
+
+/** An installed skill as the Skills page lists it (web-screens.md, /admin/skills). */
+export interface InstalledSkill {
+  id: string;
+  name: string;
+  description: string;
+  source: SkillSource;
+  version: string;
+  /** The SHA-256 of its files, in hex. */
+  hash: string;
+  status: SkillStatus;
+  /** Whom it's approved for; while a second approver is awaited, whom the first chose. */
+  scope?: SkillScope;
+  permissions: SkillPermissions;
+  /** Two when it needs a tier-3 pack, runs scripts or reaches the network (§7.27); else one. */
+  approversNeeded: 1 | 2;
+  /** Who has approved this version so far, in order. */
+  approvers: string[];
+  installedBy: string;
+  installed: Date;
+}
+
+/** The installed skills, built-in first, and whether the signed-in person may approve them. */
+export interface SkillList {
+  skills: InstalledSkill[];
+  /** They hold Skill Approver. */
+  mayApprove: boolean;
+}
+
+/** Everything about one skill before anyone approves it (web-screens.md, /admin/skills/[skillId]). */
+export interface SkillDetail {
+  skill: InstalledSkill;
+  /** Its SKILL.md as installed: untrusted text, shown only once sanitised. */
+  instructions: string;
+  files: { path: string; size: number }[];
+  /** What the scan noticed: a flag is for the approver to weigh, a note is for information. */
+  findings: { level: 'flag' | 'note'; file: string; text: string }[];
+  tests: { name: string; passed: boolean }[];
+  /** Its versions, newest first. */
+  versions: { version: string; hash: string; installed: Date }[];
+  /** Its ledger entries, oldest first. */
+  ledger: { seq: number; type: string; at: string; actor: string }[];
+}
+
 /** Where screens get their data. The fake replay implements it now; the API client later. */
 export interface DataSource {
   /** The person signed in on this device, or undefined. A load function passes its own fetch. */
@@ -1318,6 +1380,20 @@ export interface DataSource {
    * collection already holds isn't added again: the document holding it comes back as a duplicate.
    */
   uploadDocument(collection: string, file: File): Promise<Upload>;
+  /** The installed skills (WP-SK-05), for an Admin or a Skill Approver. */
+  listInstalledSkills(): Promise<SkillList>;
+  /** One installed skill in full, or undefined. */
+  getInstalledSkill(id: string): Promise<SkillDetail | undefined>;
+  /**
+   * A Skill Approver's approval of a draft or disabled skill, for the organisation or chosen groups
+   * (by id), writing `skill.approve`. A skill needing two approvers waits for someone else's; the
+   * same person twice, or anyone without the role, is refused.
+   */
+  approveSkill(id: string, scope: SkillScope): Promise<{ skill: InstalledSkill; ledger: number }>;
+  /** Disables an approved skill at once, writing `skill.disable`. */
+  disableSkill(id: string): Promise<{ skill: InstalledSkill; ledger: number }>;
+  /** Removes an installed skill, writing `skill.uninstall`; a built-in or pack skill is refused. */
+  uninstallSkill(id: string): Promise<{ ledger: number }>;
   /** A case with its history, or undefined. */
   getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */

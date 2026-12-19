@@ -51,10 +51,15 @@ import type {
   Evidence,
   FileInfo,
   IngestState,
+  InstalledSkill,
   Message,
   Run,
   RunEvent,
   RunPack,
+  SkillDetail,
+  SkillScope,
+  SkillSource,
+  SkillStatus,
   StreamEvent,
   UploadLimits,
   User,
@@ -819,7 +824,9 @@ const groupOf = (type: string): LedgerGroup =>
       ? 'sign-off'
       : type.startsWith('pack.')
         ? 'packs'
-        : 'administration';
+        : type.startsWith('skill.')
+          ? 'skills'
+          : 'administration';
 
 // The ledger's hash (ledger.md): SHA-256 in hex of the fields as JSON with sorted keys.
 const sortedKeys = (value: unknown): unknown =>
@@ -1161,6 +1168,144 @@ const COLLECTION_DOCUMENTS: [collection: string, name: string, size: number, tex
 // A file's kind, from its name: the extension, in lower case.
 const kindOf = (name: string) =>
   name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+
+// A SKILL.md in the stand-in format (until WP-SK-01 and WP-SK-02 settle it): front matter with its
+// name, description and anything else it declares, then its instructions.
+const skillMd = (name: string, description: string, body: string, more = '') =>
+  `---\nname: ${name}\ndescription: ${description}\n${more}---\n\n# ${name}\n\n${body}\n`;
+// The installed skills (WP-SK-05): two built-in, a third-party draft that runs a script and reaches
+// the network, so it needs two approvers, and one the organisation added, now disabled. A skill's
+// scripts are its files under scripts/, and its hash is worked out from its files, never written.
+const SKILL_SEED: {
+  id: string;
+  name: string;
+  description: string;
+  source: SkillSource;
+  version: string;
+  status: SkillStatus;
+  scope?: SkillScope;
+  approvals: { id: string; name: string }[];
+  installedBy: string;
+  daysAgo: number;
+  packs: string[];
+  network: string[];
+  files: { path: string; text: string }[];
+  findings: SkillDetail['findings'];
+  tests: SkillDetail['tests'];
+}[] = [
+  {
+    id: 'cite-sources',
+    name: 'Cite sources',
+    description: 'Answers from the documents a person may read, citing each one.',
+    source: 'built-in',
+    version: '1.0.0',
+    status: 'approved',
+    scope: 'organisation',
+    approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
+    installedBy: '4CE Administrator',
+    daysAgo: 90,
+    packs: [],
+    network: [],
+    files: [
+      {
+        path: 'SKILL.md',
+        text: skillMd(
+          'Cite sources',
+          'Answers from the documents a person may read, citing each one.',
+          'Answer only from the collections the person may read. After each claim, cite the document it came from. When no document supports an answer, say so.',
+        ),
+      },
+    ],
+    findings: [],
+    tests: [{ name: 'Cites each claim', passed: true }],
+  },
+  {
+    id: 'summarise-document',
+    name: 'Summarise a document',
+    description: 'A short summary of one document, its numbers kept as written.',
+    source: 'built-in',
+    version: '1.0.0',
+    status: 'approved',
+    scope: 'organisation',
+    approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
+    installedBy: '4CE Administrator',
+    daysAgo: 90,
+    packs: [],
+    network: [],
+    files: [
+      {
+        path: 'SKILL.md',
+        text: skillMd(
+          'Summarise a document',
+          'A short summary of one document, its numbers kept as written.',
+          'Summarise the document in five lines or fewer. Keep every number, unit and date as the document writes them.',
+        ),
+      },
+    ],
+    findings: [],
+    tests: [{ name: 'Keeps numbers as written', passed: true }],
+  },
+  {
+    id: 'reference-lookup',
+    name: 'Look up reference data',
+    description: 'Fetches a reference value from a published table.',
+    source: 'third-party',
+    version: '0.3.0',
+    status: 'draft',
+    approvals: [],
+    installedBy: 'Asha Rao',
+    daysAgo: 2,
+    packs: [],
+    network: ['data.example.org'],
+    files: [
+      {
+        path: 'SKILL.md',
+        text: skillMd(
+          'Look up reference data',
+          'Fetches a reference value from a published table.',
+          "Run `scripts/lookup.py` with a value's name to fetch its reference value from data.example.org.",
+          'version: 0.3.0\nnetwork: data.example.org\n',
+        ),
+      },
+      {
+        path: 'scripts/lookup.py',
+        text: '# Prints the reference value for the name it is given.\nimport sys\n\nprint(sys.argv[1])\n',
+      },
+    ],
+    findings: [
+      { level: 'flag', file: 'scripts/lookup.py', text: 'Runs a script.' },
+      { level: 'flag', file: 'SKILL.md', text: 'Reaches data.example.org over the network.' },
+    ],
+    tests: [{ name: 'Finds a value by its name', passed: true }],
+  },
+  {
+    id: 'weekly-summary',
+    name: 'Weekly summary',
+    description: "A summary of the week's decided runs, by case.",
+    source: 'organisation',
+    version: '1.1.0',
+    status: 'disabled',
+    scope: 'organisation',
+    approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
+    installedBy: '4CE Administrator',
+    daysAgo: 30,
+    packs: ['core'],
+    network: [],
+    files: [
+      {
+        path: 'SKILL.md',
+        text: skillMd(
+          'Weekly summary',
+          "A summary of the week's decided runs, by case.",
+          "List the week's decided runs by case, each with its outcome and who decided it.",
+          'version: 1.1.0\npacks: core\n',
+        ),
+      },
+    ],
+    findings: [],
+    tests: [{ name: 'Groups runs by case', passed: true }],
+  },
+];
 
 /** A year and a half of usage ending today, with a few active days near the end: 12 messages
  * over 6 chats, all with the orchestrator, peaking at 27.3k tokens; the longest streak is 2. */
@@ -1773,6 +1918,55 @@ export function createFakeSource({
     await hashed;
     return { collections: collections.map(summary), mayCreate: mayCreate() };
   };
+  // Installed skills (WP-SK-05), as installed or since approved, disabled or uninstalled here.
+  type KeptSkill = Omit<(typeof SKILL_SEED)[number], 'daysAgo'> & { installed: Date };
+  let installedSkills: KeptSkill[] = SKILL_SEED.map(({ daysAgo, ...one }) => ({
+    ...structuredClone(one),
+    installed: new Date(Date.now() - daysAgo * 86_400_000),
+  }));
+  const skillOf = async (one: KeptSkill): Promise<InstalledSkill> => {
+    const needed = one.packs.map((id) => {
+      const pack = packs.find((each) => each.id === id);
+      return { id, title: pack?.title ?? id, tier: pack?.tier ?? 1 };
+    });
+    const scripts = one.files
+      .map((file) => file.path)
+      .filter((path) => path.startsWith('scripts/'));
+    // Tier-3 packs, scripts or network access need a second approver (§7.27).
+    const risky = needed.some((pack) => pack.tier === 3) || scripts.length || one.network.length;
+    return {
+      id: one.id,
+      name: one.name,
+      description: one.description,
+      source: one.source,
+      version: one.version,
+      hash: await sha256(one.files.map((file) => `${file.path}\n${file.text}`).join('\n')),
+      status: one.status,
+      ...(one.scope ? { scope: structuredClone(one.scope) } : {}),
+      permissions: { packs: needed, scripts, network: [...one.network] },
+      approversNeeded: risky ? 2 : 1,
+      approvers: one.approvals.map((approval) => approval.name),
+      installedBy: one.installedBy,
+      installed: new Date(one.installed),
+    };
+  };
+  const skillNamed = (id: string) => {
+    const found = installedSkills.find((one) => one.id === id);
+    if (!found) throw new Error('No such skill.');
+    return found;
+  };
+  // An approval's scope with each group by name, refusing none and a group that doesn't exist.
+  const scopeNames = (scope: SkillScope): SkillScope => {
+    if (scope === 'organisation') return scope;
+    if (!scope.length) throw new Error('Choose the organisation or at least one group.');
+    return scope.map((id) => {
+      const group = groups.find((one) => one.id === id);
+      if (!group) throw new Error('No such group.');
+      return group.name;
+    });
+  };
+  const scopeKey = (scope?: SkillScope) =>
+    scope === 'organisation' ? scope : [...(scope ?? [])].sort().join('\n');
   const collectionView = async (id: string): Promise<CollectionView | undefined> => {
     await hashed;
     const one = collections.find((other) => other.id === id);
@@ -2935,6 +3129,81 @@ export function createFakeSource({
       knowledgeChanged();
       void ingest(added);
       return { document: structuredClone(added.doc), duplicate: false };
+    },
+    // Built-in skills first, then the rest newest first.
+    async listInstalledSkills() {
+      const builtIn = (one: KeptSkill) => Number(one.source === 'built-in');
+      const shown = [...installedSkills].sort(
+        (a, b) =>
+          builtIn(b) - builtIn(a) ||
+          (builtIn(a) ? 0 : b.installed.getTime() - a.installed.getTime()),
+      );
+      return { skills: await Promise.all(shown.map(skillOf)), mayApprove: holds('skill-approver') };
+    },
+    async getInstalledSkill(id) {
+      const one = installedSkills.find((each) => each.id === id);
+      if (!one) return undefined;
+      const skill = await skillOf(one);
+      return {
+        skill,
+        instructions: one.files.find((file) => file.path === 'SKILL.md')?.text ?? '',
+        files: one.files.map(({ path, text }) => ({
+          path,
+          size: new TextEncoder().encode(text).length,
+        })),
+        findings: structuredClone(one.findings),
+        tests: structuredClone(one.tests),
+        versions: [{ version: one.version, hash: skill.hash, installed: new Date(one.installed) }],
+        ledger: chain
+          .filter((entry) => entry.type.startsWith('skill.') && entry.refs.skill === id)
+          .map(({ seq, type, at, actor }) => ({ seq, type, at, actor })),
+      };
+    },
+    // A second approval covers what the first did; a disabled skill starts its approvals again.
+    async approveSkill(id, scope) {
+      if (!holds('skill-approver'))
+        throw new Error('Approving a skill needs the Skill Approver role.');
+      const one = skillNamed(id);
+      if (one.status === 'approved')
+        throw new Error('Only a draft or a disabled skill waits for approval.');
+      const named = scopeNames(scope);
+      const before = one.status === 'disabled' ? [] : one.approvals;
+      if (before.some((approval) => approval.id === user?.id))
+        throw new Error('A second approver must be someone else.');
+      if (before.length && scopeKey(one.scope) !== scopeKey(named))
+        throw new Error('A second approval must cover what the first did.');
+      const { approversNeeded, hash } = await skillOf(one);
+      one.approvals = [...before, { id: user?.id ?? '', name: user?.name ?? 'system' }];
+      one.status = one.approvals.length >= approversNeeded ? 'approved' : 'draft';
+      one.scope = named;
+      const ledger = write(
+        'skill.approve',
+        {
+          skill: id,
+          version: one.version,
+          for: scope === 'organisation' ? scope : scope.join(','),
+        },
+        { outputs: hash },
+      );
+      return { skill: await skillOf(one), ledger };
+    },
+    async disableSkill(id) {
+      const one = skillNamed(id);
+      if (one.status !== 'approved') throw new Error('Only an approved skill can be disabled.');
+      one.status = 'disabled';
+      const ledger = write('skill.disable', { skill: id, version: one.version });
+      return { skill: await skillOf(one), ledger };
+    },
+    // Built-in skills come with 4CE and a pack's skills with their pack, so those stay.
+    async uninstallSkill(id) {
+      const one = skillNamed(id);
+      if (one.source === 'built-in')
+        throw new Error("A built-in skill can't be uninstalled; disable it instead.");
+      if (one.source === 'pack')
+        throw new Error("A pack's skill goes with its pack; disable it instead.");
+      installedSkills = installedSkills.filter((each) => each !== one);
+      const ledger = write('skill.uninstall', { skill: id, version: one.version });
+      return { ledger };
     },
     async getSovereignty() {
       // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.
