@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from fource.common import now
-from fource.db import table_missing
+from fource.db import column_missing, table_missing
 from fource.identity import MAX_PASSWORD_LENGTH, User, record_throttled, sign_in, sign_out
 from fource.live import LiveUnavailable
 from fource.server.deps import (
@@ -107,9 +107,10 @@ async def sign_in_route(body: SignInRequest, request: Request, response: Respons
                 ttl=ttl,
             )
     except (OperationalError, ProgrammingError) as error:
-        # No organisations table, or (a database migrated only to 0003) no ledger tables,
-        # which sign-in writes. An unreachable database stays a plain 500.
-        if not table_missing(error):
+        # A table or a column this version reads or writes is missing: the database isn't
+        # migrated, or not as far as this version needs. An unreachable database stays a
+        # plain 500.
+        if not (table_missing(error) or column_missing(error)):
             raise
         raise not_set_up from error
     secure = request.url.scheme == "https"
