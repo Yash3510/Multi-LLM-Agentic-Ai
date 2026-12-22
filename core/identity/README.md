@@ -8,7 +8,7 @@ Users, passwords, sign-in tokens, lockout and roles: the roles, the sign-in erro
 
 | Name | What it is |
 | --- | --- |
-| `Role` | The seven roles: Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver |
+| `Role` | The eight roles: Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver, Skill Approver |
 | `InvalidCredentials`, `AccountLocked`, `NotAuthenticated`, `WeakPassword`, `InvalidEmail`, `InvalidDisplayName`, `EmailTaken`, `SetupDone`, `SetupCodeWrong` | The errors a sign-in, a password or setup can raise, each with its code and HTTP status |
 | `hash_password(password)` | An argon2id hash; refuses a password outside `MIN_PASSWORD_LENGTH` to `MAX_PASSWORD_LENGTH` characters (12 to 1024) before hashing anything |
 | `verify_password(stored, password)` | True only when the password matches; a damaged hash is simply false |
