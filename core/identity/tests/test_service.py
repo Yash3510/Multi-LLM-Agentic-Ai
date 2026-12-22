@@ -532,3 +532,21 @@ async def test_a_throttled_address_is_recorded_only_as_a_keyed_hash(
 def test_an_address_digest_never_matches_an_email_digest() -> None:
     text = "nobody@example.com"
     assert client_address_digest(text, SECRET) != unknown_email_digest(text, SECRET)
+
+
+async def test_creating_a_user_records_who_did_it_and_how(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        grace = await create_user(
+            session,
+            email="grace@example.com",
+            password=PASSWORD,
+            roles=[],
+            actor=None,
+            via="signup",
+        )
+    created = (await ledger(org))[-1]
+    assert (created.type, created.actor) == (EntryType.USER_CREATE, f"user:{grace.id}")
+    assert created.refs == {"user": str(grace.id), "roles": "", "via": "signup"}
