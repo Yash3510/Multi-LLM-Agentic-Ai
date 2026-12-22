@@ -3,7 +3,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fource.common import FourceError
@@ -12,6 +13,17 @@ from fource.common import FourceError
 class CsrfFailed(FourceError):
     code = "csrf_failed"
     status = 403
+
+
+class Forbidden(FourceError):
+    """Signed in, but without the role the request needs; the answer names the role."""
+
+    code = "forbidden"
+    status = 403
+
+    def __init__(self, message: str, *, role: str) -> None:
+        super().__init__(message)
+        self.role = role
 
 
 class SetupIncomplete(FourceError):
@@ -40,6 +52,11 @@ class RateLimitUnavailable(FourceError):
 class ErrorBody(BaseModel):
     code: str
     message: str
+    # Sent only by `forbidden`. SkipJsonSchema keeps null out of the contract: the key is
+    # absent, never null, because the handlers build the envelope themselves.
+    role: str | SkipJsonSchema[None] = Field(
+        default=None, description="Only on 403 forbidden: the role the request needs."
+    )
 
 
 class ErrorOut(BaseModel):
@@ -66,13 +83,15 @@ def declared(*statuses: int) -> dict[int | str, dict[str, Any]]:
     }
 
 
-def error_response(code: str, message: str, status: int) -> JSONResponse:
-    return JSONResponse({"error": {"code": code, "message": message}}, status_code=status)
+def error_response(code: str, message: str, status: int, **extra: str) -> JSONResponse:
+    body = {"code": code, "message": message, **extra}
+    return JSONResponse({"error": body}, status_code=status)
 
 
 async def _known(request: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, FourceError)
-    response = error_response(error.code, error.message, error.status)
+    extra = {"role": error.role} if isinstance(error, Forbidden) else {}
+    response = error_response(error.code, error.message, error.status, **extra)
     if isinstance(error, RateLimited):
         response.headers["Retry-After"] = str(error.retry_after)
     return response
