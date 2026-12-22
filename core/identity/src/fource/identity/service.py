@@ -35,6 +35,7 @@ LOCK_DURATION = timedelta(minutes=15)
 _WRONG = "The email or password is wrong."
 _LOCKED = "Too many failed sign-ins. Try again in 15 minutes."
 _SIGN_IN_AGAIN = "Sign in again."
+_TAKEN = "A user with that email already exists."
 _UNKNOWN_EMAIL_CONTEXT = b"4ce-ledger-unknown-email-v1"
 _CLIENT_ADDRESS_CONTEXT = b"4ce-ledger-client-address-v1"
 
@@ -85,6 +86,10 @@ def _storable(text: str) -> bool:
     return True
 
 
+async def _email_taken(session: AsyncSession, address: str) -> bool:
+    return await session.scalar(select(User.id).where(User.email == address)) is not None
+
+
 async def create_user(
     session: AsyncSession,
     *,
@@ -97,7 +102,9 @@ async def create_user(
 ) -> User:
     """Adds a user and writes identity.user.create. `actor` is who the entry names: `system`
     by default, or None for the new user themselves (setup and sign-up). `via`, when given, is
-    kept as the ref `via`."""
+    kept as the ref `via`. An email another insert took after the check (two sign-ups at once)
+    rolls the session back and raises EmailTaken, so call it in a session that holds nothing
+    else that must survive."""
     address = normalise_email(email)
     local, _, domain = address.partition("@")
     if not local or "." not in domain or len(address) > EMAIL_LENGTH or not _storable(address):
@@ -107,8 +114,8 @@ async def create_user(
             f"A display name is plain text of up to {DISPLAY_NAME_LENGTH} characters."
         )
     granted = [Role(role).value for role in roles]
-    if await session.scalar(select(User.id).where(User.email == address)) is not None:
-        raise EmailTaken("A user with that email already exists.")
+    if await _email_taken(session, address):
+        raise EmailTaken(_TAKEN)
     user = User(
         email=address,
         display_name=display_name,
@@ -119,7 +126,13 @@ async def create_user(
         locked_until=None,
     )
     session.add(user)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        if not await _email_taken(session, address):
+            raise  # some other clash, not the email
+        raise EmailTaken(_TAKEN) from None
     refs = {"user": str(user.id), "roles": ",".join(granted)}
     if via is not None:
         refs["via"] = via
