@@ -7,7 +7,16 @@ from sqlalchemy import String, delete, select
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Mapped, mapped_column
 
-from fource.db import Base, CrossOrgWrite, Database, Org, OrgScoped, org_of, table_missing
+from fource.db import (
+    Base,
+    CrossOrgWrite,
+    Database,
+    Org,
+    OrgScoped,
+    column_missing,
+    org_of,
+    table_missing,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -208,3 +217,20 @@ def test_a_missing_table_is_told_from_other_database_errors(
 ) -> None:
     assert table_missing(OperationalError("SELECT 1", None, original)) is missing
     assert table_missing(ProgrammingError("SELECT 1", None, original)) is missing
+
+
+@pytest.mark.parametrize(
+    ("original", "missing"),
+    [
+        (_Original("no such column: users.last_signin_at"), True),
+        (_Original("column users.last_signin_at does not exist", "42703"), True),
+        (_Original("no such table: orgs"), False),
+        (_Original('relation "orgs" does not exist', "42P01"), False),
+        (_Original("connection refused"), False),
+    ],
+)
+def test_a_missing_column_is_told_from_other_database_errors(
+    original: _Original, missing: bool
+) -> None:
+    assert column_missing(OperationalError("SELECT 1", None, original)) is missing
+    assert column_missing(ProgrammingError("SELECT 1", None, original)) is missing
