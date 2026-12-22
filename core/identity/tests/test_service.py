@@ -33,6 +33,7 @@ from fource.identity import (
     record_throttled,
     sign_in,
     sign_out,
+    start_session,
     unknown_email_digest,
     verify_password,
 )
@@ -550,3 +551,19 @@ async def test_creating_a_user_records_who_did_it_and_how(
     created = (await ledger(org))[-1]
     assert (created.type, created.actor) == (EntryType.USER_CREATE, f"user:{grace.id}")
     assert created.refs == {"user": str(grace.id), "roles": "", "via": "signup"}
+
+
+async def test_a_new_user_is_signed_in_without_their_password_again(
+    org: tuple[Database, uuid.UUID], clock: list[datetime]
+) -> None:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        grace = await create_user(
+            session, email="grace@example.com", password=PASSWORD, roles=[], actor=None
+        )
+        result = await start_session(session, grace, secret=SECRET, ttl=TTL)
+    assert result.user.id == grace.id and result.user.last_signin_at == clock[0]
+    assert result.token.payload.user_id == grace.id
+    signed_in = (await ledger(org))[-1]
+    assert (signed_in.type, signed_in.actor) == (EntryType.SIGNIN_SUCCESS, f"user:{grace.id}")
+    assert signed_in.refs == {"user": str(grace.id), "token": str(result.token.payload.token_id)}
