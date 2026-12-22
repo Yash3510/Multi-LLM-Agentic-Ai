@@ -92,7 +92,12 @@ async def create_user(
     password: str,
     roles: Iterable[Role | str],
     display_name: str = "",
+    actor: str | None = SYSTEM,
+    via: str | None = None,
 ) -> User:
+    """Adds a user and writes identity.user.create. `actor` is who the entry names: `system`
+    by default, or None for the new user themselves (setup and sign-up). `via`, when given, is
+    kept as the ref `via`."""
     address = normalise_email(email)
     local, _, domain = address.partition("@")
     if not local or "." not in domain or len(address) > EMAIL_LENGTH or not _storable(address):
@@ -116,7 +121,10 @@ async def create_user(
     session.add(user)
     await session.flush()
     refs = {"user": str(user.id), "roles": ",".join(granted)}
-    await append(session, EntryType.USER_CREATE, actor=SYSTEM, refs=refs)
+    if via is not None:
+        refs["via"] = via
+    who = user_actor(user.id) if actor is None else actor
+    await append(session, EntryType.USER_CREATE, actor=who, refs=refs)
     return user
 
 
