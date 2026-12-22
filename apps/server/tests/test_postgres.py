@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings, new_id, now, set_clock
 from fource.db import Database, lock_org
-from fource.identity import InvalidEmail, Role, create_user
+from fource.identity import InvalidEmail, Role, create_user, set_up, setup_code
 from fource.jobs import (
     Handler,
     HeldJob,
@@ -1106,3 +1106,33 @@ async def test_the_organisation_lock_holds_one_organisation_at_a_time_on_postgre
     finally:
         await database.dispose()
     assert order == ["other organisation", "first ends", "same organisation"]
+
+
+async def test_two_setups_at_once_make_one_admin_on_postgres(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    database = Database(postgres[1])
+
+    async def attempt(email: str) -> object:
+        async with database.org_session(orgs[0]) as session:
+            return await set_up(
+                session,
+                code=setup_code(SECRET, orgs[0]),
+                email=email,
+                password=PASSWORD,
+                display_name="",
+                secret=SECRET,
+                ttl=timedelta(hours=8),
+                address="10.0.0.7",
+            )
+
+    try:
+        outcomes = await asyncio.gather(
+            attempt("ada@example.com"), attempt("grace@example.com"), return_exceptions=True
+        )
+        async with database.org_session(orgs[0]) as session:
+            users = (await session.execute(text("SELECT count(*) FROM users"))).scalar_one()
+    finally:
+        await database.dispose()
+    assert sorted(type(outcome).__name__ for outcome in outcomes) == ["SetupDone", "SignedIn"]
+    assert users == 1
