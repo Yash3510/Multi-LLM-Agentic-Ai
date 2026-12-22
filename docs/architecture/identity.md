@@ -3,7 +3,7 @@ title: Identity
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-22
+updated: 2026-12-23
 covers:
   - core/identity/
 tags: [4ce, architecture, identity, security]
@@ -54,7 +54,13 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## The setup code
 
-`setup_code(secret, org_id)` is the code that setting up a fresh server will ask for (nothing calls it yet): the first 80 bits of HMAC-SHA256 over the organisation's id (its text form), under a key that is the HMAC-SHA256 of `FOURCE_SECRET_KEY` over the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no I, L, O or U), such as `7KQ2-M9XD-…`. Every process of an installation derives the same code and nothing is stored; rotating the secret changes it. `setup_code_matches(entered, secret, org_id)` normalises what was typed first (every space and dash dropped, upper-cased, O read as 0, I and L as 1), so a code copied by hand still works, then compares in constant time; no text makes it raise.
+`setup_code(secret, org_id)` is the code that setting up a fresh server asks for ([below](#setting-up-a-fresh-server)): the first 80 bits of HMAC-SHA256 over the organisation's id (its text form), under a key that is the HMAC-SHA256 of `FOURCE_SECRET_KEY` over the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no I, L, O or U), such as `7KQ2-M9XD-…`. Every process of an installation derives the same code and nothing is stored; rotating the secret changes it. `setup_code_matches(entered, secret, org_id)` normalises what was typed first (every space and dash dropped, upper-cased, O read as 0, I and L as 1), so a code copied by hand still works, then compares in constant time; no text makes it raise.
+
+## Setting up a fresh server
+
+- **Setup is open while the organisation has no user at all,** active or not (`setup_open(session)`). It closes for good once any user exists, made by setup or by `fource-server create-user`.
+- **`set_up(session, code=, email=, password=, display_name=, secret=, ttl=, address=)`** makes the first user, with the role Admin, and signs them in as `start_session` does. It takes the [organisation lock](database.md#organisation-sessions) first, so of two setups at once one makes the admin and the other gets `setup_done` (409).
+- Setup closed: `setup_done`, whatever the code. A wrong code: `setup_code_wrong` (403), and an `identity.setup.refused` entry with only the keyed hash of the client address, committed before the error is raised. A weak password or an invalid email leaves setup open and records nothing.
 
 ## Ledger
 
@@ -62,7 +68,8 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 
 | Action | Type | Actor | Refs and hashes |
 | --- | --- | --- | --- |
-| a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one |
+| a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one (`setup` for the first admin) |
+| a wrong setup code | `identity.setup.refused` | `anonymous` | no refs; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a sign-in succeeds | `identity.signin.success` | `user:<id>` | `user`, `token` (the token's id) |
 | a sign-in fails | `identity.signin.failure` | `anonymous` | `reason`: `unknown_email`, `inactive`, `wrong_password` or `locked`; `user` when the email is known; `inputs_sha256` the keyed hash of an unknown email (context `4ce-ledger-unknown-email-v1`) |
 | the fifth failure locks the account | `identity.lockout` | `system` | `user`, `until` (UTC time) |
