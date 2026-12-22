@@ -28,6 +28,7 @@ from fource.identity.service import (
     record_throttled,
     sign_in,
     sign_out,
+    start_session,
     unknown_email_digest,
 )
 from fource.identity.tokens import IssuedToken, TokenPayload, issue_token, read_token
@@ -60,6 +61,7 @@ __all__ = [
     "record_throttled",
     "sign_in",
     "sign_out",
+    "start_session",
     "unknown_email_digest",
     "verify_password",
 ]

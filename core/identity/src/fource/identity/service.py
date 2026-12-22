@@ -202,6 +202,15 @@ async def sign_in(
     user.locked_until = None
     if needs_rehash(user.password_hash):
         user.password_hash = rehash(password)
+    return await start_session(session, user, secret=secret, ttl=ttl)
+
+
+async def start_session(
+    session: AsyncSession, user: User, *, secret: str, ttl: timedelta
+) -> SignedIn:
+    """Signs a user in without checking a password: the end of every sign-in, and how setup
+    and sign-up sign in the person who just made their account. Issues the token, sets
+    `last_signin_at` and writes identity.signin.success."""
     token = issue_token(user_id=user.id, org_id=user.org_id, secret=secret, ttl=ttl)
     user.last_signin_at = now()
     refs = {"user": str(user.id), "token": str(token.payload.token_id)}
