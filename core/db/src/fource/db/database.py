@@ -119,6 +119,18 @@ def table_missing(error: DBAPIError) -> bool:
     return "no such table" in str(original) or getattr(original, "sqlstate", None) == "42P01"
 
 
+def column_missing(error: DBAPIError) -> bool:
+    """Whether a table lacks a column the code expects (a migration that adds it hasn't run):
+    SQLite words it ("no such column" when reading, "has no column named" when inserting),
+    PostgreSQL gives state 42703. Any other error is not."""
+    message = str(error.orig)
+    return (
+        "no such column" in message
+        or "has no column named" in message
+        or getattr(error.orig, "sqlstate", None) == "42703"
+    )
+
+
 class Database:
     """One database: SQLite (the zero-setup default) or PostgreSQL 18 (production)."""
 

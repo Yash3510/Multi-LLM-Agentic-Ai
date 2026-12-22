@@ -17,6 +17,7 @@ Database engines, sessions and organisation scoping for every 4CE package. SQLit
 | `CrossOrgWrite` | The error for writing into another organisation |
 | `APP_ROLE`, `org_isolation_sql(table, privileges=…)` | The role the server connects as on PostgreSQL, and the statements a migration runs to put a table under row-level security; `privileges` (default all four of `SELECT`, `INSERT`, `UPDATE`, `DELETE`) lets a table such as the ledger grant the app role less |
 | `table_missing(error)` | Whether a database error means a table doesn't exist yet (not migrated): SQLite's "no such table" or PostgreSQL state 42P01. Any other error is not |
+| `column_missing(error)` | Whether a database error means a table lacks a column the code expects (a migration that adds it hasn't run): SQLite's "no such column" (reading) or "has no column named" (inserting), or PostgreSQL state 42703. Any other error is not |
 | `org_of(session)` | The organisation an organisation session belongs to; `RuntimeError` for any other session, so code that must run inside one (a ledger write) can't run outside it |
 
 ## Tests
