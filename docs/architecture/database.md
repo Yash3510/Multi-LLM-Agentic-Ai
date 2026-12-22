@@ -3,7 +3,7 @@ title: Database
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-22
 covers:
   - core/db/
   - apps/server/src/fource/server/migrations/
@@ -43,8 +43,9 @@ On PostgreSQL the same organisation is also enforced by the database:
 
 ## Migrations
 
-- **Where:** `apps/server/src/fource/server/migrations/versions/`, one Alembic history for every package's tables, named `NNNN_what_it_does.py` (`0001` to `0007` today: organisations, users, revoked tokens, the [ledger](ledger.md) with its insert-only triggers, the [job queue](jobs.md), the file records and their delete guard).
+- **Where:** `apps/server/src/fource/server/migrations/versions/`, one Alembic history for every package's tables, named `NNNN_what_it_does.py` (`0001` to `0008` today: organisations, users, revoked tokens, the [ledger](ledger.md) with its insert-only triggers, the [job queue](jobs.md), the file records and their delete guard, and each person's last sign-in).
 - **`0006`** adds `stored_files`, the record of each [stored file](storage.md), under forced row-level security with `SELECT`, `INSERT` and `UPDATE` granted to the app role and no `DELETE`: a record outlives its bytes. **`0007`** makes SQLite refuse what PostgreSQL's grants refuse: the trigger `stored_files_no_delete` aborts any `DELETE` on `stored_files` ("stored_files rows are never deleted"). The worker refuses a database from before `0006` (it reads `stored_files` at start-up and says to run `just migrate`).
+- **`0008`** adds `users.last_signin_at`, a nullable time ([identity](identity.md#users-and-roles)). It is the first migration to change an existing table: SQLite adds and drops the column in place (3.35 or newer, no table rebuild), and on PostgreSQL the users table's grant and row-level security policy cover the new column unchanged. Sign-in on a database from before it answers `setup_incomplete`: `column_missing(error)` tells a missing column (SQLite's "no such column", PostgreSQL state 42703) from other errors, as `table_missing(error)` does for a missing table.
 - **Batch mode** is on (`render_as_batch`), so SQLite can alter tables.
 - **Dialect branches:** a migration runs the row-level security and grant statements only when the connection is PostgreSQL.
 - **Downgrades** exist for every revision (`fource.server.migrate.downgrade`), used by tests; production upgrades are forward-only.
@@ -53,7 +54,7 @@ On PostgreSQL the same organisation is also enforced by the database:
 
 ## What needs PostgreSQL
 
-The SQLite suite (`just test`) cannot show row-level security, so the tests marked `postgres` run only against PostgreSQL: the app role cannot read or write another organisation's rows, or turn row-level security off, and the paths that differ by engine (NUL and over-long values, `UPDATE … RETURNING`). On PostgreSQL they also cover the ledger (the app role can only add and read entries; the insert-only trigger refuses the owner too, though the owner can still disable it, which only checkpoints kept outside the database detect; concurrent writers keep the chain whole, including the very first entries of an empty ledger) and the start-up refusal of a role that bypasses row-level security, owns a table under it, or is a member of such an owner. They also cover [file storage](storage.md): `stored_files` under forced row-level security with no `DELETE` for the app role, and the app role unable to reach or delete another organisation's files. They also cover the [jobs](jobs.md): row-level security per organisation, `SKIP LOCKED` with five takers and past a held row, two staggered workers running a recurring interval once, and a NOTIFY waking a listening worker. Run them with `just services`, `just test-postgres`, `just down`. CI runs them against a PostgreSQL 18 service in its own job.
+The SQLite suite (`just test`) cannot show row-level security, so the tests marked `postgres` run only against PostgreSQL: the app role cannot read or write another organisation's rows, or turn row-level security off, an Admin's people list shows only their own organisation, and the paths that differ by engine (NUL and over-long values, `UPDATE … RETURNING`). On PostgreSQL they also cover the ledger (the app role can only add and read entries; the insert-only trigger refuses the owner too, though the owner can still disable it, which only checkpoints kept outside the database detect; concurrent writers keep the chain whole, including the very first entries of an empty ledger) and the start-up refusal of a role that bypasses row-level security, owns a table under it, or is a member of such an owner. They also cover [file storage](storage.md): `stored_files` under forced row-level security with no `DELETE` for the app role, and the app role unable to reach or delete another organisation's files. They also cover the [jobs](jobs.md): row-level security per organisation, `SKIP LOCKED` with five takers and past a held row, two staggered workers running a recurring interval once, and a NOTIFY waking a listening worker. Run them with `just services`, `just test-postgres`, `just down`. CI runs them against a PostgreSQL 18 service in its own job.
 
 To run them against a throwaway PostgreSQL on another port (when `localhost:5432` is a shared server you must not touch), start the same image on that port and set `FOURCE_TEST_POSTGRES_PORT` along with `FOURCE_POSTGRES_PASSWORD` and `FOURCE_POSTGRES_APP_PASSWORD`. The default stays 5432, which is what CI uses.
 

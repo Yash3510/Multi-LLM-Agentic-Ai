@@ -3,7 +3,7 @@ title: Identity
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-22
 covers:
   - core/identity/
 tags: [4ce, architecture, identity, security]
@@ -11,14 +11,15 @@ tags: [4ce, architecture, identity, security]
 
 # Identity
 
-Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Route guards per role are planned (WP-ID-02); today every signed-in user can use every endpoint.
+Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). A route that needs a role says so with the server's guard, `requires(role)` ([API](api.md#roles-and-the-guard)); the people list is the first, and needs Admin. Every other endpoint is open to anyone signed in until it gets its own guard (WP-ID-02).
 
 ## Users and roles
 
 - A **user** belongs to one organisation. Email is unique per organisation, stored trimmed and lower-case, at most 320 characters. The display name is plain text of up to 200 characters.
 - Text the database can't hold (a NUL, a lone surrogate) is refused before it reaches the database.
-- **Seven roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver. A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
-- **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038). An inactive user cannot sign in.
+- **Eight roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver, and Skill Approver (§7.27, added with WP-ID-02). A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
+- **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038); the role guard reads them the same way. An inactive user cannot sign in.
+- **The last successful sign-in** is kept as `last_signin_at` (migration `0008`), set in the same transaction as the `identity.signin.success` entry; a failed attempt never changes it.
 
 ## Passwords
 
@@ -51,6 +52,10 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 `create_user(session, email=, password=, roles=, display_name=)` validates, hashes and adds the user in the session's organisation. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint.
 
+## The people list
+
+`list_users(session)` gives everyone in the session's organisation, by email. It sorts in Python rather than in the database, so SQLite and PostgreSQL give the same order whatever their collation. Over the API an Admin reads it at `GET /api/admin/users`, themselves first ([API](api.md#endpoints)). Reading writes no ledger entry.
+
 ## Ledger
 
 Every identity action writes an entry in the organisation's [ledger](ledger.md), in the action's own transaction ([ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md)):
@@ -69,4 +74,4 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. Where the rows live: [database](database.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. [ADR-0048](../adr/0048-managing-accounts.md): the role guard, Skill Approver, the people list and the last sign-in. Where the rows live: [database](database.md).
