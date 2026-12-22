@@ -366,6 +366,16 @@ async def test_unknown_roles_are_refused(org: tuple[Database, uuid.UUID]) -> Non
             await create_user(session, email="b@example.com", password=PASSWORD, roles=["Boss"])
 
 
+async def test_skill_approver_is_the_eighth_role(org: tuple[Database, uuid.UUID]) -> None:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        user = await create_user(
+            session, email="sam@example.com", password=PASSWORD, roles=["Skill Approver"]
+        )
+    assert user.roles == ["Skill Approver"]
+    assert len(Role) == 8
+
+
 async def ledger(org: tuple[Database, uuid.UUID]) -> list[Entry]:
     database, org_id = org
     async with database.org_session(org_id) as session:
