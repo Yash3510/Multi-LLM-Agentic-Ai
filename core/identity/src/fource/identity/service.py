@@ -192,6 +192,7 @@ async def sign_in(
         raise InvalidCredentials(_WRONG)
     user.failed_signins = 0
     user.locked_until = None
+    user.last_signin_at = current  # kept with the entry below, in the caller's transaction
     if needs_rehash(user.password_hash):
         user.password_hash = rehash(password)
     token = issue_token(user_id=user.id, org_id=user.org_id, secret=secret, ttl=ttl)
