@@ -27,7 +27,7 @@ from fource.identity import (
 )
 from fource.ledger import EntryType, read_entries
 from fource.live import Hit, Live, LiveUnavailable, MemoryLive, RateLimiter
-from fource.server.errors import CsrfFailed, SetupIncomplete
+from fource.server.errors import CsrfFailed, Forbidden, SetupIncomplete
 from fource.server.main import app_factory, create_app
 from fource.server.migrate import upgrade
 from fource.storage import LocalBlobs, Storage
@@ -178,6 +178,19 @@ async def test_every_known_error_keeps_its_status_in_the_envelope(
     response = await get_from(app, "/api/fail")
     assert response.status_code == status
     assert response.json() == {"error": {"code": code, "message": "Something to act on."}}
+
+
+async def test_a_forbidden_answer_names_the_role_it_needs(settings: Settings) -> None:
+    app = create_app(settings)
+
+    async def fail() -> None:
+        raise Forbidden("This needs the Admin role.", role=Role.ADMIN)
+
+    app.add_api_route("/api/fail", fail)
+    response = await get_from(app, "/api/fail")
+    assert response.status_code == 403
+    expected = {"code": "forbidden", "message": "This needs the Admin role.", "role": "Admin"}
+    assert response.json() == {"error": expected}
 
 
 async def test_an_unexpected_error_is_a_generic_500_with_no_detail(settings: Settings) -> None:
@@ -382,7 +395,10 @@ async def test_the_contract_declares_the_error_envelope_not_fastapis_default(
     assert "HTTPValidationError" not in json.dumps(contract)
     error = contract["components"]["schemas"]["ErrorOut"]["properties"]["error"]
     assert error["$ref"].endswith("/ErrorBody")
-    assert set(contract["components"]["schemas"]["ErrorBody"]["properties"]) == {"code", "message"}
+    body = contract["components"]["schemas"]["ErrorBody"]
+    assert set(body["properties"]) == {"code", "message", "role"}  # role: only on forbidden
+    assert body["required"] == ["code", "message"]
+    assert body["properties"]["role"]["type"] == "string"  # absent when unused, never null
 
 
 async def test_the_contract_declares_the_retry_after_header_of_the_429(
