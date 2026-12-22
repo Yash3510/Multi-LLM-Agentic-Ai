@@ -195,6 +195,7 @@ async def sign_in(
     if needs_rehash(user.password_hash):
         user.password_hash = rehash(password)
     token = issue_token(user_id=user.id, org_id=user.org_id, secret=secret, ttl=ttl)
+    user.last_signin_at = now()
     refs = {"user": str(user.id), "token": str(token.payload.token_id)}
     await append(session, EntryType.SIGNIN_SUCCESS, actor=user_actor(user.id), refs=refs)
     return SignedIn(user=user, token=token)

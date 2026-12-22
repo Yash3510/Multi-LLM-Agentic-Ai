@@ -21,6 +21,7 @@ class User(OrgScoped, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_signins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    last_signin_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
 
 
 class RevokedToken(OrgScoped, Base):
