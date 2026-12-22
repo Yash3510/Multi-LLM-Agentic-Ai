@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -6,9 +7,9 @@ from fastapi import Depends, Request
 
 from fource.common import Settings
 from fource.db import Database
-from fource.identity import NotAuthenticated, TokenPayload, User, authenticate, read_token
+from fource.identity import NotAuthenticated, Role, TokenPayload, User, authenticate, read_token
 from fource.live import Live
-from fource.server.errors import CsrfFailed
+from fource.server.errors import CsrfFailed, Forbidden
 from fource.storage import Storage
 
 TOKEN_COOKIE = "fource_token"
@@ -70,3 +71,19 @@ async def signed_in(request: Request) -> Auth:
 
 
 SignedIn = Annotated[Auth, Depends(signed_in)]
+
+
+def requires(role: Role) -> Callable[[Auth], Awaitable[Auth]]:
+    """A dependency for a route only `role` may use: the signed-in user, or 403 forbidden
+    naming the role. The roles come from the database on this request (ADR-0038), and the
+    check runs before the route reads any data."""
+
+    async def guard(auth: SignedIn) -> Auth:
+        if role not in auth.user.roles:
+            raise Forbidden(f"This needs the {role.value} role.", role=role.value)
+        return auth
+
+    return guard
+
+
+SignedInAdmin = Annotated[Auth, Depends(requires(Role.ADMIN))]
