@@ -24,6 +24,7 @@ from fource.identity import (
     WeakPassword,
     client_address_digest,
     create_user,
+    issue_token,
 )
 from fource.ledger import EntryType, read_entries
 from fource.live import Hit, Live, LiveUnavailable, MemoryLive, RateLimiter
@@ -373,8 +374,8 @@ async def test_the_contract_declares_the_error_envelope_not_fastapis_default(
     await app.state.database.dispose()
     declared = {
         ("/api/auth/signin", "post"): ["401", "422", "423", "503"],
-        ("/api/auth/session", "get"): ["401"],
-        ("/api/auth/signout", "post"): ["401", "403"],
+        ("/api/auth/session", "get"): ["401", "503"],
+        ("/api/auth/signout", "post"): ["401", "403", "503"],
     }
     for (path, method), statuses in declared.items():
         for status in statuses:
@@ -474,6 +475,31 @@ async def test_signing_in_to_a_database_migrated_only_to_0007_says_so(
     assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
 
 
+async def test_a_token_from_before_migration_0008_meets_setup_incomplete_not_a_500(
+    behind: str, settings: Settings
+) -> None:
+    """A token issued before the upgrade stays valid after it, so the session and sign-out
+    calls reach a database without last_signin_at until `just migrate`."""
+    app = create_app(settings.model_copy(update={"database_url": SecretStr(behind)}))
+    org_id = await app.state.database.org_id(settings.org)
+    assert org_id is not None
+    secret = settings.secret_key.get_secret_value()
+    token = issue_token(user_id=uuid.uuid4(), org_id=org_id, secret=secret, ttl=timedelta(hours=1))
+    headers = {"Authorization": f"Bearer {token.token}"}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        answers = [
+            await client.get("/api/auth/session", headers=headers),
+            await client.post("/api/auth/signout", headers=headers),
+        ]
+    await app.state.database.dispose()
+    for response in answers:
+        assert (response.status_code, response.json()["error"]["code"]) == (
+            503,
+            "setup_incomplete",
+        )
+
+
 async def test_a_database_error_that_is_not_a_missing_table_stays_a_server_error(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -483,6 +509,19 @@ async def test_a_database_error_that_is_not_a_missing_table_stays_a_server_error
     monkeypatch.setattr("fource.server.routes.auth.sign_in", broken)
     with pytest.raises(OperationalError):
         await sign_in(client)
+
+
+async def test_a_signed_in_call_meeting_another_database_error_stays_a_server_error(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await sign_in(client)
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise OperationalError("SELECT 1", None, Exception("connection refused"))
+
+    monkeypatch.setattr("fource.server.deps.authenticate", broken)
+    with pytest.raises(OperationalError):
+        await client.get("/api/auth/session")
 
 
 async def test_a_second_sign_out_with_the_same_credentials_is_not_authenticated(
