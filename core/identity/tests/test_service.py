@@ -161,6 +161,25 @@ async def test_a_success_resets_the_failure_count(org: tuple[Database, uuid.UUID
     await attempt(org, "ada@example.com", PASSWORD)  # one failure, not five: not locked
 
 
+async def test_only_a_successful_sign_in_is_kept_as_the_last_one(
+    org: tuple[Database, uuid.UUID], clock: list[datetime]
+) -> None:
+    database, org_id = org
+    with pytest.raises(InvalidCredentials):
+        await attempt(org, "ada@example.com", "wrong horse battery")
+    async with database.org_session(org_id) as session:
+        ada = await session.scalar(select(User))
+    assert ada is not None and ada.last_signin_at is None
+    signed_in_at = clock[0]
+    await attempt(org, "ada@example.com", PASSWORD)
+    clock[0] += timedelta(minutes=5)
+    with pytest.raises(InvalidCredentials):
+        await attempt(org, "ada@example.com", "wrong horse battery")
+    async with database.org_session(org_id) as session:
+        ada = await session.get(User, ada.id)
+    assert ada is not None and ada.last_signin_at == signed_in_at
+
+
 async def test_wrong_guesses_sent_together_still_lock_the_account(
     org: tuple[Database, uuid.UUID],
 ) -> None:
