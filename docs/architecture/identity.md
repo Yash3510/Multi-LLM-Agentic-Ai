@@ -3,7 +3,7 @@ title: Identity
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-22
 covers:
   - core/identity/
 tags: [4ce, architecture, identity, security]
@@ -19,6 +19,7 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 - Text the database can't hold (a NUL, a lone surrogate) is refused before it reaches the database.
 - **Seven roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver. A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
 - **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038). An inactive user cannot sign in.
+- **`last_signin_at`** is the time of the user's last successful sign-in (UTC), set by every one. It is null until the first sign-in after migration `0008`, so a user from before the upgrade starts at null; their earlier sign-ins are in the ledger.
 
 ## Passwords
 
@@ -49,7 +50,7 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Creating users
 
-`create_user(session, email=, password=, roles=, display_name=)` validates, hashes and adds the user in the session's organisation. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint.
+`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint.
 
 ## Ledger
 
@@ -57,7 +58,7 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 
 | Action | Type | Actor | Refs and hashes |
 | --- | --- | --- | --- |
-| a user is created | `identity.user.create` | `system` | `user`, `roles` |
+| a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one |
 | a sign-in succeeds | `identity.signin.success` | `user:<id>` | `user`, `token` (the token's id) |
 | a sign-in fails | `identity.signin.failure` | `anonymous` | `reason`: `unknown_email`, `inactive`, `wrong_password` or `locked`; `user` when the email is known; `inputs_sha256` the keyed hash of an unknown email (context `4ce-ledger-unknown-email-v1`) |
 | the fifth failure locks the account | `identity.lockout` | `system` | `user`, `until` (UTC time) |

@@ -3,7 +3,7 @@ title: API
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-22
 covers:
   - apps/server/src/fource/server/
 tags: [4ce, architecture, server, security]
@@ -62,7 +62,7 @@ Every error the application raises has the same shape:
 | `email_taken` | 409 | the message; raised when a user is created, not by the endpoints today |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "signing in is paused, try again shortly"; the server can't check its sign-in rate limit (Redis is down) |
-| `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database has no migrations yet (`just migrate`) |
+| `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
 | `not_found` | 404 | the not-found screen; no such path |
 | `method_not_allowed` | 405 | a generic failure; a bug in the client |
 | `http_error` | other | a generic failure; any other status Starlette raises itself |
@@ -100,7 +100,7 @@ The `fource-server` command (`uv run fource-server …`):
 | `ledger verify [--org SLUG] [--public-key FILE] [--checkpoints DIR]` | checks the chain and the checkpoint files; exit 0 verified, 1 problems or an unusable path or file, 2 nothing wrong found but signatures unchecked (no public key). It prints the id of the public key it checked against. A zero exit may still say the chain's length is not proven. See [ledger](ledger.md#verifying) |
 
 - **Settings** come from the environment and `.env`: `FOURCE_SECRET_KEY` (required, 32 characters or more), `FOURCE_DATABASE_URL`, `FOURCE_DATABASE_ADMIN_URL`, `FOURCE_TOKEN_TTL_MINUTES`, `FOURCE_ORG` and `FOURCE_LEDGER_KEY_FILE` (the ledger signing key, default `<FOURCE_DATA_DIR>/ledger/signing-key.pem`, `data/…` unless `FOURCE_DATA_DIR` is set), `FOURCE_REDIS_URL` (unset: live state stays in the process; [live state](live.md)), `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` (30, above 0), `FOURCE_LEDGER_CHECKPOINT_MINUTES` (unset: no scheduled checkpoints; 1 to 525600) and `FOURCE_OFFLINE` (true; nothing reads it yet). For [file storage](storage.md): `FOURCE_STORAGE` (`local`, the default, or `s3`), `FOURCE_STORAGE_MAX_FILE_MB` (512, 1 to 65536), `FOURCE_S3_ENDPOINT`, `FOURCE_S3_ACCESS_KEY` and `FOURCE_S3_SECRET_KEY` (all three needed with `s3`), `FOURCE_S3_BUCKET` (`fource`) and `FOURCE_S3_REGION` (`us-east-1`); the local store is `<FOURCE_DATA_DIR>/files`. See [database](database.md) for the PostgreSQL form.
-- **Migrate before the first sign-in.** Without it (no organisation row, or no tables at all), sign-in answers `setup_incomplete`. So does sign-in on a database migrated only to `0003` (an install from before the ledger), since sign-in writes the ledger: run `just migrate` after pulling. The session and sign-out calls need a valid token, which only a sign-in on a set-up database issues, so they can't reach an unmigrated database.
+- **Migrate before the first sign-in.** Without it (no organisation row, or no tables at all), sign-in answers `setup_incomplete`. So does sign-in on a database migrated only to `0003` (an install from before the ledger) or only to `0007`: neither has each user's last sign-in time (`users.last_signin_at`), which sign-in reads first. Run `just migrate` after pulling. A token issued before an upgrade stays valid after it, so the session and sign-out calls can meet such a database too, and they answer `setup_incomplete` as well.
 - **Start-up on PostgreSQL.** `serve` connects to the database before it answers, to check its role, and refuses to start (`UnsafeDatabaseRole`) if the role is a superuser, has `BYPASSRLS`, or owns a table under row-level security (or is a member of the role that does); connect as `fource_app` through `FOURCE_DATABASE_URL` ([database](database.md#row-level-security)). An unreachable database therefore fails start-up, where it used to start and answer `/api/health` with 503. SQLite is not checked.
 - **Event loop.** On Windows the server and its commands use a selector event loop, because psycopg's async mode can't use the default one. Linux and macOS use the default.
 - **Behind a proxy,** run `fource-server serve --forwarded-allow-ips <proxy address>`. Without it the server ignores `X-Forwarded-For` and `X-Forwarded-Proto`, so every client shares one sign-in count ([live state](live.md#the-sign-in-rate-limit)) and `Secure` stays off. The proxy must set or overwrite `X-Forwarded-For` (not pass a client's own through), and the address list must never be `*` or a network of every address (`0.0.0.0/0`, `::/0`): the command refuses them, because Uvicorn would then take the left-most entry, which the client wrote.
