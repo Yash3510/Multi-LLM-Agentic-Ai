@@ -567,3 +567,42 @@ async def test_a_new_user_is_signed_in_without_their_password_again(
     signed_in = (await ledger(org))[-1]
     assert (signed_in.type, signed_in.actor) == (EntryType.SIGNIN_SUCCESS, f"user:{grace.id}")
     assert signed_in.refs == {"user": str(grace.id), "token": str(result.token.payload.token_id)}
+
+
+def first_email_look_misses() -> Callable[[AsyncSession, str], Awaitable[bool]]:
+    """A stand-in for the email check of a sign-up that raced another: its look came before
+    the other committed, so only the database's unique constraint can catch it."""
+    looks = 0
+
+    async def taken(session: AsyncSession, address: str) -> bool:
+        nonlocal looks
+        looks += 1
+        if looks == 1:
+            return False
+        return await session.scalar(select(User.id).where(User.email == address)) is not None
+
+    return taken
+
+
+async def test_an_email_taken_by_a_racing_insert_is_email_taken(
+    org: tuple[Database, uuid.UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database, org_id = org
+    monkeypatch.setattr("fource.identity.service._email_taken", first_email_look_misses())
+    async with database.org_session(org_id) as session:
+        with pytest.raises(EmailTaken):
+            await create_user(session, email="ADA@example.com", password=PASSWORD, roles=[])
+        grace = await create_user(session, email="grace@example.com", password=PASSWORD, roles=[])
+    assert [entry.refs["user"] for entry in await ledger(org)][-1] == str(grace.id)
+    assert len(await ledger(org)) == 2  # the fixture's user and grace: the clash left nothing
+
+
+async def test_a_clash_that_is_not_the_email_stays_an_integrity_error(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    """After a failed insert create_user looks again and says email_taken only when the email
+    is now taken; any other clash, here an organisation that doesn't exist, stays."""
+    database, _ = org
+    with pytest.raises(IntegrityError):
+        async with database.org_session(uuid.uuid4()) as session:
+            await create_user(session, email="grace@example.com", password=PASSWORD, roles=[])
