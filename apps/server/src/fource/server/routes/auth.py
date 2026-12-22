@@ -139,12 +139,12 @@ async def sign_in_route(body: SignInRequest, request: Request, response: Respons
     )
 
 
-@router.get("/session", response_model=UserOut, responses=declared(401))
+@router.get("/session", response_model=UserOut, responses=declared(401, 503))
 async def session_route(auth: SignedIn, request: Request) -> UserOut:
     return user_out(auth.user, settings_of(request).org)
 
 
-@router.post("/signout", status_code=204, responses=declared(401, 403))
+@router.post("/signout", status_code=204, responses=declared(401, 403, 503))
 async def sign_out_route(auth: SignedIn, request: Request) -> Response:
     async with database_of(request).org_session(auth.payload.org_id) as session:
         await sign_out(session, auth.payload)

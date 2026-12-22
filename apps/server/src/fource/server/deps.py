@@ -3,12 +3,13 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Request
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from fource.common import Settings
-from fource.db import Database
+from fource.db import Database, column_missing, table_missing
 from fource.identity import NotAuthenticated, TokenPayload, User, authenticate, read_token
 from fource.live import Live
-from fource.server.errors import CsrfFailed
+from fource.server.errors import CsrfFailed, SetupIncomplete
 from fource.storage import Storage
 
 TOKEN_COOKIE = "fource_token"
@@ -61,11 +62,18 @@ class Auth:
 
 
 async def signed_in(request: Request) -> Auth:
-    """The signed-in user, checked against the database on every request (ADR-0038)."""
+    """The signed-in user, checked against the database on every request (ADR-0038). A token
+    outlives an upgrade, so a database not migrated since answers setup_incomplete, as sign-in
+    does; an unreachable database stays a plain 500."""
     token = token_of(request)
     payload = read_token(token, settings_of(request).secret_key.get_secret_value())
-    async with database_of(request).org_session(payload.org_id) as session:
-        user = await authenticate(session, payload)
+    try:
+        async with database_of(request).org_session(payload.org_id) as session:
+            user = await authenticate(session, payload)
+    except (OperationalError, ProgrammingError) as error:
+        if not (table_missing(error) or column_missing(error)):
+            raise
+        raise SetupIncomplete("The database isn't set up yet: run `just migrate`.") from error
     return Auth(user=user, payload=payload)
 
 
