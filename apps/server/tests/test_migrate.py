@@ -30,6 +30,20 @@ def test_migrations_go_up_down_and_up_again(tmp_path: Path) -> None:
     assert "orgs" in tables(path)
 
 
+def columns(path: Path, table: str) -> set[str]:
+    rows = sqlite3.connect(path).execute("SELECT name FROM pragma_table_info(?)", (table,))
+    return {name for (name,) in rows}
+
+
+def test_the_last_sign_in_column_comes_and_goes_with_its_migration(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")
+    downgrade(url, "0007")
+    assert "last_signin_at" not in columns(path, "users")
+
+
 def test_migrating_creates_the_folder_of_a_new_sqlite_file(tmp_path: Path) -> None:
     path = tmp_path / "missing" / "fource.db"
     upgrade(f"sqlite+aiosqlite:///{path.as_posix()}")
