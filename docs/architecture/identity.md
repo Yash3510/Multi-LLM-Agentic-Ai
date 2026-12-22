@@ -52,6 +52,10 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 `create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint.
 
+## The setup code
+
+`setup_code(secret, org_id)` is the code that lets a browser set up a fresh server: the first 80 bits of HMAC-SHA256 over the organisation's id (its text form), under a key that is the HMAC-SHA256 of `FOURCE_SECRET_KEY` over the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no I, L, O or U), such as `7KQ2-M9XD-…`. Every process of an installation derives the same code and nothing is stored; rotating the secret changes it. `setup_code_matches(entered, secret, org_id)` normalises what was typed first (every space and dash dropped, upper-cased, O read as 0, I and L as 1), so a code copied by hand still works, then compares in constant time; no text makes it raise.
+
 ## Ledger
 
 Every identity action writes an entry in the organisation's [ledger](ledger.md), in the action's own transaction ([ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md)):

@@ -19,6 +19,7 @@ Database engines, sessions and organisation scoping for every 4CE package. SQLit
 | `table_missing(error)` | Whether a database error means a table doesn't exist yet (not migrated): SQLite's "no such table" or PostgreSQL state 42P01. Any other error is not |
 | `column_missing(error)` | Whether a database error means a table lacks a column the code expects (a migration that adds it hasn't run): SQLite's "no such column" (reading) or "has no column named" (inserting), or PostgreSQL state 42703. Any other error is not |
 | `org_of(session)` | The organisation an organisation session belongs to; `RuntimeError` for any other session, so code that must run inside one (a ledger write) can't run outside it |
+| `lock_org(session)` | Waits for, then holds, the session's organisation lock until its transaction ends: `pg_advisory_xact_lock` on PostgreSQL, a write that touches no row (taking the write lock) on SQLite. Take it first in the session; `RuntimeError` outside an organisation session |
 
 ## Tests
 
