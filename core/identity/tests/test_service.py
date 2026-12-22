@@ -28,6 +28,7 @@ from fource.identity import (
     authenticate,
     client_address_digest,
     create_user,
+    list_users,
     needs_rehash,
     read_token,
     record_throttled,
@@ -393,6 +394,25 @@ async def test_skill_approver_is_the_eighth_role(org: tuple[Database, uuid.UUID]
         )
     assert user.roles == ["Skill Approver"]
     assert len(Role) == 8
+
+
+async def test_everyone_in_the_organisation_is_listed_by_email_and_no_one_else(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        await create_user(session, email="eve@example.com", password=PASSWORD, roles=[])
+    async with database.org_session(org_id) as session:
+        for email in ["zed@example.com", "bea@example.com"]:
+            await create_user(session, email=email, password=PASSWORD, roles=[])
+    async with database.org_session(org_id) as session:
+        people = await list_users(session)
+    emails = [person.email for person in people]
+    assert emails == ["ada@example.com", "bea@example.com", "zed@example.com"]
 
 
 async def ledger(org: tuple[Database, uuid.UUID]) -> list[Entry]:
