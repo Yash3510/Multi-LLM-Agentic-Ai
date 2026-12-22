@@ -3,7 +3,7 @@ title: Architecture decision records
 type: index
 status: active
 owner: R1
-updated: 2026-12-08
+updated: 2026-12-22
 covers:
   - docs/adr/
 tags: [4ce, adr]
@@ -39,4 +39,5 @@ Numbers 0009 to 0034 are reserved by the master plan (§15) for the decisions it
 | [0044](0044-file-storage-behind-one-interface.md) | File storage behind one interface | proposed |
 | [0046](0046-connect-screens-to-the-server-one-at-a-time.md) | Connect screens to the server one at a time | proposed; amended 2026-11-25 (WP-UI-05 in two parts) |
 | [0047](0047-ignore-one-gitleaks-finding-on-stand-in-data.md) | Ignore one gitleaks finding on stand-in data | accepted 2026-12-08 |
+| [0048](0048-managing-accounts.md) | Managing accounts | proposed |
 
