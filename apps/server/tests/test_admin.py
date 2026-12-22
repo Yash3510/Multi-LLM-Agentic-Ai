@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
@@ -19,7 +19,7 @@ PEOPLE = "/api/admin/users"
 
 
 @asynccontextmanager
-async def org_session(app: FastAPI, settings: Settings) -> AsyncIterator[AsyncSession]:
+async def org_session(app: FastAPI, settings: Settings) -> AsyncGenerator[AsyncSession]:
     database: Database = app.state.database
     org_id = await database.org_id(settings.org)
     assert org_id is not None
