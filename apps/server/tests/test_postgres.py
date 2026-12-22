@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings, new_id, now, set_clock
-from fource.db import Database
+from fource.db import Database, lock_org
 from fource.identity import InvalidEmail, Role, create_user
 from fource.jobs import (
     Handler,
@@ -1082,3 +1082,27 @@ def test_the_last_sign_in_time_leaves_the_users_table_as_it_was(postgres: tuple[
     assert tuple(flags) == (True, True)
     assert privileges == {"SELECT", "INSERT", "UPDATE", "DELETE"}
     assert tuple(column) == ("timestamp without time zone", "YES")
+
+
+async def test_the_organisation_lock_holds_one_organisation_at_a_time_on_postgres(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    database = Database(postgres[1])  # the app role, under row-level security
+    order: list[str] = []
+
+    async def lock(org_id: uuid.UUID, label: str) -> None:
+        async with database.org_session(org_id) as session:
+            await lock_org(session)
+            order.append(label)
+
+    try:
+        async with database.org_session(orgs[0]) as session:
+            await lock_org(session)
+            same = asyncio.create_task(lock(orgs[0], "same organisation"))
+            await asyncio.wait_for(lock(orgs[1], "other organisation"), 10)  # not held back
+            await asyncio.sleep(0.5)
+            order.append("first ends")
+        await asyncio.wait_for(same, 10)
+    finally:
+        await database.dispose()
+    assert order == ["other organisation", "first ends", "same organisation"]
