@@ -2,7 +2,7 @@
 
 Database engines, sessions and organisation scoping for every 4CE package. SQLite is the zero-setup default; PostgreSQL 18 is the production database.
 
-**Owner:** R1 · **Decisions:** [ADR-0010](../../docs/adr/0010-modular-monolith-on-one-database.md)
+**Owner:** R1 · **Decisions:** [ADR-0010](../../docs/adr/0010-modular-monolith-on-one-database.md), [ADR-0048](../../docs/adr/0048-managing-accounts.md) (proposed; `lock_org`)
 
 ## Public API
 

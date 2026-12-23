@@ -74,4 +74,4 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. Where the rows live: [database](database.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. [ADR-0048](../adr/0048-managing-accounts.md) (proposed): managing accounts, starting with the setup code. Where the rows live: [database](database.md).

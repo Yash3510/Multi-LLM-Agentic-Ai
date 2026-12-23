@@ -69,4 +69,4 @@ To run them against a throwaway PostgreSQL on another port (when `localhost:5432
 
 ## Decisions
 
-[ADR-0010](../adr/0010-modular-monolith-on-one-database.md) (one database, isolation in both layers), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger's insert-only tables). [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file records). Licences of the drivers: [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md). The services themselves: [services](services.md).
+[ADR-0010](../adr/0010-modular-monolith-on-one-database.md) (one database, isolation in both layers), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger's insert-only tables). [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file records). [ADR-0048](../adr/0048-managing-accounts.md) (proposed; the organisation lock). Licences of the drivers: [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md). The services themselves: [services](services.md).

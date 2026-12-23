@@ -2,7 +2,7 @@
 
 Users, passwords, sign-in tokens, lockout and roles: the roles, the sign-in errors, argon2id password hashing, signed tokens, the user and revoked-token tables, and sign-in, lockout and sign-out on top of them.
 
-**Owner:** R1 · **Decisions:** [ADR-0038](../../docs/adr/0038-signed-tokens-for-sign-in.md), [ADR-0039](../../docs/adr/0039-every-action-writes-a-ledger-entry.md)
+**Owner:** R1 · **Decisions:** [ADR-0038](../../docs/adr/0038-signed-tokens-for-sign-in.md), [ADR-0039](../../docs/adr/0039-every-action-writes-a-ledger-entry.md), [ADR-0048](../../docs/adr/0048-managing-accounts.md) (proposed)
 
 ## Public API
 
