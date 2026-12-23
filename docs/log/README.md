@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-23 | [Accounts, part 1: the setup code and the organisation lock](2026/12/2026-12-23-wp-wp-id-02-setup-code-and-lock.md) | WP-ID-02 (part 1) |
 | 2026-12-23 | [Accounts, part 1: the last sign-in time](2026/12/2026-12-23-wp-wp-id-02-last-signin.md) | WP-ID-02 (part 1) |
 | 2026-12-18 | [docs: the state after the screens batch](2026/12/2026-12-18-docs-state-after-the-screens-batch.md) | — |
 | 2026-12-16 | [apps/web: the pitch demo's snapshots, through Git LFS](2026/12/2026-12-16-wp-adr-0035-pitch-demo-snapshots.md) | ADR-0035 §13 (step 15, part 3) |
