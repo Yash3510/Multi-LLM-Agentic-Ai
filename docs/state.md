@@ -3,7 +3,7 @@ title: State
 type: state
 status: active
 owner: R1
-updated: 2026-12-18
+updated: 2026-12-23
 tags: [4ce, state]
 ---
 
@@ -30,6 +30,8 @@ Phase 0's foundations, on `4ce-core`, the trunk of [Yash3510/Multi-LLM-Agentic-A
 - **The knowledge base:** this index, the templates, the shared Obsidian settings and 21 proposed ADRs.
 
 ## In progress
+
+**The accounts backend (WP-ID-02, part 1) is being built,** on branches stacked one on another, for the owner to merge in order. The first, `wp/WP-ID-02-last-signin`, adds migration `0008` (each user's last sign-in time), `start_session`, who a created user's ledger entry names, and a second insert of one email caught by the database; a database not migrated since answers sign-in and the signed-in calls with `setup_incomplete` ([log](log/2026/12/2026-12-23-wp-wp-id-02-last-signin.md)). After pulling, run `just migrate`.
 
 **Backend slice 4's file-storage half is built** (WP-F-08): the `core/storage` package, migrations `0006` (the `stored_files` records) and `0007` (SQLite refuses deleting one), `storage.erase` in the worker, the file store in `/api/health`, `fource-server migrate` creating the S3 bucket, and a MinIO job in CI. The [log entry](log/2026/11/2026-11-21-wp-f-08-file-storage.md) has the commands and results. After pulling, run `just migrate` (migrations `0006` and `0007`); `.env` gains `FOURCE_STORAGE=local` (new installs get it from `just setup`; an existing `.env` keeps working on local files); with `FOURCE_STORAGE=s3`, `just migrate` also creates the bucket. The slice also brought a commit-message check that refuses sector terms, tool names and attribution, and words about how the work was organised ([repository](architecture/repository.md)), and slice 3's follow-ups (networks of prefix length 0 refused in `--forwarded-allow-ips`, the same-host TLS proxy note, FAT and exFAT in the checkpoint limit). The model gateway (WP-MD-01) comes after the accounts work.
 
@@ -66,6 +68,6 @@ Phase 0's foundations, on `4ce-core`, the trunk of [Yash3510/Multi-LLM-Agentic-A
 
 ## Next up
 
-1. **The accounts backend (WP-ID-02, part 1),** once the project lead approves its design; then **the model gateway (WP-MD-01),** then **ingest (WP-KN-01),** which now has storage and the job queue.
+1. **The accounts backend (WP-ID-02, part 1),** in progress above; then **the model gateway (WP-MD-01),** then **ingest (WP-KN-01),** which now has storage and the job queue.
 2. **The pack loader (WP-PK-02),** then the rest of **route guards per role (WP-ID-02)** and **the domain model (WP-DM-01),** which depend on it.
 3. **Licence gate (R4):** prefer a package's SPDX `License` field over its classifiers; until then certifi and httpx are approved as pinned exact versions.
