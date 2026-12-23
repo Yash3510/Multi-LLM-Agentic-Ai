@@ -65,4 +65,4 @@ The web app signs in, keeps the session and signs out against the server ([ADR-0
 
 ## Status
 
-Proposed on 2026-12-23. It brings together the accounts design the project lead approved on 2026-11-17, built in November and never merged, and the plan the owner approved on 2026-12-22 with all seven of its answers. To be accepted by R1, and by the frontend owner (R3) for the calls the web app connects to.
+Proposed on 2026-12-23. It brings together the accounts design the project lead approved on 2026-11-22, after answering its questions on 2026-11-17 and 2026-11-20, built in November and never merged, and the plan the owner approved on 2026-12-22. Two things in it are new and approved by no one yet: the token version of point 11, where the plan had a cut-off time per user (`users.tokens_valid_after`), and building the work as a stack of branches, where the plan had three (people, access, passwords). To be accepted by R1, and by the frontend owner (R3) for the calls the web app connects to.
