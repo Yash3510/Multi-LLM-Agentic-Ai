@@ -54,7 +54,7 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## The setup code
 
-`setup_code(secret, org_id)` is the code that lets a browser set up a fresh server: the first 80 bits of HMAC-SHA256 over the organisation's id (its text form), under a key that is the HMAC-SHA256 of `FOURCE_SECRET_KEY` over the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no I, L, O or U), such as `7KQ2-M9XD-…`. Every process of an installation derives the same code and nothing is stored; rotating the secret changes it. `setup_code_matches(entered, secret, org_id)` normalises what was typed first (every space and dash dropped, upper-cased, O read as 0, I and L as 1), so a code copied by hand still works, then compares in constant time; no text makes it raise.
+`setup_code(secret, org_id)` is the code that setting up a fresh server will ask for (nothing calls it yet): the first 80 bits of HMAC-SHA256 over the organisation's id (its text form), under a key that is the HMAC-SHA256 of `FOURCE_SECRET_KEY` over the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no I, L, O or U), such as `7KQ2-M9XD-…`. Every process of an installation derives the same code and nothing is stored; rotating the secret changes it. `setup_code_matches(entered, secret, org_id)` normalises what was typed first (every space and dash dropped, upper-cased, O read as 0, I and L as 1), so a code copied by hand still works, then compares in constant time; no text makes it raise.
 
 ## Ledger
 
