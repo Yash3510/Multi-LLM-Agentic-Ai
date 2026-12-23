@@ -134,7 +134,9 @@ async def lock_org(session: AsyncSession) -> None:
     PostgreSQL: a transaction-scoped advisory lock keyed by the organisation, since the app
     role can't lock the organisation's row. SQLite: a write that touches no row, which takes
     the database's write lock now, where SQLite would otherwise take it at the first write,
-    after the check; there one organisation's lock holds back every other writer too."""
+    after the check; there one organisation's lock holds back every other writer too, and a
+    call that waits gives up after the driver's busy timeout (5 seconds by default) with
+    OperationalError."""
     org_id = org_of(session)
     connection = await session.connection()
     if connection.dialect.name == "postgresql":
