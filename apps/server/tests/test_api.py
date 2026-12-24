@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fource.common import FourceError, Settings
@@ -522,6 +522,43 @@ async def test_a_signed_in_call_meeting_another_database_error_stays_a_server_er
     monkeypatch.setattr("fource.server.deps.authenticate", broken)
     with pytest.raises(OperationalError):
         await client.get("/api/auth/session")
+
+
+class DriverError(Exception):
+    """What a driver's error carries: PostgreSQL's SQLSTATE."""
+
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__("driver text")
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize("sqlstate", ["42703", "42P01"])
+async def test_postgresqls_missing_column_or_table_at_sign_in_says_setup_incomplete(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, sqlstate: str
+) -> None:
+    """PostgreSQL reports a missing column or table as a ProgrammingError, not an
+    OperationalError as SQLite does."""
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise ProgrammingError("SELECT 1", None, DriverError(sqlstate))
+
+    monkeypatch.setattr("fource.server.routes.auth.sign_in", broken)
+    response = await sign_in(client)
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+@pytest.mark.parametrize("sqlstate", ["42703", "42P01"])
+async def test_postgresqls_missing_column_or_table_on_a_signed_in_call_says_setup_incomplete(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, sqlstate: str
+) -> None:
+    await sign_in(client)
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise ProgrammingError("SELECT 1", None, DriverError(sqlstate))
+
+    monkeypatch.setattr("fource.server.deps.authenticate", broken)
+    response = await client.get("/api/auth/session")
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
 
 
 async def test_a_second_sign_out_with_the_same_credentials_is_not_authenticated(
