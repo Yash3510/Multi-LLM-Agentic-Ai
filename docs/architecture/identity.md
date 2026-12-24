@@ -72,9 +72,9 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Changing roles
 
-- **`set_roles(session, user_id, roles, *, by)`** sets a person's roles: any of the eight, each kept once in the eight's order, or none, which leaves the account waiting for approval as a new sign-up is. `by` is the Admin making the change. `PATCH /api/admin/users/{id}` calls it ([API](api.md#endpoints)).
+- **`set_roles(session, user_id, roles, *, by)`** sets a person's roles: any of the eight, each kept once in the eight's order, or none, which leaves the account waiting for approval as a new sign-up is. `by` is the Admin making the change: `PATCH /api/admin/users/{id}` calls it with the signed-in Admin ([API](api.md#endpoints)). From the command line it is None, as there is no Admin to check: `fource-server approve-user` finds the account by its email, as sign-in matches it ([API](api.md#running-it)).
 - **Under the [organisation lock](database.md#organisation-sessions),** so role changes take turns. Once the lock is held, the Admin making the change is read again and must still be an active Admin, and the person is read afresh: of two Admins taking each other's Admin role at once, the second is refused.
-- **Refused, changing nothing:** the Admin making the change isn't an active Admin any more (`forbidden`, 403, naming the role, as the guard does); no such person in the organisation (`user_not_found`, 404); the change would leave no active Admin (`last_admin`, 409), where a deactivated Admin doesn't count. A role that isn't one of the eight raises `ValueError`; the API refuses it first, as `validation_failed`.
+- **Refused, changing nothing:** the Admin making the change isn't an active Admin any more (`forbidden`, 403, naming the role, as the guard does); no such person in the organisation (`user_not_found`, 404); the change would leave no active Admin (`last_admin`, 409), where a deactivated Admin doesn't count, so taking the role from one is never refused for this. A role that isn't one of the eight raises `ValueError`; the API refuses it first, as `validation_failed`.
 - **Recorded as `config.change`** ([below](#ledger)), unless the person already holds exactly those roles, which writes nothing.
 
 ## Ledger
@@ -86,7 +86,7 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 | a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one (`setup` for the first admin, `signup` for a sign-up, whose `roles` is empty) |
 | a wrong setup code | `identity.setup.refused` | `anonymous` | no refs; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a refused sign-up | `identity.signup.refused` | `anonymous` | `reason`: `signup_closed`, `setup_needed` or `email_taken`; `user` when the email belongs to an account; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
-| a person's roles change | `config.change` | `user:<id>` of the Admin who changed them | `user`, `field` (`roles`) and `value`: the new roles in the eight's order, separated by commas, empty for none |
+| a person's roles change | `config.change` | `user:<id>` of the Admin who changed them, or `system` from the command line (`fource-server approve-user`) | `user`, `field` (`roles`) and `value`: the new roles in the eight's order, separated by commas, empty for none |
 | a sign-in succeeds | `identity.signin.success` | `user:<id>` | `user`, `token` (the token's id) |
 | a sign-in fails | `identity.signin.failure` | `anonymous` | `reason`: `unknown_email`, `inactive`, `wrong_password` or `locked`; `user` when the email is known; `inputs_sha256` the keyed hash of an unknown email (context `4ce-ledger-unknown-email-v1`) |
 | the fifth failure locks the account | `identity.lockout` | `system` | `user`, `until` (UTC time) |

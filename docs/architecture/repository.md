@@ -3,7 +3,7 @@ title: Repository layout and working rules
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-16
+updated: 2026-12-25
 covers:
   - justfile
   - pyproject.toml
@@ -215,6 +215,7 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | `just dev` | Bring the database up to date and run the server with live reload (SQLite unless `.env` says PostgreSQL). Behind a proxy, run `fource-server serve --forwarded-allow-ips <proxy address>` instead ([API](api.md#running-it)); the proxy must set `X-Forwarded-For`, and the list is never `*`, `0.0.0.0/0` or `::/0` |
 | `just migrate` | Bring the database schema up to date |
 | `just create-user <email> --role <role>` | Add a user; asks for the password |
+| `just approve-user <email> --role <role>` | Set an account's roles: approve a sign-up, or change anyone's |
 | `just worker` | Run queued jobs; `--once` for the due ones |
 | `just ledger <keygen\|checkpoint\|verify>` | Create the ledger signing key, sign the chain head, or check the chain ([ledger](ledger.md)) |
 | `just services` | Start the bundled services on localhost and wait until they are healthy |
