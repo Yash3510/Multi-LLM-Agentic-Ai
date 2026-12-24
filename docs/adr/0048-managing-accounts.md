@@ -3,7 +3,7 @@ title: "Managing accounts"
 type: adr
 status: planned
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-25
 covers: []
 tags: [4ce, adr]
 number: 48
@@ -65,4 +65,4 @@ The web app signs in, keeps the session and signs out against the server ([ADR-0
 
 ## Status
 
-Proposed on 2026-12-23. It brings together the accounts design the project lead approved on 2026-11-22, after answering its questions on 2026-11-17 and 2026-11-20, built in November and never merged, and the plan the owner approved on 2026-12-22. Two things in it are new and approved by no one yet: the token version of point 11, where the plan had a cut-off time per user (`users.tokens_valid_after`), and building the work as a stack of branches, where the plan had three (people, access, passwords). To be accepted by R1, and by the frontend owner (R3) for the calls the web app connects to.
+Proposed on 2026-12-23. It brings together the accounts design the project lead approved on 2026-11-22, after answering its questions on 2026-11-17 and 2026-11-20, built in November and never merged, and the plan the owner approved on 2026-12-22. It replaces an unmerged draft of the same number and title, written on 2026-12-22, and takes in its points, with the token version in place of that draft's cut-off time. These things in it are new and approved by no one yet: the token version of point 11, where the plan had a cut-off time per user (`users.tokens_valid_after`); building the work as a stack of branches, where the plan had three (people, access, passwords); sign-in keeping its own rate-limit messages in point 10, where the approved design gave sign-in, setup and sign-up one wording; and three details of the takeover in point 11: a re-hash written only while the stored hash is still the one checked (added after a review), the name set to the one given or none, where November kept the old name, and the account made able to sign in, which November left as it was. To be accepted by R1, and by the frontend owner (R3) for the calls the web app connects to.
