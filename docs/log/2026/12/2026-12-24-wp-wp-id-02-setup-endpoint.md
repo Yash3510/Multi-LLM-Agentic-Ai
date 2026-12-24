@@ -63,7 +63,7 @@ After the review (2026-12-25), the setup tests check three things they missed (`
 
 ## Decisions
 
-- [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds the endpoints of point 3, and point 10 for setup: one budget per client address with sign-in and sign-up. Over the limit setup shares sign-up's words, and only its 503 is its own; point 10's rule that sign-in keeps its own words, where the approved design gave all three one wording, waits for the owner.
+- [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds the endpoints of point 3, and point 10 for setup: one budget per client address with sign-in and sign-up. Over the limit setup shares sign-up's words, and only its 503 is its own; point 10 had proposed that sign-in keep its own words, where the approved design gave all three one wording; on 2026-12-25 the owner chose the one wording, which branch 5 gives sign-in.
 - `GET /api/setup` offers sign-up only once the first account exists, since a sign-up before then is refused with `setup_needed`, and never when `FOURCE_SIGNUP` is `off`.
 
 ## Docs updated
