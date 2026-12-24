@@ -50,7 +50,7 @@ async def setup_state_route(request: Request) -> SetupState:
 
 @router.post("", response_model=SignInOut, responses=declared(403, 409, 422, 429, 503))
 async def set_up_route(body: SetupRequest, request: Request, response: Response) -> SignInOut:
-    """Makes the first account, an Admin, with the setup code from the server's console."""
+    """Makes the first account, an Admin, given the organisation's setup code."""
 
     async def act(session: AsyncSession, secret: str, ttl: timedelta) -> SignInResult:
         return await set_up(
