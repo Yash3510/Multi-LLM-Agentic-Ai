@@ -22,6 +22,8 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from uvicorn import Config
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from fource.db import Database
+from fource.identity import create_user
 from fource.ledger import key_id, load_public_key
 from fource.server import cli, loops
 from fource.server.migrate import upgrade
@@ -850,3 +852,61 @@ def test_the_command_line_loads_no_boto3_for_local_files(tmp_path: Path) -> None
     )
     clean = {name: value for name, value in os.environ.items() if not name.startswith("FOURCE_")}
     subprocess.run([sys.executable, "-c", script], check=True, cwd=tmp_path, env=clean)
+
+
+def add_waiting(env: Path, email: str) -> None:
+    """A sign-up still waiting for approval: an account with no role."""
+
+    async def add() -> None:
+        database = Database(f"sqlite+aiosqlite:///{env.as_posix()}")
+        try:
+            org_id = await database.org_id("default")
+            assert org_id is not None
+            async with database.org_session(org_id) as session:
+                await create_user(session, email=email, password=PASSWORD, roles=[])
+        finally:
+            await database.dispose()
+
+    asyncio.run(add())
+
+
+def roles_of(env: Path, email: str) -> str:
+    query = "SELECT roles FROM users WHERE email = ?"
+    (roles,) = sqlite3.connect(env).execute(query, (email,)).fetchone()
+    return roles
+
+
+def test_approve_user_gives_a_waiting_account_its_roles_as_the_system(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch)
+    add_waiting(env, "grace@example.com")
+    capsys.readouterr()
+    command = ["approve-user", "Grace@Example.COM ", "--role", "Reviewer", "--role", "Author"]
+    assert cli.main(command) == 0
+    assert capsys.readouterr().out == "grace@example.com now has the roles Author, Reviewer.\n"
+    assert roles_of(env, "grace@example.com") == '["Author", "Reviewer"]'
+    last = "SELECT type, actor FROM ledger_entries ORDER BY seq DESC LIMIT 1"
+    assert sqlite3.connect(env).execute(last).fetchone() == ("config.change", "system")
+
+
+def test_approve_user_refuses_an_unknown_email_and_leaving_no_admin(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch)
+    assert cli.main(["create-user", "ada@example.com", "--role", "Admin"]) == 0
+    capsys.readouterr()
+    assert cli.main(["approve-user", "nobody@example.com", "--role", "Viewer"]) == 1
+    assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "No account has that email.",
+        "That would leave no active Admin. Make someone else an Admin first.",
+    ]
+    assert roles_of(env, "ada@example.com") == '["Admin"]'
+
+
+def test_approve_user_before_migrating_says_so(
+    env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
+    assert "migrate" in capsys.readouterr().out

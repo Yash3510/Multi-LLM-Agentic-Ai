@@ -560,6 +560,33 @@ def test_the_worker_signs_a_checkpoint_as_the_app_role(
     assert [file.name for file in saved.iterdir()] == ["default-0000000001.json"]
 
 
+def test_approve_user_changes_roles_as_the_app_role(
+    worker_env: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The command line's role change runs under row-level security and takes the organisation
+    # lock, as the people list's does; the worker's fixture gives a migrated database.
+    owner, app = worker_env
+    monkeypatch.setenv("FOURCE_DATABASE_URL", app)
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": PASSWORD)
+    assert cli.main(["create-user", "ada@example.com", "--role", "Admin"]) == 0
+    assert cli.main(["create-user", "grace@example.com", "--role", "Viewer"]) == 0
+    capsys.readouterr()
+    assert cli.main(["approve-user", "grace@example.com", "--role", "Author"]) == 0
+    assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "grace@example.com now has the roles Author.",
+        "That would leave no active Admin. Make someone else an Admin first.",
+    ]
+    with connect(owner) as connection:
+        rows = connection.execute(text("SELECT email, roles FROM users ORDER BY email")).all()
+    assert [tuple(row) for row in rows] == [
+        ("ada@example.com", ["Admin"]),
+        ("grace@example.com", ["Author"]),
+    ]
+
+
 LEDGER_CHANGES = (
     "UPDATE ledger_entries SET actor = 'anonymous'",
     "DELETE FROM ledger_entries",
