@@ -33,7 +33,7 @@ WP-ID-02, part 1. Setting up a fresh server from the browser needs a secret that
 | `core/db/src/fource/db/database.py`, `__init__.py` | `lock_org` |
 | `core/identity/tests/test_first_run.py` | new: the code's form and alphabet, and what typing it forgives |
 | `core/db/tests/test_database.py`, `apps/server/tests/test_postgres.py` | the lock on SQLite, and under the app role on PostgreSQL |
-| `docs/adr/0048-managing-accounts.md`, `docs/adr/README.md` | new: the accounts record |
+| `docs/adr/0048-managing-accounts.md`, a row in `docs/adr/README.md` | new: the accounts record |
 | `docs/architecture/` (`identity`, `database`), `core/identity/README.md`, `core/db/README.md`, `docs/state.md`, `docs/log/README.md`, this entry | what changed |
 
 ## How it was verified
@@ -42,7 +42,7 @@ Each new test but the lock's PostgreSQL test was seen failing before the code th
 
 - The setup code: `core/identity/tests/test_first_run.py` stopped at a collection error at `446028b5`, since `first_run` doesn't exist yet; at `9a1292fe`, with the code, `core/identity/tests` 88 passed.
 - The organisation lock: `core/db/tests/test_database.py` stopped at a collection error at `eb762b5d`, since `lock_org` doesn't exist yet; at `221b037f`, with the code, 27 passed.
-- The lock's PostgreSQL test comes after the code, as it did in November, so it was not seen failing; it passes with it (below).
+- The lock's PostgreSQL test comes after the code, as it did in November, so after this branch's review it was broken twice at run time by a pytest plugin kept outside the repo, with `.venv\Scripts\python.exe -m pytest apps/server/tests/test_postgres.py -m postgres -k organisation_lock -p win_selector_loop -p <that plugin> -p no:cacheprovider` against the local PostgreSQL below. With the lock doing nothing (`_ADVISORY_LOCK` a plain `SELECT`) it failed on the order of events (`At index 1 diff: 'same organisation' != 'first ends'`); with one key for every organisation (`_lock_key` returning 1) it timed out waiting for the other organisation (`TimeoutError`). Unbroken, it passes.
 
 Then `just check` at `ce3d74c0`, one recipe at a time, on Windows 11:
 
@@ -61,7 +61,7 @@ Then `just check` at `ce3d74c0`, one recipe at a time, on Windows 11:
 
 ## Docs updated
 
-`docs/adr/0048-managing-accounts.md` and `docs/adr/README.md` (new), `docs/architecture/identity.md` (the setup code, ADR-0048 in its decisions), `database.md` (the organisation lock and its PostgreSQL test, ADR-0048 in its decisions), the READMEs of `core/identity` and `core/db`, `docs/state.md`, `docs/log/README.md` (this entry's row).
+`docs/adr/0048-managing-accounts.md` (new) and a row in `docs/adr/README.md`, `docs/architecture/identity.md` (the setup code, ADR-0048 in its decisions), `database.md` (the organisation lock and its PostgreSQL test, ADR-0048 in its decisions), the READMEs of `core/identity` and `core/db`, `docs/state.md`, `docs/log/README.md` (this entry's row).
 
 ## Known limits and follow-ups
 

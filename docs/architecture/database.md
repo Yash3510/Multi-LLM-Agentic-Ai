@@ -3,7 +3,7 @@ title: Database
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-22
+updated: 2026-12-23
 covers:
   - core/db/
   - apps/server/src/fource/server/migrations/
