@@ -7,8 +7,8 @@ from pydantic import SecretStr
 
 from fource.common import Settings
 from fource.db import Database
-from fource.identity import setup_code
-from fource.ledger import EntryType, read_entries
+from fource.identity import client_address_digest, setup_code
+from fource.ledger import Entry, EntryType, read_entries
 from fource.live import LiveUnavailable
 from fource.server.main import create_app
 
@@ -30,12 +30,16 @@ async def code_of(app: FastAPI, settings: Settings) -> str:
     return setup_code(SECRET, org_id)
 
 
-async def entry_types(app: FastAPI, settings: Settings) -> list[str]:
+async def entries_of(app: FastAPI, settings: Settings) -> list[Entry]:
     database: Database = app.state.database
     org_id = await database.org_id(settings.org)
     assert org_id is not None
     async with database.org_session(org_id) as session:
-        return [entry.type async for entry in read_entries(session)]
+        return [entry async for entry in read_entries(session)]
+
+
+async def entry_types(app: FastAPI, settings: Settings) -> list[str]:
+    return [entry.type for entry in await entries_of(app, settings)]
 
 
 async def set_up_as(client: httpx.AsyncClient, code: str, **body: str) -> httpx.Response:
@@ -57,6 +61,7 @@ async def test_a_fresh_server_makes_its_first_admin_from_the_setup_code(
     await app.state.database.dispose()
     assert (before.status_code, before.json()) == (200, {"first_account": True, "sign_up": False})
     assert (response.status_code, response.json()["user"]["roles"]) == (200, ["Admin"])
+    assert response.json()["user"]["display_name"] == "Ada"
     cookies = response.headers.get_list("set-cookie")
     assert [cookie.split("=")[0] for cookie in cookies] == ["fource_token", "fource_csrf"]
     assert (session.status_code, session.json()["email"]) == (200, "ada@example.com")
@@ -69,11 +74,12 @@ async def test_a_wrong_setup_code_is_refused_and_recorded(settings: Settings) ->
     async with client_of(app) as client:
         response = await set_up_as(client, WRONG)
         still = await client.get("/api/setup")
-    types = await entry_types(app, settings)
+    entries = await entries_of(app, settings)
     await app.state.database.dispose()
     assert (response.status_code, response.json()["error"]["code"]) == (403, "setup_code_wrong")
     assert still.json()["first_account"] is True
-    assert types == [EntryType.SETUP_REFUSED]
+    assert [entry.type for entry in entries] == [EntryType.SETUP_REFUSED]
+    assert entries[0].inputs_sha256 == client_address_digest("10.0.0.7", SECRET)
 
 
 @pytest.mark.parametrize(
@@ -111,7 +117,7 @@ async def test_setup_shares_the_budget_of_sign_in_and_sign_up(settings: Settings
     assert tried == [403, 403]
     assert (right.status_code, right.json()["error"]["code"]) == (429, "rate_limited")
     too_many = "Too many attempts from this address. Try again in a minute."
-    assert right.json()["error"]["message"] == too_many  # setup's own words
+    assert right.json()["error"]["message"] == too_many  # sign-up's words, which setup shares
     assert (signup.status_code, signup.json()["error"]["code"]) == (429, "rate_limited")
 
 
@@ -124,6 +130,17 @@ async def test_setup_and_sign_up_on_an_unmigrated_database_say_so(
     async with client_of(app) as client:
         answers = [await client.get("/api/setup"), await set_up_as(client, WRONG)]
         answers.append(await client.post("/api/auth/signup", json=signup))
+    await app.state.database.dispose()
+    for response in answers:
+        assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+async def test_setup_for_an_organisation_with_no_row_says_the_database_is_not_set_up(
+    settings: Settings,
+) -> None:
+    app = create_app(settings.model_copy(update={"org": "nowhere"}))
+    async with client_of(app) as client:
+        answers = [await client.get("/api/setup"), await set_up_as(client, WRONG)]
     await app.state.database.dispose()
     for response in answers:
         assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
