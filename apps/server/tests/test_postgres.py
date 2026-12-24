@@ -270,6 +270,20 @@ async def test_five_wrong_passwords_lock_the_account_on_postgres(
     assert (locked.status_code, locked.json()["error"]["code"]) == (423, "account_locked")
 
 
+async def test_an_admin_sees_only_their_own_organisations_people_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    database = Database(postgres[1])
+    async with database.org_session(users[0]) as session:
+        await create_user(session, email="admin@example.com", password=PASSWORD, roles=[Role.ADMIN])
+    await database.dispose()
+    body = {"email": "admin@example.com", "password": PASSWORD}
+    assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+    people = (await pg_client.get("/api/admin/users")).json()
+    assert [row["email"] for row in people] == ["admin@example.com", "first@example.com"]
+    assert people[0]["last_signin_at"] is not None  # written through the app role
+
+
 @pytest.mark.parametrize(
     "email", ["a\x00@example.com", "e" * 320 + "@example.com"], ids=["nul", "too-long"]
 )
