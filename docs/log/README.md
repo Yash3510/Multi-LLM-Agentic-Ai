@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-24 | [Accounts, part 1: the sign-up endpoint](2026/12/2026-12-24-wp-wp-id-02-signup-endpoint.md) | WP-ID-02 (part 1) |
 | 2026-12-24 | [Accounts, part 1: sign-up with approval](2026/12/2026-12-24-wp-wp-id-02-signup.md) | WP-ID-02 (part 1) |
 | 2026-12-24 | [Accounts, part 1: setting up a fresh server](2026/12/2026-12-24-wp-wp-id-02-setup.md) | WP-ID-02 (part 1) |
 | 2026-12-23 | [Accounts, part 1: the setup code and the organisation lock](2026/12/2026-12-23-wp-wp-id-02-setup-code-and-lock.md) | WP-ID-02 (part 1) |
