@@ -3,7 +3,7 @@ title: "Accounts, part 1: the setup code and the organisation lock"
 type: log
 status: implemented
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-24
 date: 2026-12-23
 branch: wp/WP-ID-02-setup-code-and-lock
 pr: null
@@ -38,10 +38,10 @@ WP-ID-02, part 1. Setting up a fresh server from the browser needs a secret that
 
 ## How it was verified
 
-Each test was seen failing before the code that makes it pass, with `uv run pytest -m "not postgres and not redis and not minio"` on the files it touches:
+Each new test but the lock's PostgreSQL test was seen failing before the code that makes it pass, run with `.venv\Scripts\python.exe -m pytest <files> -q -p no:cacheprovider -m "not postgres and not redis and not minio"` (the selection `just test` makes) at each commit as pushed:
 
-- The setup code (`core/identity/tests/test_first_run.py`): a collection error, since `first_run` doesn't exist yet; with the code, `core/identity` 88 passed.
-- The organisation lock (`core/db/tests/test_database.py`): a collection error, since `lock_org` doesn't exist yet; with the code, 27 passed.
+- The setup code: `core/identity/tests/test_first_run.py` stopped at a collection error at `446028b5`, since `first_run` doesn't exist yet; at `9a1292fe`, with the code, `core/identity/tests` 88 passed.
+- The organisation lock: `core/db/tests/test_database.py` stopped at a collection error at `eb762b5d`, since `lock_org` doesn't exist yet; at `221b037f`, with the code, 27 passed.
 - The lock's PostgreSQL test comes after the code, as it did in November, so it was not seen failing; it passes with it (below).
 
 Then `just check` at `ce3d74c0`, one recipe at a time, on Windows 11:
@@ -49,8 +49,8 @@ Then `just check` at `ce3d74c0`, one recipe at a time, on Windows 11:
 - `lint`: 282 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `docs`, `licences` and `secrets` (gitleaks over the whole history) pass.
 - `test`: 850 passed, 99 deselected in 143 s; the deselected ones are the PostgreSQL, Redis and MinIO tests, run apart.
 - `pytest -m postgres`, what `just test-postgres` runs: 46 passed in 50 s against a local PostgreSQL 18.6, the version CI uses, this branch's test of the organisation lock among them. On Windows psycopg's async mode needs asyncio's selector event loop, so they ran with a local plugin that sets it; on Linux, where CI runs them, it is the default. The Redis and MinIO tests have not run here; this branch touches neither.
-- `web-e2e`: 101 passed in 1.8 min, the `server` project against this branch's server.
-- `web-lint`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files. `web-test`: 742 passed in 119 files, and the tools' 21 in 3. These two ran once for this stack, in another checkout: this branch changes nothing outside `core/`, `apps/server/` and `docs/`, so `apps/web/` and `tools/` are the same there byte for byte.
+- `web-e2e`: 101 passed in 1.8 min: 49 desktop, 49 tablet, and the `server` project's 3 against this branch's server.
+- `web-lint`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files. `web-test`: 742 passed in 119 files, and the tools' 21 in 3. These two ran once for this stack, in the main checkout at `0d542b27`, an earlier build of it: this branch changes nothing outside `core/`, `apps/server/` and `docs/`, so `apps/web/` and `tools/` are the same there byte for byte.
 
 ## Decisions
 
