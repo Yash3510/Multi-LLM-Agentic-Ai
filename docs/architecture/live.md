@@ -40,12 +40,12 @@ Nothing durable: jobs and run state are in the database ([jobs](jobs.md)), so lo
 
 ## The sign-in rate limit
 
-- Every sign-in and sign-up is counted against its client address before any password is checked or anything is written: `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` (30) a minute, one count for both (key `signin:<address>`), so switching forms buys no more tries.
-- Over the limit, the answer is 429 `rate_limited` with a `Retry-After` header. The attempt that first goes over, whether a sign-in or a sign-up, writes one `identity.signin.throttled` ledger entry per window ([identity](identity.md#ledger)).
-- If the limit can't be checked (Redis is down), sign-in and sign-up answer 503 `rate_limit_unavailable`: they fail closed. Existing sessions keep working.
+- Every sign-in, setup and sign-up is counted against its client address before any password or code is checked or anything is written: `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` (30) a minute, one count for all three (key `signin:<address>`), so switching forms buys no more tries.
+- Over the limit, the answer is 429 `rate_limited` with a `Retry-After` header. The attempt that first goes over, whether a sign-in, a setup or a sign-up, writes one `identity.signin.throttled` ledger entry per window ([identity](identity.md#ledger)).
+- If the limit can't be checked (Redis is down), sign-in, setup and sign-up answer 503 `rate_limit_unavailable`: they fail closed. Existing sessions keep working.
 - The per-account lockout (5 failures, 15 minutes) is unchanged and applies to every attempt let through ([identity](identity.md#lockout)).
 - **The limit is per exact client address,** so an IPv6 client can rotate through the addresses of its own /64 and escape it. A later work package may count per /64.
-- **Behind a proxy,** `fource-server serve` ignores `X-Forwarded-For` unless you name the proxies: `--forwarded-allow-ips 10.0.0.5` takes their addresses, separated by commas, and never `*`, `0.0.0.0/0` or `::/0` (see [API](api.md#running-it)). The proxy must set or overwrite `X-Forwarded-For`, not pass on the client's own. Without the option every client shares one count, and a flood from one (sign-ups included) blocks everyone's sign-in for a minute.
+- **Behind a proxy,** `fource-server serve` ignores `X-Forwarded-For` unless you name the proxies: `--forwarded-allow-ips 10.0.0.5` takes their addresses, separated by commas, and never `*`, `0.0.0.0/0` or `::/0` (see [API](api.md#running-it)). The proxy must set or overwrite `X-Forwarded-For`, not pass on the client's own. Without the option every client shares one count, and a flood from one (setups and sign-ups included) blocks everyone's sign-in for a minute.
 - **Failed sign-ins still reach the ledger,** at most `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` per client address per minute, plus one throttled entry per window ([ledger](ledger.md#known-limits)).
 
 ## Connecting
