@@ -3,7 +3,7 @@ title: State
 type: state
 status: active
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [4ce, state]
 ---
 
