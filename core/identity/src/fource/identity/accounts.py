@@ -24,7 +24,7 @@ from fource.identity.service import (
     start_session,
     user_by_email,
 )
-from fource.ledger import ANONYMOUS, EntryType, append, user_actor
+from fource.ledger import ANONYMOUS, SYSTEM, EntryType, append, user_actor
 
 
 async def sign_up(
@@ -82,30 +82,37 @@ async def _refuse(
 
 
 async def set_roles(
-    session: AsyncSession, user_id: uuid.UUID, roles: Iterable[Role | str], *, by: uuid.UUID
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    roles: Iterable[Role | str],
+    *,
+    by: uuid.UUID | None,
 ) -> User:
     """Sets a person's roles, each once in the eight's order, and writes config.change, unless
     those are already the roles stored (ADR-0048, point 9). Under the organisation lock, so role
     changes take turns: the acting Admin `by` is read again there and must still be an active
     Admin (forbidden), the person is read afresh, and no change may leave the organisation
-    without an active Admin (last_admin)."""
+    without an active Admin (last_admin). `by` is None for the command line, which has no
+    acting Admin to check; the entry's actor is then `system`."""
     wanted = {Role(role) for role in roles}  # ValueError for a role that doesn't exist
     granted = [role.value for role in Role if role in wanted]
     await lock_org(session)
-    acting = await session.get(User, by, populate_existing=True)
-    if acting is None or not acting.is_active or Role.ADMIN not in acting.roles:
-        raise Forbidden(f"This needs the {Role.ADMIN.value} role.", role=Role.ADMIN.value)
+    if by is not None:
+        acting = await session.get(User, by, populate_existing=True)
+        if acting is None or not acting.is_active or Role.ADMIN not in acting.roles:
+            raise Forbidden(f"This needs the {Role.ADMIN.value} role.", role=Role.ADMIN.value)
     user = await session.get(User, user_id, populate_existing=True)
     if user is None:
         raise UserNotFound("There's no such person in this organisation.")
     if granted == user.roles:
         return user
     losing = Role.ADMIN in user.roles and Role.ADMIN not in granted
-    if losing and not await _another_active_admin(session, user.id):
+    if losing and user.is_active and not await _another_active_admin(session, user.id):
         raise LastAdmin("That would leave no active Admin. Make someone else an Admin first.")
     user.roles = granted
     refs = {"user": str(user.id), "field": "roles", "value": ",".join(granted)}
-    await append(session, EntryType.CONFIG_CHANGE, actor=user_actor(by), refs=refs)
+    actor = SYSTEM if by is None else user_actor(by)
+    await append(session, EntryType.CONFIG_CHANGE, actor=actor, refs=refs)
     return user
 
 
