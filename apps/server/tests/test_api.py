@@ -770,3 +770,31 @@ async def test_sign_up_and_sign_in_share_one_budget_per_address(settings: Settin
     assert error["message"] == "Too many attempts from this address. Try again in a minute."
     assert (await entry_types(app, settings))[-1] == EntryType.SIGNIN_THROTTLED
     await app.state.database.dispose()
+
+
+async def test_sign_up_before_the_first_account_is_setup_needed(settings: Settings) -> None:
+    app = create_app(settings)
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "setup_needed")
+
+
+async def test_signing_up_before_the_database_is_set_up_says_so(settings: Settings) -> None:
+    app = create_app(settings.model_copy(update={"org": "nowhere"}))
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+async def test_sign_up_is_paused_when_the_limit_cannot_be_checked(settings: Settings) -> None:
+    app = await app_with(settings, _Store(_Down()))
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    code = response.json()["error"]["code"]
+    assert (response.status_code, code) == (503, "rate_limit_unavailable")
+    paused = "Signing up is paused: the server can't check its rate limit. Try again in a minute."
+    assert response.json()["error"]["message"] == paused
+    assert await entry_types(app, settings) == [EntryType.USER_CREATE]  # nothing else happened
+    await app.state.database.dispose()
