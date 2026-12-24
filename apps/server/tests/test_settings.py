@@ -1,0 +1,104 @@
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from fource.common import Settings
+from fource.db import Database
+from fource.identity import Role, create_user
+from fource.ledger import Entry, read_entries
+from fource.server.main import create_app
+
+pytestmark = pytest.mark.anyio
+PASSWORD = "correct horse battery"
+SETTINGS = "/api/admin/settings"
+
+
+@asynccontextmanager
+async def org_session(app: FastAPI, settings: Settings) -> AsyncGenerator[AsyncSession]:
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        yield session
+
+
+async def app_with(settings: Settings) -> FastAPI:
+    """Zoe, an Admin, and Ada, a Viewer."""
+    app = create_app(settings)
+    async with org_session(app, settings) as session:
+        for name, held in {"zoe": [Role.ADMIN], "ada": [Role.VIEWER]}.items():
+            await create_user(session, email=f"{name}@example.com", password=PASSWORD, roles=held)
+    return app
+
+
+@pytest.fixture
+async def app(settings: Settings) -> AsyncIterator[FastAPI]:
+    """The in-process transport sends no lifespan events, so the engine is closed here."""
+    app = await app_with(settings)
+    yield app
+    await app.state.database.dispose()
+
+
+@asynccontextmanager
+async def client_of(app: FastAPI) -> AsyncGenerator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+async def sign_in(client: httpx.AsyncClient, name: str) -> str:
+    """Signs in as name@example.com and gives back the account's id."""
+    body = {"email": f"{name}@example.com", "password": PASSWORD}
+    response = await client.post("/api/auth/signin", json=body)
+    assert response.status_code == 200
+    return response.json()["user"]["id"]
+
+
+async def switch(client: httpx.AsyncClient, body: object) -> httpx.Response:
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    return await client.patch(SETTINGS, json=body, headers=headers)
+
+
+async def sign_up(client: httpx.AsyncClient) -> httpx.Response:
+    body = {"email": "grace@example.com", "password": PASSWORD, "name": "Grace"}
+    return await client.post("/api/auth/signup", json=body)
+
+
+async def entries(app: FastAPI, settings: Settings) -> list[Entry]:
+    async with org_session(app, settings) as session:
+        return [entry async for entry in read_entries(session)]
+
+
+async def test_an_admin_reads_the_switch_and_the_servers_setting(
+    app: FastAPI, settings: Settings
+) -> None:
+    async with client_of(app) as client:
+        await sign_in(client, "zoe")
+        before = len(await entries(app, settings))
+        response = await client.get(SETTINGS)
+    expected = {"signup": "approval", "server_signup": "approval"}
+    assert (response.status_code, response.json()) == (200, expected)
+    assert len(await entries(app, settings)) == before  # reading writes nothing
+
+
+async def test_an_admin_turns_sign_up_off_and_no_one_can_sign_up(
+    app: FastAPI, settings: Settings
+) -> None:
+    async with client_of(app) as client:
+        zoe = await sign_in(client, "zoe")
+        response = await switch(client, {"signup": "off"})
+        read = await client.get(SETTINGS)
+    expected = {"signup": "off", "server_signup": "approval"}
+    assert (response.status_code, response.json(), read.json()) == (200, expected, expected)
+    last = (await entries(app, settings))[-1]
+    assert (last.type, last.actor) == ("config.change", f"user:{zoe}")
+    assert last.refs == {"field": "signup", "value": "off"}
+    async with client_of(app) as visitor:
+        state = (await visitor.get("/api/setup")).json()
+        refused = await sign_up(visitor)
+    assert state == {"first_account": False, "sign_up": False}
+    assert (refused.status_code, refused.json()["error"]["code"]) == (403, "signup_closed")
