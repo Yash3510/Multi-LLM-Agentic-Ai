@@ -4,11 +4,13 @@ import argparse
 import asyncio
 import getpass
 import ipaddress
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import uvicorn
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import FourceError, Settings
 from fource.db import Database
@@ -104,31 +106,46 @@ def _ledger(settings: Settings, args: argparse.Namespace) -> int:
     return asyncio.run(work, loop_factory=asyncio_loop_factory())
 
 
-async def _create_user(settings: Settings, email: str, roles: list[str], name: str) -> int:
-    first = getpass.getpass("Password: ")
-    if getpass.getpass("Again: ") != first:
-        print("The passwords don't match; nothing was created.")
-        return 1
+_NOT_MIGRATED = "The database isn't set up yet: run `just migrate` first."
+
+
+async def _in_org(settings: Settings, work: Callable[[AsyncSession], Awaitable[str]]) -> int:
+    """Runs `work` in an organisation session of FOURCE_ORG and prints the line it returns once
+    the session has committed. A refusal, or a database without the tables, is one line printed
+    and exit 1."""
     database = Database(settings.database_url.get_secret_value())
     try:
         org_id = await database.org_id(settings.org)
         if org_id is None:
-            print("The database isn't set up yet: run `just migrate` first.")
+            print(_NOT_MIGRATED)
             return 1
         async with database.org_session(org_id) as session:
-            user = await create_user(
-                session, email=email, password=first, roles=roles, display_name=name
-            )
-            print(f"Created {user.email} ({', '.join(user.roles)}).")
+            done = await work(session)
+        print(done)
         return 0
     except FourceError as error:
         print(error.message)
         return 1
     except OperationalError:
-        print("The database isn't set up yet: run `just migrate` first.")
+        print(_NOT_MIGRATED)
         return 1
     finally:
         await database.dispose()
+
+
+async def _create_user(settings: Settings, email: str, roles: list[str], name: str) -> int:
+    first = getpass.getpass("Password: ")
+    if getpass.getpass("Again: ") != first:
+        print("The passwords don't match; nothing was created.")
+        return 1
+
+    async def create(session: AsyncSession) -> str:
+        user = await create_user(
+            session, email=email, password=first, roles=roles, display_name=name
+        )
+        return f"Created {user.email} ({', '.join(user.roles)})."
+
+    return await _in_org(settings, create)
 
 
 def main(argv: list[str] | None = None) -> int:
