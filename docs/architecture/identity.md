@@ -3,7 +3,7 @@ title: Identity
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-24
+updated: 2026-12-25
 covers:
   - core/identity/
 tags: [4ce, architecture, identity, security]
@@ -11,14 +11,14 @@ tags: [4ce, architecture, identity, security]
 
 # Identity
 
-Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Route guards per role are planned (WP-ID-02); today every signed-in user can use every endpoint.
+Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Every endpoint but the session and sign-out needs an approved account, one with at least one role, and a route that needs a role says so with the server's guard, `requires(role)` ([API](api.md#roles-and-the-guard)); no route needs one yet.
 
 ## Users and roles
 
 - A **user** belongs to one organisation. Email is unique per organisation, stored trimmed and lower-case, at most 320 characters. The display name is plain text of up to 200 characters.
 - Text the database can't hold (a NUL, a lone surrogate) is refused before it reaches the database.
-- **Seven roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver. A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
-- **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038). An inactive user cannot sign in.
+- **Eight roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver and Skill Approver (master plan §7.27; holding it grants nothing yet). A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
+- **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038), and the guard reads them the same way. An inactive user cannot sign in.
 - **`last_signin_at`** is the time of the user's last successful sign-in (UTC), set by every one. It is null until the first sign-in after migration `0008`, so a user from before the upgrade starts at null; their earlier sign-ins are in the ledger.
 
 ## Passwords
@@ -65,7 +65,7 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Signing up
 
-- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. `POST /api/auth/signup` calls it ([API](api.md#endpoints)).
+- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. `POST /api/auth/signup` calls it ([API](api.md#endpoints)). Until an Admin gives it a role, the account can only read its own session and sign out: every other endpoint answers `approval_pending` ([API](api.md#roles-and-the-guard)).
 - **Refused, in this order:** sign-up off (`signup_closed`, 403); setup still open (`setup_needed`, 409), so the first account is always the admin; the email taken (`email_taken`, 409, also when two sign-ups with one email race past the check). Each writes `identity.signup.refused`, committed before the error is raised. A weak password or an invalid email records nothing.
 - **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, a ledger entry and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`.
 
@@ -89,4 +89,4 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. [ADR-0048](../adr/0048-managing-accounts.md) (proposed): managing accounts, starting with the setup code. Where the rows live: [database](database.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. [ADR-0048](../adr/0048-managing-accounts.md) (proposed): managing accounts: the setup code, setup, sign-up, the role guard and Skill Approver. Where the rows live: [database](database.md).

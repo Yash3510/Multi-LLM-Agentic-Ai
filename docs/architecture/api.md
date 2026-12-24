@@ -3,7 +3,7 @@ title: API
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-24
+updated: 2026-12-25
 covers:
   - apps/server/src/fource/server/
 tags: [4ce, architecture, server, security]
@@ -38,6 +38,14 @@ Details the table leaves out:
 - **One budget per client address.** Sign-in, setup and sign-up are counted together against `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`, so switching forms buys no more tries.
 - **Sign-out** answers `204` with no body. A second sign-out with the same token answers 401 `not_authenticated`, like any call with a revoked token (`test_signing_out_by_bearer_needs_no_csrf_and_revokes` pins this for the session call, `test_a_second_sign_out_with_the_same_credentials_is_not_authenticated` for sign-out).
 
+## Roles and the guard
+
+- **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, or `requires(role)` when only one role may use it. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
+- **`requires(role)`** builds on `Approved`: an approved account without the role gets 403 `forbidden`, which names the role in `role`. Both read the person's roles from the database on that request ([identity](identity.md#users-and-roles)), so a role taken away applies to the next call, and both refuse before the route reads any data, writing no ledger entry.
+- **No route needs a role yet;** the people list will be the first (WP-ID-02).
+- **A test walks the app's routes** (`apps/server/tests/test_guard.py`): only health, sign-in, sign-up and both setup calls may skip signing in, and only the session and sign-out may skip approval, so a new endpoint that forgets the guard fails it.
+- **Three 403s,** told apart by `code`: `csrf_failed` means a stale page, `approval_pending` an account still waiting for an Admin, and `forbidden` a missing role, named in `role`.
+
 ## Cookies and CSRF
 
 - **`fource_token`** is HttpOnly and SameSite=Strict, path `/`. The browser sends it automatically; JavaScript never sees it. **Ignore the `token` in the sign-in answer in a browser;** it is for scripts.
@@ -56,6 +64,12 @@ Every error the application raises has the same shape:
 { "error": { "code": "invalid_credentials", "message": "The email or password is wrong." } }
 ```
 
+A 403 `forbidden` also names the role the request needs, and no other code sends `role`:
+
+```json
+{ "error": { "code": "forbidden", "message": "This needs the Admin role.", "role": "Admin" } }
+```
+
 | Code | Status | Show the person |
 | --- | --- | --- |
 | `invalid_credentials` | 401 | the message; the email is kept, the password field cleared |
@@ -63,6 +77,8 @@ Every error the application raises has the same shape:
 | `rate_limited` | 429 | "try again in a minute"; the `Retry-After` header (seconds) says when. Sign-in, setup and sign-up share the count |
 | `not_authenticated` | 401 | the sign-in screen |
 | `csrf_failed` | 403 | a reload prompt; it means the cookie and header disagree |
+| `approval_pending` | 403 | the waiting page: the account has no role until an Admin approves it; its session and sign-out still work |
+| `forbidden` | 403 | the message; the person is signed in but lacks the role in `role` |
 | `validation_failed` | 422 | the message next to the form |
 | `weak_password` | 422 | the message (a password needs 12 to 1024 characters), next to the password field; setup and sign-up |
 | `invalid_email` | 422 | the message, next to the email field; setup and sign-up |
@@ -87,7 +103,7 @@ The four file codes (`storage_unavailable`, `file_not_found`, `file_too_large`, 
 
 Use `code` for logic and `message` for display. A code is never renamed; a new one may be added.
 
-Starlette's own answers use the same envelope: an unknown path (including `/api/docs`) is 404 `not_found`, a wrong method is 405 `method_not_allowed` (with its `Allow` header), and any other status Starlette raises itself gets the generic code `http_error`. A request body that isn't valid JSON is `validation_failed`, 422. The OpenAPI document declares this envelope (`ErrorOut`) for the error statuses of each auth and setup route, in place of FastAPI's default 422 `HTTPValidationError`.
+Starlette's own answers use the same envelope: an unknown path (including `/api/docs`) is 404 `not_found`, a wrong method is 405 `method_not_allowed` (with its `Allow` header), and any other status Starlette raises itself gets the generic code `http_error`. A request body that isn't valid JSON is `validation_failed`, 422. The OpenAPI document declares this envelope (`ErrorOut`) for the error statuses of each auth and setup route, in place of FastAPI's default 422 `HTTPValidationError`; `role` appears there as an optional string, never null.
 
 ## Running it
 
@@ -104,7 +120,7 @@ The `fource-server` command (`uv run fource-server …`):
 | --- | --- |
 | `serve [--host 127.0.0.1] [--port 8000] [--reload] [--forwarded-allow-ips IPS]` | runs the API with Uvicorn. It trusts no `X-Forwarded-*` header unless `IPS` (the proxies' addresses, comma-separated; never `*`, `0.0.0.0/0` or `::/0`) names the proxies. A refused `FOURCE_REDIS_URL` prints one message (never the URL) and exits 1 |
 | `migrate` | brings the database schema up to date (as the admin URL when set); with `FOURCE_STORAGE=s3` it then creates the bucket if it is missing and prints `Created the bucket <name>.` or `Found the bucket <name>.` (exit 1 with the store's message when it can't be reached or refuses the request) |
-| `create-user EMAIL --role ROLE [--role …] [--name NAME]` | adds a user in `FOURCE_ORG`; `ROLE` is one of the seven [roles](identity.md#users-and-roles); asks for the password twice, with no echo (it reads stdin only when there is no terminal) |
+| `create-user EMAIL --role ROLE [--role …] [--name NAME]` | adds a user in `FOURCE_ORG`; `ROLE` is one of the eight [roles](identity.md#users-and-roles); asks for the password twice, with no echo (it reads stdin only when there is no terminal) |
 | `worker [--once]` | runs queued jobs, always including `storage.erase` (it opens the file store), and the scheduled ledger checkpoint when `FOURCE_LEDGER_CHECKPOINT_MINUTES` is set; `--once` runs the due jobs and exits (1 if any attempt or organisation pass failed). See [jobs](jobs.md#the-worker-command) |
 | `ledger keygen` | creates the installation's Ed25519 signing key and its public key; never overwrites either (exit 1 if one exists) |
 | `ledger checkpoint [--org SLUG] [--out DIR]` | signs the head of the organisation's ledger chain (default `FOURCE_ORG`), records it as the next entry, prints it and saves it to `<FOURCE_DATA_DIR>/ledger/checkpoints/` (`FOURCE_DATA_DIR` defaults to `data`) or `DIR`; exit 1 if there is no key, no organisation, no entries, or the file already exists or can't be saved (the entry is then still recorded; keep the printed JSON) |
@@ -127,4 +143,4 @@ curl -b jar -X POST localhost:8000/api/auth/signout \
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker). The frontend side of the agreement: [frontend](frontend.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key). The frontend side of the agreement: [frontend](frontend.md).
