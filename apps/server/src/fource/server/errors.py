@@ -8,6 +8,7 @@ from pydantic.json_schema import SkipJsonSchema
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fource.common import FourceError
+from fource.identity import Forbidden
 
 
 class CsrfFailed(FourceError):
@@ -20,17 +21,6 @@ class ApprovalPending(FourceError):
 
     code = "approval_pending"
     status = 403
-
-
-class Forbidden(FourceError):
-    """Signed in, but without the role the request needs; the answer names the role."""
-
-    code = "forbidden"
-    status = 403
-
-    def __init__(self, message: str, *, role: str) -> None:
-        super().__init__(message)
-        self.role = role
 
 
 class SetupIncomplete(FourceError):

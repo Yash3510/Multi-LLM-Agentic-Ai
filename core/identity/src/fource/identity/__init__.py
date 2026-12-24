@@ -4,6 +4,7 @@ from fource.identity.accounts import sign_up
 from fource.identity.errors import (
     AccountLocked,
     EmailTaken,
+    Forbidden,
     InvalidCredentials,
     InvalidDisplayName,
     InvalidEmail,
@@ -47,6 +48,7 @@ __all__ = [
     "MIN_PASSWORD_LENGTH",
     "AccountLocked",
     "EmailTaken",
+    "Forbidden",
     "InvalidCredentials",
     "InvalidDisplayName",
     "InvalidEmail",

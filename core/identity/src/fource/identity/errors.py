@@ -54,3 +54,14 @@ class SetupNeeded(FourceError):
 class SignupClosed(FourceError):
     code = "signup_closed"
     status = 403
+
+
+class Forbidden(FourceError):
+    """Signed in, but without the role the request needs; the answer names the role."""
+
+    code = "forbidden"
+    status = 403
+
+    def __init__(self, message: str, *, role: str) -> None:
+        super().__init__(message)
+        self.role = role

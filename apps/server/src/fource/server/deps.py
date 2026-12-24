@@ -8,9 +8,17 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from fource.common import Settings
 from fource.db import Database, column_missing, table_missing
-from fource.identity import NotAuthenticated, Role, TokenPayload, User, authenticate, read_token
+from fource.identity import (
+    Forbidden,
+    NotAuthenticated,
+    Role,
+    TokenPayload,
+    User,
+    authenticate,
+    read_token,
+)
 from fource.live import Live
-from fource.server.errors import ApprovalPending, CsrfFailed, Forbidden, SetupIncomplete
+from fource.server.errors import ApprovalPending, CsrfFailed, SetupIncomplete
 from fource.storage import Storage
 
 TOKEN_COOKIE = "fource_token"
