@@ -284,6 +284,52 @@ async def test_an_admin_sees_only_their_own_organisations_people_on_postgres(
     assert people[0]["last_signin_at"] is not None  # written through the app role
 
 
+async def test_two_admins_taking_each_others_admin_role_take_turns_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    """Another transaction takes Bob's Admin role under the organisation lock and keeps the lock
+    until Bob's own change, taking Ada's, waits on it; Bob is then no longer an Admin, so his
+    change is refused and Ada stays one."""
+    database = Database(postgres[1])
+
+    async def a_lock_waits() -> bool:
+        async with database.session() as session:
+            waiting = text(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+            )
+            return (await session.execute(waiting)).scalar_one() > 0
+
+    try:
+        async with database.org_session(users[0]) as session:
+            for email in ("ada@example.com", "bob@example.com"):
+                await create_user(session, email=email, password=PASSWORD, roles=[Role.ADMIN])
+        body = {"email": "bob@example.com", "password": PASSWORD}
+        assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+        listed = (await pg_client.get("/api/admin/users")).json()
+        ada = next(row["id"] for row in listed if row["email"] == "ada@example.com")
+        headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+        async with database.org_session(users[0]) as holder:
+            await lock_org(holder)
+            bob_viewer = "UPDATE users SET roles = '[\"Viewer\"]' WHERE email = 'bob@example.com'"
+            await holder.execute(text(bob_viewer))
+            change = {"roles": ["Viewer"]}
+            racing = asyncio.create_task(
+                pg_client.patch(f"/api/admin/users/{ada}", json=change, headers=headers)
+            )
+            async with asyncio.timeout(10):
+                while not racing.done() and not await a_lock_waits():
+                    await asyncio.sleep(0.05)
+        answer = await racing
+        async with database.org_session(users[0]) as session:
+            rows = (await session.execute(text("SELECT email, roles FROM users"))).all()
+    finally:
+        await database.dispose()
+    roles = {email: held for email, held in rows}
+    outcome = (answer.status_code, roles["ada@example.com"], roles["bob@example.com"])
+    assert outcome == (403, ["Admin"], ["Viewer"])
+    assert answer.json()["error"]["code"] == "forbidden"
+
+
 @pytest.mark.parametrize(
     "email", ["a\x00@example.com", "e" * 320 + "@example.com"], ids=["nul", "too-long"]
 )
