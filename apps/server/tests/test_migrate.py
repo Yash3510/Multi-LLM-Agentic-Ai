@@ -149,3 +149,31 @@ def test_0008_adds_the_last_sign_in_time_and_takes_it_away_again(tmp_path: Path)
     assert "last_signin_at" not in columns(path, "users")
     upgrade(url)
     assert "last_signin_at" in columns(path, "users")
+
+
+def add_settings(connection: sqlite3.Connection, signup: str) -> None:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    connection.execute(
+        "INSERT INTO org_settings (id, org_id, created_at, signup)"
+        " VALUES (?, ?, '2026-12-25 10:22:31', ?)",
+        (uuid.uuid4().hex, org_id, signup),
+    )
+
+
+def test_0009_keeps_one_row_of_settings_per_organisation_and_takes_it_away(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    with pytest.raises(sqlite3.IntegrityError, match="org_settings_signup"):
+        add_settings(connection, "maybe")
+    add_settings(connection, "off")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_settings(connection, "approval")
+    connection.close()
+    downgrade(url, "0008")
+    assert "org_settings" not in tables(path)
+    upgrade(url)
+    assert "org_settings" in tables(path)

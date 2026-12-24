@@ -1144,6 +1144,58 @@ async def test_the_app_role_cannot_reach_or_delete_another_organisations_files(
         connection.rollback()
 
 
+def test_org_settings_are_under_forced_row_level_security_without_delete(
+    postgres: tuple[str, str],
+) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0008")
+    upgrade(owner)
+    with connect(owner) as connection:
+        flags = connection.execute(
+            text(
+                "SELECT relrowsecurity, relforcerowsecurity FROM pg_class"
+                " WHERE relname = 'org_settings'"
+            )
+        ).one()
+        granted = connection.execute(
+            text(
+                "SELECT privilege_type FROM information_schema.role_table_grants"
+                " WHERE table_name = 'org_settings' AND grantee = 'fource_app'"
+            )
+        ).scalars()
+        privileges = set(granted)
+    assert tuple(flags) == (True, True)
+    assert privileges == {"SELECT", "INSERT", "UPDATE"}  # a setting changes; its row stays
+
+
+async def test_the_app_role_cannot_reach_another_organisations_settings(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    insert = text(
+        "INSERT INTO org_settings (id, org_id, created_at, signup) VALUES (:id, :org, now(), 'off')"
+    )
+    with connect(postgres[1]) as connection:
+        set_org(connection, orgs[1])
+        connection.execute(insert, {"id": new_id(), "org": orgs[1]})
+        connection.commit()
+        with pytest.raises(DBAPIError, match="permission denied"):
+            connection.execute(text("DELETE FROM org_settings"))
+        connection.rollback()
+        set_org(connection, orgs[0])
+        assert connection.execute(text("SELECT count(*) FROM org_settings")).scalar() == 0
+        with pytest.raises(DBAPIError, match="row-level security"):
+            connection.execute(insert, {"id": new_id(), "org": orgs[1]})
+        connection.rollback()
+        set_org(connection, orgs[0])  # again: the rollback above undid it
+        changed = connection.execute(
+            text("UPDATE org_settings SET signup = 'approval' WHERE org_id = :org"),
+            {"org": orgs[1]},
+        )
+        assert changed.rowcount == 0  # the other organisation's settings are not even visible
+        connection.rollback()
+
+
 def test_the_last_sign_in_time_leaves_the_users_table_as_it_was(postgres: tuple[str, str]) -> None:
     owner, _ = postgres
     upgrade(owner)
