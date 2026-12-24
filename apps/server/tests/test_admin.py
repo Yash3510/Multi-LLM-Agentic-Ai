@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
@@ -141,3 +142,126 @@ async def test_another_organisations_people_are_never_shown(
     await sign_in(client, "zoe")
     emails = [row["email"] for row in (await client.get(PEOPLE)).json()]
     assert emails == ["zoe@example.com", "ada@example.com", "bo@example.com"]
+
+
+async def id_of(app: FastAPI, settings: Settings, name: str) -> str:
+    async with org_session(app, settings) as session:
+        return str((await person(session, f"{name}@example.com")).id)
+
+
+async def set_roles_of(client: httpx.AsyncClient, user_id: str, roles: list[str]) -> httpx.Response:
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    return await client.patch(f"{PEOPLE}/{user_id}", json={"roles": roles}, headers=headers)
+
+
+async def test_an_admin_sets_someones_roles_and_the_change_is_recorded(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "zoe")
+    ada, zoe = await id_of(app, settings, "ada"), await id_of(app, settings, "zoe")
+    response = await set_roles_of(client, ada, ["Viewer", "Reviewer", "Viewer"])
+    assert response.status_code == 200
+    changed = response.json()
+    assert (changed["email"], changed["roles"]) == ("ada@example.com", ["Reviewer", "Viewer"])
+    assert set(changed) == set((await client.get(PEOPLE)).json()[0])  # a person, as listed
+    async with org_session(app, settings) as session:
+        last = [entry async for entry in read_entries(session)][-1]
+    assert (last.type, last.actor) == ("config.change", f"user:{zoe}")
+    assert last.refs == {"user": ada, "field": "roles", "value": "Reviewer,Viewer"}
+
+
+async def test_without_the_admin_role_roles_cant_be_changed(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "ada")
+    bo = await id_of(app, settings, "bo")
+    before = await entry_count(app, settings)
+    response = await set_roles_of(client, bo, ["Admin"])
+    assert (response.status_code, response.json()["error"]["role"]) == (403, "Admin")
+    assert await entry_count(app, settings) == before
+
+
+async def test_the_last_admin_cant_give_up_the_admin_role(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "zoe")
+    zoe = await id_of(app, settings, "zoe")
+    before = await entry_count(app, settings)
+    response = await set_roles_of(client, zoe, ["Viewer"])
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "last_admin")
+    assert await entry_count(app, settings) == before
+    assert (await client.get(PEOPLE)).status_code == 200  # still an Admin
+
+
+async def test_a_role_change_applies_from_the_next_request(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    async with org_session(app, settings) as session:
+        await create_user(session, email="max@example.com", password=PASSWORD, roles=[Role.ADMIN])
+    await sign_in(client, "zoe")
+    zoe = await id_of(app, settings, "zoe")
+    assert (await set_roles_of(client, zoe, ["Viewer"])).status_code == 200  # Max stays Admin
+    assert (await client.get(PEOPLE)).status_code == 403
+
+
+async def test_an_unknown_person_an_unknown_role_or_a_malformed_id_is_refused(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "zoe")
+    ada = await id_of(app, settings, "ada")
+    answers = [
+        await set_roles_of(client, str(uuid.uuid4()), ["Viewer"]),
+        await set_roles_of(client, ada, ["Boss"]),
+        await set_roles_of(client, "nobody", ["Viewer"]),
+    ]
+    codes = [(answer.status_code, answer.json()["error"]["code"]) for answer in answers]
+    assert codes == [
+        (404, "user_not_found"),
+        (422, "validation_failed"),
+        (422, "validation_failed"),
+    ]
+
+
+async def test_another_organisations_person_is_not_found(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    database: Database = app.state.database
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        eve = await create_user(session, email="eve@example.com", password=PASSWORD, roles=[])
+        eve_id = str(eve.id)
+    await sign_in(client, "zoe")
+    response = await set_roles_of(client, eve_id, ["Admin"])
+    assert (response.status_code, response.json()["error"]["code"]) == (404, "user_not_found")
+    async with database.org_session(other.id) as session:
+        assert (await person(session, "eve@example.com")).roles == []
+
+
+async def test_the_roles_someone_already_holds_write_no_entry(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "zoe")
+    ada = await id_of(app, settings, "ada")
+    before = await entry_count(app, settings)
+    response = await set_roles_of(client, ada, ["Skill Approver", "Viewer"])
+    assert (response.status_code, response.json()["roles"]) == (200, ["Viewer", "Skill Approver"])
+    assert await entry_count(app, settings) == before
+
+
+async def test_a_role_change_needs_the_csrf_header(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "zoe")
+    ada = await id_of(app, settings, "ada")
+    response = await client.patch(f"{PEOPLE}/{ada}", json={"roles": ["Admin"]})
+    assert (response.status_code, response.json()["error"]["code"]) == (403, "csrf_failed")
+
+
+async def test_the_contract_declares_a_role_changes_refusals(app: FastAPI) -> None:
+    responses = app.openapi()["paths"][f"{PEOPLE}/{{user_id}}"]["patch"]["responses"]
+    for status in ("401", "403", "404", "409", "422", "503"):
+        schema = responses[status]["content"]["application/json"]["schema"]
+        assert schema["$ref"] == "#/components/schemas/ErrorOut"
