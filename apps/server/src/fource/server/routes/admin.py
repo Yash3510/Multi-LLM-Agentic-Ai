@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from fource.common import now
-from fource.identity import Role, User, list_users, set_roles
+from fource.identity import Role, Signup, User, list_users, org_signup, set_roles, set_signup
 from fource.server.deps import Auth, database_of, requires, settings_of
 from fource.server.errors import declared
 from fource.server.routes.auth import UserOut
@@ -64,3 +64,31 @@ async def set_roles_route(
     async with database_of(request).org_session(auth.payload.org_id) as session:
         user = await set_roles(session, user_id, body.roles, by=auth.user.id)
     return person_out(user, settings_of(request).org, now())
+
+
+class SettingsOut(BaseModel):
+    """The organisation's sign-up switch, and the server's FOURCE_SIGNUP, whose `off` wins."""
+
+    signup: Signup
+    server_signup: Signup
+
+
+class SettingsIn(BaseModel):
+    signup: Signup
+
+
+@router.get("/settings", response_model=SettingsOut, responses=declared(401, 403, 503))
+async def org_settings_route(auth: Admin, request: Request) -> SettingsOut:
+    """The organisation's settings (ADR-0048, point 5): sign-up is offered only while its switch
+    and the server's are both `approval`."""
+    async with database_of(request).org_session(auth.payload.org_id) as session:
+        signup = await org_signup(session)
+    return SettingsOut(signup=signup, server_signup=settings_of(request).signup)
+
+
+@router.patch("/settings", response_model=SettingsOut, responses=declared(401, 403, 422, 503))
+async def set_org_settings_route(body: SettingsIn, auth: Admin, request: Request) -> SettingsOut:
+    """Turns the organisation's sign-up on or off, recorded as config.change."""
+    async with database_of(request).org_session(auth.payload.org_id) as session:
+        signup = await set_signup(session, body.signup, by=auth.user.id)
+    return SettingsOut(signup=signup, server_signup=settings_of(request).signup)

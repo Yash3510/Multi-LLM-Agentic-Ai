@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fource.identity import MAX_PASSWORD_LENGTH, set_up, setup_open
+from fource.identity import MAX_PASSWORD_LENGTH, org_signup, set_up, setup_open
 from fource.identity import SignedIn as SignInResult
 from fource.server.deps import database_of, settings_of
 from fource.server.errors import declared
@@ -39,12 +39,13 @@ class SetupRequest(BaseModel):
 @router.get("", response_model=SetupState, responses=declared(503))
 async def setup_state_route(request: Request) -> SetupState:
     """Whether the server still needs its first account, and whether to offer sign-up:
-    FOURCE_SIGNUP is approval and the first account exists."""
+    FOURCE_SIGNUP and the organisation's switch are approval and the first account exists."""
     with migrated():
         org_id = await organisation(request)
         async with database_of(request).org_session(org_id) as session:
             first = await setup_open(session)
-    offered = settings_of(request).signup == "approval"
+            switch = await org_signup(session)
+    offered = settings_of(request).signup == "approval" and switch == "approval"
     return SetupState(first_account=first, sign_up=offered and not first)
 
 
