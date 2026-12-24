@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-24 | [Accounts, part 1: the setup endpoint](2026/12/2026-12-24-wp-wp-id-02-setup-endpoint.md) | WP-ID-02 (part 1) |
 | 2026-12-24 | [Accounts, part 1: the sign-up endpoint](2026/12/2026-12-24-wp-wp-id-02-signup-endpoint.md) | WP-ID-02 (part 1) |
 | 2026-12-24 | [Accounts, part 1: sign-up with approval](2026/12/2026-12-24-wp-wp-id-02-signup.md) | WP-ID-02 (part 1) |
 | 2026-12-24 | [Accounts, part 1: setting up a fresh server](2026/12/2026-12-24-wp-wp-id-02-setup.md) | WP-ID-02 (part 1) |
