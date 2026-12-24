@@ -3,7 +3,7 @@ title: Identity
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-24
 covers:
   - core/identity/
 tags: [4ce, architecture, identity, security]
@@ -31,7 +31,7 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 
 - **5 failed sign-ins lock the account for 15 minutes.** The failure is counted in the database in one statement, so guesses sent together can't overwrite each other's count. A success resets the count.
 - **An unknown email, an inactive user and a wrong password give the same error,** `invalid_credentials`, and the same main cost: both run one argon2 verification (for an unknown email, against a real hash), so timing reveals nothing. A wrong password also counts the failure (an UPDATE and a commit), and every failure writes a [ledger](#ledger) entry that is committed before the error is raised.
-- **Sign-ins are also limited per client address, before the password check:** over `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` the answer is 429 `rate_limited`, and when the limit can't be checked it is 503 `rate_limit_unavailable` ([live state](live.md#the-sign-in-rate-limit)). The lockout is unchanged and applies to every attempt let through.
+- **Sign-ins are also limited per client address, before the password check,** with sign-ups on the same count: over `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` the answer is 429 `rate_limited`, and when the limit can't be checked it is 503 `rate_limit_unavailable` ([live state](live.md#the-sign-in-rate-limit)). The lockout is unchanged and applies to every attempt let through.
 - **A locked account answers `423 account_locked` before the password is checked,** even for the right password. This reveals that the account exists and is locked: a known trade-off, recorded in [ADR-0038](../adr/0038-signed-tokens-for-sign-in.md#consequences).
 
 ## Tokens
@@ -50,7 +50,7 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Creating users
 
-`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). There is no sign-up endpoint yet ([signing up](#signing-up)).
+`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). People can also ask for an account themselves ([signing up](#signing-up)).
 
 ## The setup code
 
@@ -64,9 +64,9 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Signing up
 
-- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. No endpoint calls it yet.
+- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. `POST /api/auth/signup` calls it ([API](api.md#endpoints)).
 - **Refused, in this order:** sign-up off (`signup_closed`, 403); setup still open (`setup_needed`, 409), so the first account is always the admin; the email taken (`email_taken`, 409, also when two sign-ups with one email race past the check). Each writes `identity.signup.refused`, committed before the error is raised. A weak password or an invalid email records nothing.
-- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, a ledger entry and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`.
+- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, a ledger entry and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`.
 
 ## Ledger
 
@@ -81,7 +81,7 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 | a sign-in fails | `identity.signin.failure` | `anonymous` | `reason`: `unknown_email`, `inactive`, `wrong_password` or `locked`; `user` when the email is known; `inputs_sha256` the keyed hash of an unknown email (context `4ce-ledger-unknown-email-v1`) |
 | the fifth failure locks the account | `identity.lockout` | `system` | `user`, `until` (UTC time) |
 | a sign-out revokes a token | `identity.signout` | `user:<id>` | `user`, `token` |
-| a client address first goes over the sign-in limit | `identity.signin.throttled` | `anonymous` | `limit`, `until` (UTC time); `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`), once per throttle window |
+| a client address first goes over the sign-in limit (sign-in and sign-up count together) | `identity.signin.throttled` | `anonymous` | `limit`, `until` (UTC time); `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`), once per throttle window |
 
 - **Failed sign-ins commit their entry before the error is raised,** so the record survives the rollback that follows an error. A sign-out that loses a race with another sign-out of the same token records nothing and succeeds, because the token is revoked; any other integrity error (a clash in the ledger, say) rolls the revocation back and is raised, so a sign-out never reports success for a token that still works. `sign_in` commits the session on every failure path, so call it in a session that holds nothing else.
 - **No email address is stored.** The ledger can never be erased, so entries hold ids. For an unknown email, `inputs_sha256` holds a keyed hash: HMAC-SHA256 of the trimmed, lower-cased address, with a key derived from `FOURCE_SECRET_KEY` for this one purpose (the project lead's decision of 2026-10-24). Whoever holds the secret can confirm that an address was tried; whoever has only the ledger or an evidence pack cannot. **Rotating `FOURCE_SECRET_KEY` means older digests can no longer be confirmed;** the entries stay and the chain still verifies.
