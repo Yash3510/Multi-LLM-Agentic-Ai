@@ -2,7 +2,7 @@ import asyncio
 import re
 import uuid
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,10 +17,12 @@ from fource.identity import (
     WeakPassword,
     client_address_digest,
     create_user,
+    read_token,
     set_up,
     setup_code,
     setup_code_matches,
     setup_open,
+    sign_in,
 )
 from fource.ledger import Entry, EntryType, read_entries
 
@@ -155,16 +157,26 @@ async def test_setup_is_open_until_any_user_exists_active_or_not(
 async def test_setup_makes_the_first_admin_and_signs_them_in(
     fresh: tuple[Database, uuid.UUID],
 ) -> None:
+    database, org_id = fresh
+    before = datetime.now(UTC).replace(microsecond=0)
     result = await set_up_with(fresh)
     admin = result.user
     assert (admin.email, admin.display_name, admin.roles) == ("ada@example.com", "Ada", ["Admin"])
     assert admin.last_signin_at is not None and result.token.payload.user_id == admin.id
+    payload = read_token(result.token.token, SECRET)  # signed with the server's secret
+    assert (payload.user_id, payload.org_id) == (admin.id, org_id)
+    assert before + TTL <= payload.expires_at <= datetime.now(UTC) + TTL
     created, signed_in = await entries(fresh)
     assert (created.type, created.actor) == (EntryType.USER_CREATE, f"user:{admin.id}")
     assert created.refs == {"user": str(admin.id), "roles": "Admin", "via": "setup"}
     assert (signed_in.type, signed_in.actor) == (EntryType.SIGNIN_SUCCESS, f"user:{admin.id}")
     assert signed_in.refs == {"user": str(admin.id), "token": str(result.token.payload.token_id)}
     assert not await is_open(fresh)
+    async with database.org_session(org_id) as session:
+        again = await sign_in(
+            session, email="ada@example.com", password=PASSWORD, secret=SECRET, ttl=TTL
+        )
+    assert again.user.id == admin.id  # the password stored is the one given
 
 
 async def test_a_wrong_code_is_refused_and_recorded_with_only_the_address_digest(
