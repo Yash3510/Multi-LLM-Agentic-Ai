@@ -26,6 +26,7 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `POST /api/setup` | nothing | sends `{"code", "email", "password", "name"}`; makes the first account, an Admin, and answers as sign-in does |
 | `GET /api/auth/session` | signed in | `{"id", "email", "display_name", "roles", "org"}` |
 | `POST /api/auth/signout` | signed in, plus the CSRF header | ends the sign-in and clears the cookies |
+| `GET /api/admin/users` | Admin | everyone in the organisation, the signed-in Admin first, then by email |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -37,12 +38,13 @@ Details the table leaves out:
 - **Setup** (`POST /api/setup`) takes `code` (1 to 64 characters: the organisation's [setup code](identity.md#the-setup-code); case, spaces, hyphens (-) and the look-alikes O, I and L are forgiven), `email`, `password` and `name` as sign-up does. It makes the first account, with the role Admin, signs the person in and answers exactly as sign-in does. Refusals: 409 `setup_done` (an account exists, whatever the code), 403 `setup_code_wrong` (recorded in the ledger), 422 `weak_password`, `invalid_email` or `validation_failed` (setup stays open), 429 and 503 as sign-in, in setup's own words. Of two setups sent at once, one makes the admin and the other gets `setup_done` ([identity](identity.md#setting-up-a-fresh-server)). No command shows the setup code yet, so for now the first account comes from `fource-server create-user`.
 - **One budget per client address.** Sign-in, setup and sign-up are counted together against `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`, so switching forms buys no more tries.
 - **Sign-out** answers `204` with no body. A second sign-out with the same token answers 401 `not_authenticated`, like any call with a revoked token (`test_signing_out_by_bearer_needs_no_csrf_and_revokes` pins this for the session call, `test_a_second_sign_out_with_the_same_credentials_is_not_authenticated` for sign-out).
+- **The people list** (`GET /api/admin/users`, [Admins only](#roles-and-the-guard)) gives everyone in the organisation, waiting and deactivated accounts too: each person's `id`, `email`, `display_name`, `roles` and `org`, as the session gives them, then `is_active`, `locked_until` (only while a lockout lasts: one that has run out stays stored until the next sign-in clears it, and shows as null), `last_signin_at` ([identity](identity.md#users-and-roles)) and `created_at`. The signed-in Admin comes first, then everyone else by email, sorted in Python so SQLite and PostgreSQL give the same order. Reading it writes no ledger entry ([ADR-0048](../adr/0048-managing-accounts.md), point 8).
 
 ## Roles and the guard
 
 - **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, or `requires(role)` when only one role may use it. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
 - **`requires(role)`** builds on `Approved`: an approved account without the role gets 403 `forbidden`, which names the role in `role`. Both read the person's roles from the database on that request ([identity](identity.md#users-and-roles)), so a role taken away applies to the next call, and both refuse before the route reads any data, writing no ledger entry.
-- **No route needs a role yet;** the people list will be the first (WP-ID-02).
+- **The people list is the first route that needs a role:** `GET /api/admin/users` takes `requires(Role.ADMIN)`, so anyone else approved gets 403 `forbidden` with `"role": "Admin"`.
 - **A test walks the app's routes** (`apps/server/tests/test_guard.py`): only health, sign-in, sign-up and both setup calls may skip signing in, and only the session and sign-out may skip approval, so a new endpoint that forgets the guard fails it.
 - **Three 403s,** told apart by `code`: `csrf_failed` means a stale page, `approval_pending` an account still waiting for an Admin, and `forbidden` a missing role, named in `role`.
 

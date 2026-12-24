@@ -11,7 +11,7 @@ tags: [4ce, architecture, identity, security]
 
 # Identity
 
-Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Every endpoint but the session and sign-out needs an approved account, one with at least one role, and a route that needs a role says so with the server's guard, `requires(role)` ([API](api.md#roles-and-the-guard)); no route needs one yet.
+Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Every endpoint but the session and sign-out needs an approved account, one with at least one role, and a route that needs a role says so with the server's guard, `requires(role)` ([API](api.md#roles-and-the-guard)); the people list, for Admins, is the first that does.
 
 ## Users and roles
 
@@ -20,6 +20,7 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 - **Eight roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver and Skill Approver (master plan §7.27; holding it grants nothing yet). A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
 - **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038), and the guard reads them the same way. An inactive user cannot sign in.
 - **`last_signin_at`** is the time of the user's last successful sign-in (UTC), set by every one. It is null until the first sign-in after migration `0008`, so a user from before the upgrade starts at null; their earlier sign-ins are in the ledger.
+- **`list_users(session)`** gives everyone in the session's organisation, active or not, by email, sorted in Python so SQLite and PostgreSQL agree whatever their collation; the people list shows it to Admins, the signed-in Admin first ([API](api.md#endpoints)).
 
 ## Passwords
 
