@@ -65,3 +65,13 @@ class Forbidden(FourceError):
     def __init__(self, message: str, *, role: str) -> None:
         super().__init__(message)
         self.role = role
+
+
+class LastAdmin(FourceError):
+    code = "last_admin"
+    status = 409
+
+
+class UserNotFound(FourceError):
+    code = "user_not_found"
+    status = 404

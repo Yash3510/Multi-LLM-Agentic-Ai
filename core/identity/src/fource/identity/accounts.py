@@ -1,9 +1,22 @@
+import uuid
+from collections.abc import Iterable
 from datetime import timedelta
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fource.identity.errors import EmailTaken, SetupNeeded, SignupClosed
+from fource.db import lock_org
+from fource.identity.errors import (
+    EmailTaken,
+    Forbidden,
+    LastAdmin,
+    SetupNeeded,
+    SignupClosed,
+    UserNotFound,
+)
 from fource.identity.first_run import setup_open
+from fource.identity.models import User
+from fource.identity.roles import Role
 from fource.identity.service import (
     SignedIn,
     client_address_digest,
@@ -11,7 +24,7 @@ from fource.identity.service import (
     start_session,
     user_by_email,
 )
-from fource.ledger import ANONYMOUS, EntryType, append
+from fource.ledger import ANONYMOUS, EntryType, append, user_actor
 
 
 async def sign_up(
@@ -66,3 +79,36 @@ async def _refuse(
         session, EntryType.SIGNUP_REFUSED, actor=ANONYMOUS, refs=refs, inputs_sha256=digest
     )
     await session.commit()
+
+
+async def set_roles(
+    session: AsyncSession, user_id: uuid.UUID, roles: Iterable[Role | str], *, by: uuid.UUID
+) -> User:
+    """Sets a person's roles, each once in the eight's order, and writes config.change, unless
+    those are already the roles stored (ADR-0048, point 9). Under the organisation lock, so role
+    changes take turns: the acting Admin `by` is read again there and must still be an active
+    Admin (forbidden), the person is read afresh, and no change may leave the organisation
+    without an active Admin (last_admin)."""
+    wanted = {Role(role) for role in roles}  # ValueError for a role that doesn't exist
+    granted = [role.value for role in Role if role in wanted]
+    await lock_org(session)
+    acting = await session.get(User, by, populate_existing=True)
+    if acting is None or not acting.is_active or Role.ADMIN not in acting.roles:
+        raise Forbidden(f"This needs the {Role.ADMIN.value} role.", role=Role.ADMIN.value)
+    user = await session.get(User, user_id, populate_existing=True)
+    if user is None:
+        raise UserNotFound("There's no such person in this organisation.")
+    if granted == user.roles:
+        return user
+    losing = Role.ADMIN in user.roles and Role.ADMIN not in granted
+    if losing and not await _another_active_admin(session, user.id):
+        raise LastAdmin("That would leave no active Admin. Make someone else an Admin first.")
+    user.roles = granted
+    refs = {"user": str(user.id), "field": "roles", "value": ",".join(granted)}
+    await append(session, EntryType.CONFIG_CHANGE, actor=user_actor(by), refs=refs)
+    return user
+
+
+async def _another_active_admin(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    others = await session.scalars(select(User.roles).where(User.is_active, User.id != user_id))
+    return any(Role.ADMIN in held for held in others)
