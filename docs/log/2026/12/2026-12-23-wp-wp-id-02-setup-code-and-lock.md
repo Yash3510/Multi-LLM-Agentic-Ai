@@ -3,7 +3,7 @@ title: "Accounts, part 1: the setup code and the organisation lock"
 type: log
 status: implemented
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-25
 date: 2026-12-23
 branch: wp/WP-ID-02-setup-code-and-lock
 pr: null
@@ -17,7 +17,7 @@ tags: [4ce, log, identity, security]
 
 ## What changed
 
-- **The setup code** (`core/identity`, new module `first_run`): `setup_code(secret, org_id)` derives the code that setting up a fresh server will ask for, later in this stack. It is the first 80 bits of HMAC-SHA256 over the organisation's id, under a key derived from `FOURCE_SECRET_KEY` for this purpose alone (context `4ce-setup-code-v1`), written as four groups of four characters of Crockford's base32. Every process of an installation derives the same code and nothing is stored. `setup_code_matches(entered, secret, org_id)` forgives spaces, dashes, case and the look-alikes O, I and L, then compares in constant time ([identity](../../../architecture/identity.md#the-setup-code)). `keyed_digest`, which the ledger's keyed hashes already used, is now shared within the package for it.
+- **The setup code** (`core/identity`, new module `first_run`): `setup_code(secret, org_id)` derives the code that setting up a fresh server will ask for, later in this stack. It is the first 80 bits of HMAC-SHA256 over the organisation's id, under a key derived from `FOURCE_SECRET_KEY` for this purpose alone (context `4ce-setup-code-v1`), written as four groups of four characters of Crockford's base32. Every process of an installation derives the same code and nothing is stored. `setup_code_matches(entered, secret, org_id)` forgives spaces, hyphens (-), case and the look-alikes O, I and L, then compares in constant time ([identity](../../../architecture/identity.md#the-setup-code)). `keyed_digest`, which the ledger's keyed hashes already used, is now shared within the package for it.
 - **The organisation lock** (`core/db`): `lock_org(session)` waits for, then holds, the session's organisation lock until its transaction ends, so that a check and the write it allows are one step across processes. On PostgreSQL it is `pg_advisory_xact_lock`, keyed by a 64-bit hash of the organisation's id, since the app role can't lock the organisation's row; on SQLite, a write that touches no row, which takes the database's write lock at once, and a call that waits gives up after the driver's busy timeout, 5 seconds by default ([database](../../../architecture/database.md#organisation-sessions)).
 - **[ADR-0048](../../../adr/0048-managing-accounts.md), managing accounts** (proposed): one decision record for the whole accounts stack, linked from the identity and database pages.
 

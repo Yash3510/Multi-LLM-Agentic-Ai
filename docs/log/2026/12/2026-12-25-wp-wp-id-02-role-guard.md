@@ -66,6 +66,8 @@ Then `just check` at `504343b0`, one recipe at a time, on Windows 11:
 
 `docs/architecture/api.md` (a new section, Roles and the guard; the `forbidden` envelope; the `approval_pending` and `forbidden` rows; `role` in the contract; eight roles for `create-user`; ADR-0048 among the decisions), `identity.md` (the guard, eight roles, what a waiting account may call), `overview.md` (identity's row), `core/identity/README.md` (eight roles), `docs/state.md`, `docs/log/README.md` (this entry's row).
 
+After the review of branches 2 to 4, this branch, the newest, also corrects wording they left where an edit lower in the stack would conflict with the branches above it: the setup code forgives spaces and hyphens, not every dash (`first_run.py`, `identity.md`, `api.md`, ADR-0048 and its row in the ADR index, `core/identity/README.md`, branch 2's entry); the keyed address hash is kept for refused setups and sign-ups too (`service.py`, the README); a sign-up writes two ledger entries and never makes the first account (`identity.md`); and the README lists sign-up's two errors.
+
 ## Known limits and follow-ups
 
 No issues are open for these: as with the earlier entries, they wait for the owner's word.

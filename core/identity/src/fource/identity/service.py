@@ -63,9 +63,10 @@ def unknown_email_digest(email: str, secret: str) -> str:
 
 
 def client_address_digest(address: str, secret: str) -> str:
-    """The keyed hash the ledger keeps of a throttled client address (ADR-0026): an address is
-    personal data and the ledger can never be erased. Derived like unknown_email_digest, with
-    a key of its own, so the two kinds of digest can never be matched with each other."""
+    """The keyed hash the ledger keeps of a client address: in a throttled sign-in's entry
+    (ADR-0026), and in a refused setup's or sign-up's (ADR-0048). An address is personal data
+    and the ledger can never be erased. Derived like unknown_email_digest, with a key of its
+    own, so the two kinds of digest can never be matched with each other."""
     return keyed_digest(address, secret, _CLIENT_ADDRESS_CONTEXT)
 
 

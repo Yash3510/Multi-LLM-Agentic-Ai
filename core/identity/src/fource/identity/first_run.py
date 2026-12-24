@@ -36,7 +36,7 @@ def setup_code(secret: str, org_id: uuid.UUID) -> str:
 
 def setup_code_matches(entered: str, secret: str, org_id: uuid.UUID) -> bool:
     """Whether `entered` is the setup code once it is normalised as a code copied by hand
-    would need: every space and dash dropped, upper-cased, O read as 0 and I and L as 1. The
+    would need: every space and hyphen (-) dropped, upper-cased, O read as 0 and I and L as 1. The
     comparison takes the same time wherever the two differ, and no text makes it raise."""
     kept = "".join(char for char in entered if not char.isspace() and char != "-")
     normalised = kept.upper().translate(_ALIASES)
