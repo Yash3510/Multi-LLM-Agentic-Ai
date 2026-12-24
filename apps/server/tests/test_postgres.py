@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings, new_id, now, set_clock
 from fource.db import Database, lock_org
-from fource.identity import InvalidEmail, Role, create_user, set_up, setup_code
+from fource.identity import InvalidEmail, Role, create_user, set_up, setup_code, sign_up
 from fource.jobs import (
     Handler,
     HeldJob,
@@ -1136,3 +1136,55 @@ async def test_two_setups_at_once_make_one_admin_on_postgres(
         await database.dispose()
     assert sorted(type(outcome).__name__ for outcome in outcomes) == ["SetupDone", "SignedIn"]
     assert users == 1
+
+
+async def test_a_sign_up_racing_an_insert_of_its_email_says_email_taken_on_postgres(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    """Another transaction holds the email, uncommitted, until the sign-up's own insert waits
+    on it, so the sign-up passes its own check and meets the unique index instead."""
+    database = Database(postgres[1])
+
+    async def sign_up_as_grace() -> object:
+        async with database.org_session(orgs[0]) as session:
+            return await sign_up(
+                session,
+                email="grace@example.com",
+                password=PASSWORD,
+                display_name="",
+                secret=SECRET,
+                ttl=timedelta(hours=8),
+                address="10.0.0.7",
+                allowed=True,
+            )
+
+    async def an_insert_waits() -> bool:
+        async with database.session() as session:
+            waiting = text(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted"
+            )
+            return (await session.execute(waiting)).scalar_one() > 0
+
+    try:
+        async with database.org_session(orgs[0]) as session:
+            await create_user(
+                session, email="ada@example.com", password=PASSWORD, roles=[Role.ADMIN]
+            )
+        async with database.org_session(orgs[0]) as other:
+            await create_user(other, email="grace@example.com", password=PASSWORD, roles=[])
+            racing = asyncio.create_task(sign_up_as_grace())
+            async with asyncio.timeout(10):
+                while not await an_insert_waits():
+                    await asyncio.sleep(0.05)
+        (outcome,) = await asyncio.gather(racing, return_exceptions=True)
+        async with database.org_session(orgs[0]) as session:
+            users = (await session.execute(text("SELECT count(*) FROM users"))).scalar_one()
+            refused = [
+                entry.refs["reason"]
+                async for entry in read_entries(session)
+                if entry.type == EntryType.SIGNUP_REFUSED
+            ]
+    finally:
+        await database.dispose()
+    assert type(outcome).__name__ == "EmailTaken"
+    assert (users, refused) == (2, ["email_taken"])
