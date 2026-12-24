@@ -102,3 +102,73 @@ async def test_an_admin_turns_sign_up_off_and_no_one_can_sign_up(
         refused = await sign_up(visitor)
     assert state == {"first_account": False, "sign_up": False}
     assert (refused.status_code, refused.json()["error"]["code"]) == (403, "signup_closed")
+
+
+async def test_turning_sign_up_back_on_offers_it_again(app: FastAPI, settings: Settings) -> None:
+    async with client_of(app) as client:
+        await sign_in(client, "zoe")
+        for value in ("off", "approval"):
+            assert (await switch(client, {"signup": value})).json()["signup"] == value
+    async with client_of(app) as visitor:
+        assert (await visitor.get("/api/setup")).json()["sign_up"] is True
+        assert (await sign_up(visitor)).status_code == 200
+    changes = [e.refs["value"] for e in await entries(app, settings) if e.type == "config.change"]
+    assert changes == ["off", "approval"]
+
+
+async def test_the_servers_off_wins_whatever_the_switch_says(settings: Settings) -> None:
+    app = await app_with(settings.model_copy(update={"signup": "off"}))
+    try:
+        async with client_of(app) as client:
+            await sign_in(client, "zoe")
+            read = await client.get(SETTINGS)
+            state = (await client.get("/api/setup")).json()
+    finally:
+        await app.state.database.dispose()
+    assert read.json() == {"signup": "approval", "server_signup": "off"}
+    assert state["sign_up"] is False
+
+
+async def test_without_the_admin_role_the_switch_is_neither_shown_nor_changed(
+    app: FastAPI, settings: Settings
+) -> None:
+    async with client_of(app) as client:
+        await sign_in(client, "ada")
+        before = len(await entries(app, settings))
+        read = await client.get(SETTINGS)
+        changed = await switch(client, {"signup": "off"})
+    for response in (read, changed):
+        assert (response.status_code, response.json()["error"]["role"]) == (403, "Admin")
+    assert len(await entries(app, settings)) == before
+    async with client_of(app) as visitor:
+        assert (await visitor.get("/api/setup")).json()["sign_up"] is True
+
+
+@pytest.mark.parametrize("body", [{"signup": "maybe"}, {"signup": None}, {}])
+async def test_a_value_the_switch_does_not_take_is_refused(
+    app: FastAPI, settings: Settings, body: object
+) -> None:
+    async with client_of(app) as client:
+        await sign_in(client, "zoe")
+        before = len(await entries(app, settings))
+        response = await switch(client, body)
+    assert (response.status_code, response.json()["error"]["code"]) == (422, "validation_failed")
+    assert len(await entries(app, settings)) == before
+
+
+async def test_changing_the_switch_needs_the_csrf_header(app: FastAPI) -> None:
+    async with client_of(app) as client:
+        await sign_in(client, "zoe")
+        response = await client.patch(SETTINGS, json={"signup": "off"})
+    assert (response.status_code, response.json()["error"]["code"]) == (403, "csrf_failed")
+
+
+async def test_the_contract_declares_the_switchs_refusals(app: FastAPI) -> None:
+    paths = app.openapi()["paths"][SETTINGS]
+    for method, statuses in {
+        "get": ("401", "403", "503"),
+        "patch": ("401", "403", "422", "503"),
+    }.items():
+        for status in statuses:
+            schema = paths[method]["responses"][status]["content"]["application/json"]["schema"]
+            assert schema["$ref"] == "#/components/schemas/ErrorOut"
