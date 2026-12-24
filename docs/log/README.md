@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-25 | [Accounts, part 1: role changes](2026/12/2026-12-25-wp-wp-id-02-set-roles.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: the people list](2026/12/2026-12-25-wp-wp-id-02-people-list.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: the role guard](2026/12/2026-12-25-wp-wp-id-02-role-guard.md) | WP-ID-02 (part 1) |
 | 2026-12-24 | [Accounts, part 1: the setup endpoint](2026/12/2026-12-24-wp-wp-id-02-setup-endpoint.md) | WP-ID-02 (part 1) |
