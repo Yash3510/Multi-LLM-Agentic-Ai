@@ -1,0 +1,124 @@
+from datetime import timedelta
+from typing import Annotated
+
+import httpx
+import pytest
+from fastapi import Depends, FastAPI
+from sqlalchemy import update
+
+from fource.common import Settings
+from fource.db import Database
+from fource.identity import Role, User, create_user, issue_token
+from fource.ledger import read_entries
+from fource.server.deps import Approved, Auth, requires
+from fource.server.main import create_app
+
+pytestmark = pytest.mark.anyio
+PASSWORD = "correct horse battery"
+FOR_ADMINS = "/api/test/admins"
+FOR_APPROVED = "/api/test/approved"
+
+
+def guarded(settings: Settings) -> FastAPI:
+    """The app with two routes of its own: one for any approved account, one for Admins."""
+    app = create_app(settings)
+
+    async def for_admins(auth: Annotated[Auth, Depends(requires(Role.ADMIN))]) -> str:
+        return auth.user.email
+
+    async def for_approved(auth: Approved) -> str:
+        return auth.user.email
+
+    app.add_api_route(FOR_ADMINS, for_admins)
+    app.add_api_route(FOR_APPROVED, for_approved)
+    return app
+
+
+def client_of(app: FastAPI) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+
+async def bearer(app: FastAPI, settings: Settings, email: str, roles: list[Role]) -> dict[str, str]:
+    """A person with these roles, and the header that signs them in."""
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        user = await create_user(session, email=email, password=PASSWORD, roles=roles)
+    secret = settings.secret_key.get_secret_value()
+    token = issue_token(user_id=user.id, org_id=org_id, secret=secret, ttl=timedelta(hours=1))
+    return {"Authorization": f"Bearer {token.token}"}
+
+
+async def give_roles(app: FastAPI, settings: Settings, email: str, roles: list[Role]) -> None:
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        await session.execute(update(User).where(User.email == email).values(roles=roles))
+
+
+async def entry_count(app: FastAPI, settings: Settings) -> int:
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        return len([entry async for entry in read_entries(session)])
+
+
+async def test_signed_out_the_guarded_routes_answer_not_authenticated(settings: Settings) -> None:
+    app = guarded(settings)
+    async with client_of(app) as client:
+        answers = [await client.get(path) for path in (FOR_APPROVED, FOR_ADMINS)]
+    await app.state.database.dispose()
+    for response in answers:
+        assert (response.status_code, response.json()["error"]["code"]) == (
+            401,
+            "not_authenticated",
+        )
+
+
+async def test_a_waiting_account_gets_approval_pending_and_nothing_is_recorded(
+    settings: Settings,
+) -> None:
+    app = guarded(settings)
+    waiting = await bearer(app, settings, "wendy@example.com", [])
+    before = await entry_count(app, settings)
+    async with client_of(app) as client:
+        answers = [await client.get(path, headers=waiting) for path in (FOR_APPROVED, FOR_ADMINS)]
+        session = await client.get("/api/auth/session", headers=waiting)
+    after = await entry_count(app, settings)
+    await app.state.database.dispose()
+    for response in answers:
+        assert response.status_code == 403
+        assert response.json()["error"]["code"] == "approval_pending"
+        assert "role" not in response.json()["error"]  # only forbidden names a role
+    assert session.status_code == 200  # it still reads its own session
+    assert after == before  # a refusal writes no entry
+
+
+async def test_without_the_role_the_answer_is_forbidden_and_names_it(settings: Settings) -> None:
+    app = guarded(settings)
+    author = await bearer(app, settings, "alan@example.com", [Role.AUTHOR])
+    async with client_of(app) as client:
+        refused = await client.get(FOR_ADMINS, headers=author)
+        allowed = await client.get(FOR_APPROVED, headers=author)
+    await app.state.database.dispose()
+    expected = {"code": "forbidden", "message": "This needs the Admin role.", "role": "Admin"}
+    assert (refused.status_code, refused.json()) == (403, {"error": expected})
+    assert (allowed.status_code, allowed.json()) == (200, "alan@example.com")
+
+
+async def test_a_role_taken_away_applies_to_the_next_request(settings: Settings) -> None:
+    app = guarded(settings)
+    admin = await bearer(app, settings, "ada@example.com", [Role.ADMIN])
+    async with client_of(app) as client:
+        first = await client.get(FOR_ADMINS, headers=admin)
+        await give_roles(app, settings, "ada@example.com", [Role.VIEWER])
+        second = await client.get(FOR_ADMINS, headers=admin)
+        await give_roles(app, settings, "ada@example.com", [])
+        third = await client.get(FOR_APPROVED, headers=admin)
+    await app.state.database.dispose()
+    assert (first.status_code, first.json()) == (200, "ada@example.com")
+    assert (second.status_code, second.json()["error"]["code"]) == (403, "forbidden")
+    assert (third.status_code, third.json()["error"]["code"]) == (403, "approval_pending")
