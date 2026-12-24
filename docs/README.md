@@ -3,7 +3,7 @@ title: 4CE knowledge base
 type: index
 status: active
 owner: R1
-updated: 2026-11-21
+updated: 2026-12-24
 tags: [4ce, index]
 ---
 
@@ -13,16 +13,18 @@ The project's memory: what 4CE does, why it is built this way, what changed and 
 
 ## Start here
 
-1. [State](state.md): where the project stands right now.
-2. [Architecture overview](architecture/overview.md): the map of the system.
-3. [Repository layout and working rules](architecture/repository.md): where things go and how we work.
-4. [Documentation rules](architecture/documentation.md): how these pages are kept true.
-5. [Glossary](glossary.md): every 4CE term.
+1. [Map of the knowledge base](map/README.md): the areas at a glance, how they link, and how to read the graph.
+2. [State](state.md): where the project stands right now.
+3. [Architecture overview](architecture/overview.md): the map of the system.
+4. [Repository layout and working rules](architecture/repository.md): where things go and how we work.
+5. [Documentation rules](architecture/documentation.md): how these pages are kept true.
+6. [Glossary](glossary.md): every 4CE term.
 
 ## Pages
 
 | Page | Type | Status |
 | --- | --- | --- |
+| [Map of the knowledge base](map/README.md) | index | active |
 | [State](state.md) | state | active |
 | [Glossary](glossary.md) | glossary | active |
 | [Architecture](architecture/README.md) | index | active |
