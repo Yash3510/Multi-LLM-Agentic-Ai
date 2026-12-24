@@ -154,6 +154,19 @@ async def test_setup_is_open_until_any_user_exists_active_or_not(
     assert not await is_open(fresh)
 
 
+async def test_another_organisations_user_leaves_setup_open(
+    fresh: tuple[Database, uuid.UUID],
+) -> None:
+    database, _ = fresh
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        await create_user(session, email="old@example.com", password=PASSWORD, roles=[])
+    assert await is_open(fresh)
+
+
 async def test_setup_makes_the_first_admin_and_signs_them_in(
     fresh: tuple[Database, uuid.UUID],
 ) -> None:
