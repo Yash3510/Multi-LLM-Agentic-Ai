@@ -35,7 +35,7 @@ WP-ID-02, part 1 (ADR-0048, point 5). People ask for an account themselves, and 
 | `core/identity/src/fource/identity/accounts.py`, `errors.py`, `service.py`, `__init__.py` | new: `sign_up`; `SignupClosed`, `SetupNeeded`, `user_by_email` |
 | `core/ledger/src/fource/ledger/chain.py` | `EntryType.SIGNUP_REFUSED` |
 | `core/common/tests/test_settings.py`, `core/identity/tests/test_accounts.py` (new) | the setting; sign-up, its three refusals and two sign-ups at once |
-| `docs/architecture/` (`identity`, `ledger`, `api`), `core/identity/README.md`, `core/common/README.md`, `docs/adr/0048-managing-accounts.md`, `docs/state.md`, `docs/log/README.md`, this entry | what changed |
+| `docs/architecture/` (`identity`, `ledger`, `api`), `core/identity/README.md`, `core/common/README.md`, `docs/adr/0048-managing-accounts.md` and its row in `docs/adr/README.md`, `docs/state.md`, `docs/log/README.md`, this entry | what changed |
 
 ## How it was verified
 
@@ -60,7 +60,7 @@ Then `just check` at `31dd6b3d`, one recipe at a time, on Windows 11:
 
 ## Docs updated
 
-`docs/architecture/identity.md` (signing up, the two ledger rows), `ledger.md` (the new type and its keyed hash), `api.md` (`signup_closed` and `setup_needed` in the error table, and `FOURCE_SIGNUP` among the settings), `core/identity/README.md` (`sign_up`), `core/common/README.md` (`FOURCE_SIGNUP`), `docs/adr/0048-managing-accounts.md` (point 5, the owner's word on sign-up), `docs/state.md`, `docs/log/README.md` (this entry's row).
+`docs/architecture/identity.md` (signing up, the two ledger rows), `ledger.md` (the new type and its keyed hash), `api.md` (`signup_closed` and `setup_needed` in the error table, and `FOURCE_SIGNUP` among the settings), `core/identity/README.md` (`sign_up`), `core/common/README.md` (`FOURCE_SIGNUP`), `docs/adr/0048-managing-accounts.md` (point 5, the owner's word on sign-up), `docs/adr/README.md` (ADR-0048 amended), `docs/state.md`, `docs/log/README.md` (this entry's row).
 
 ## Known limits and follow-ups
 
