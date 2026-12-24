@@ -151,6 +151,13 @@ async def create_user(
     return user
 
 
+async def list_users(session: AsyncSession) -> list[User]:
+    """Everyone in the session's organisation, active or not, by email. Sorted here rather
+    than by the database, so SQLite and PostgreSQL give the same order whatever their
+    collation."""
+    return sorted(await session.scalars(select(User)), key=lambda user: user.email)
+
+
 async def _count_failure(session: AsyncSession, user: User, current: datetime) -> bool:
     """Add one failed sign-in and lock the account at the limit; True if this one locked it.
 
