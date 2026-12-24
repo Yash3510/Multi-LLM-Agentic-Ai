@@ -56,7 +56,10 @@ async def id_of(org: tuple[Database, uuid.UUID], email: str) -> uuid.UUID:
 
 
 async def roles_set(
-    org: tuple[Database, uuid.UUID], user: uuid.UUID, roles: list[Role | str], by: uuid.UUID
+    org: tuple[Database, uuid.UUID],
+    user: uuid.UUID,
+    roles: list[Role | str],
+    by: uuid.UUID | None,
 ) -> User:
     database, org_id = org
     async with database.org_session(org_id) as session:
@@ -178,3 +181,35 @@ async def test_an_unknown_role_is_refused(org: tuple[Database, uuid.UUID]) -> No
     ada = await id_of(org, "ada@example.com")
     with pytest.raises(ValueError):
         await roles_set(org, ada, ["Boss"], ada)
+
+
+async def test_the_command_line_changes_roles_as_the_system(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    grace = await add(org, "grace@example.com", [])
+    assert (await roles_set(org, grace, ["Viewer"], None)).roles == ["Viewer"]
+    last = (await entries(org))[-1]
+    assert (last.type, last.actor) == (EntryType.CONFIG_CHANGE, "system")
+    assert last.refs == {"user": str(grace), "field": "roles", "value": "Viewer"}
+
+
+async def test_the_command_line_still_keeps_an_active_admin(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    ada = await id_of(org, "ada@example.com")
+    before = len(await entries(org))
+    with pytest.raises(LastAdmin):
+        await roles_set(org, ada, [Role.VIEWER], None)
+    assert len(await entries(org)) == before
+
+
+async def test_a_deactivated_admin_may_lose_the_role_when_no_admin_is_active(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    old = await add(org, "old@example.com", [Role.ADMIN], active=False)
+    async with database.org_session(org_id) as session:
+        ada = await session.scalar(select(User).where(User.email == "ada@example.com"))
+        assert ada is not None
+        ada.is_active = False  # no active Admin is left to keep
+    assert (await roles_set(org, old, [], None)).roles == []
