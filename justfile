@@ -95,6 +95,10 @@ migrate:
 create-user *args:
     uv run fource-server create-user {{args}}
 
+# Set an account's roles, e.g. just approve-user person@example.com --role Author (approves a sign-up)
+approve-user *args:
+    uv run fource-server approve-user {{args}}
+
 # The evidence ledger: just ledger keygen | checkpoint | verify (docs/architecture/ledger.md)
 ledger *args:
     uv run fource-server ledger {{args}}

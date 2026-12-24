@@ -40,6 +40,7 @@ from fource.identity.service import (
     sign_out,
     start_session,
     unknown_email_digest,
+    user_by_email,
 )
 from fource.identity.tokens import IssuedToken, TokenPayload, issue_token, read_token
 
@@ -87,5 +88,6 @@ __all__ = [
     "sign_up",
     "start_session",
     "unknown_email_digest",
+    "user_by_email",
     "verify_password",
 ]

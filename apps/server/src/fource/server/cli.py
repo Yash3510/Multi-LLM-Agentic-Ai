@@ -1,4 +1,4 @@
-"""The fource-server command: serve, worker, migrate, create-user, ledger."""
+"""The fource-server command: serve, worker, migrate, create-user, approve-user, ledger."""
 
 import argparse
 import asyncio
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import FourceError, Settings
 from fource.db import Database
-from fource.identity import Role, create_user
+from fource.identity import Role, UserNotFound, create_user, set_roles, user_by_email
 from fource.live import check_redis_url
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
@@ -49,6 +49,13 @@ def _parser() -> argparse.ArgumentParser:
         "--role", action="append", required=True, choices=[role.value for role in Role]
     )
     create.add_argument("--name", default="")
+    approve = commands.add_parser(
+        "approve-user", help="set an account's roles: approve a sign-up or change anyone's"
+    )
+    approve.add_argument("email")
+    approve.add_argument(
+        "--role", action="append", required=True, choices=[role.value for role in Role]
+    )
     ledger = commands.add_parser("ledger", help="sign and check the evidence ledger")
     actions = ledger.add_subparsers(dest="action", required=True)
     actions.add_parser("keygen", help="create the installation's signing key")
@@ -148,6 +155,20 @@ async def _create_user(settings: Settings, email: str, roles: list[str], name: s
     return await _in_org(settings, create)
 
 
+async def _approve_user(settings: Settings, email: str, roles: list[str]) -> int:
+    """Sets the roles of the account with this email, as the system: the command line has no
+    acting Admin (ADR-0048, point 9)."""
+
+    async def approve(session: AsyncSession) -> str:
+        user = await user_by_email(session, email)
+        if user is None:
+            raise UserNotFound("No account has that email.")
+        changed = await set_roles(session, user.id, roles, by=None)
+        return f"{changed.email} now has the roles {', '.join(changed.roles)}."
+
+    return await _in_org(settings, approve)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     settings = Settings()
@@ -199,6 +220,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(error.message)
                 return 1
         return 0
+    if args.command == "approve-user":
+        return asyncio.run(
+            _approve_user(settings, args.email, args.role), loop_factory=asyncio_loop_factory()
+        )
     return asyncio.run(
         _create_user(settings, args.email, args.role, args.name),
         loop_factory=asyncio_loop_factory(),
