@@ -44,6 +44,20 @@ async def org(tmp_path: Path) -> AsyncIterator[tuple[Database, uuid.UUID]]:
     await database.dispose()
 
 
+@pytest.fixture
+async def fresh(tmp_path: Path) -> AsyncIterator[tuple[Database, uuid.UUID]]:
+    """An organisation with no user yet, so setup is open."""
+    database = Database(f"sqlite+aiosqlite:///{(tmp_path / 'fresh.db').as_posix()}")
+    async with database.engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    async with database.session() as session:
+        row = Org(slug="default", name="Default")
+        session.add(row)
+        await session.commit()
+    yield database, row.id
+    await database.dispose()
+
+
 async def sign_up_with(
     org: tuple[Database, uuid.UUID], email: str = "grace@example.com", *, allowed: bool = True
 ) -> SignedIn:
@@ -113,22 +127,31 @@ async def test_sign_up_switched_off_is_refused_and_recorded(
     assert await emails(org) == ["ada@example.com"]
 
 
-async def test_sign_up_before_setup_is_refused_and_recorded(tmp_path: Path) -> None:
-    database = Database(f"sqlite+aiosqlite:///{(tmp_path / 'fresh.db').as_posix()}")
-    async with database.engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
-    async with database.session() as session:
-        row = Org(slug="default", name="Default")
-        session.add(row)
-        await session.commit()
-    fresh = (database, row.id)
+async def test_sign_up_before_setup_is_refused_and_recorded(
+    fresh: tuple[Database, uuid.UUID],
+) -> None:
     with pytest.raises(SetupNeeded) as refused:
         await sign_up_with(fresh)
     assert (refused.value.code, refused.value.status) == ("setup_needed", 409)
     (entry,) = await entries(fresh)
     assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, {"reason": "setup_needed"})
     assert await emails(fresh) == []
-    await database.dispose()
+
+
+@pytest.mark.parametrize(
+    "email", ["\ud800@example.com", "a\x00@example.com"], ids=["surrogate", "nul"]
+)
+async def test_an_email_no_database_can_store_is_still_refused_and_recorded(
+    org: tuple[Database, uuid.UUID], fresh: tuple[Database, uuid.UUID], email: str
+) -> None:
+    with pytest.raises(SignupClosed):
+        await sign_up_with(org, email, allowed=False)
+    _, entry = await entries(org)
+    assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, {"reason": "signup_closed"})
+    with pytest.raises(SetupNeeded):
+        await sign_up_with(fresh, email)
+    (entry,) = await entries(fresh)
+    assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, {"reason": "setup_needed"})
 
 
 async def test_two_sign_ups_with_one_email_at_once_make_one_account(
