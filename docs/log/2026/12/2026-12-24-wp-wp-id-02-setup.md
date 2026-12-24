@@ -37,10 +37,10 @@ WP-ID-02, part 1 (ADR-0048, point 3). A fresh server gets its first Admin from t
 
 ## How it was verified
 
-Each test was seen failing before the code that makes it pass, with `uv run pytest -m "not postgres and not redis and not minio" core/identity/tests/test_first_run.py`:
+Each new test but the PostgreSQL one was seen failing before the code that makes it pass, run with `.venv\Scripts\python.exe -m pytest <files> -q -p no:cacheprovider -m "not postgres and not redis and not minio"` (the selection `just test` makes) at each commit as pushed:
 
-- Setup stays open until a user exists, and makes the first Admin: a collection error, since `set_up` doesn't exist yet.
-- A wrong setup code, a closed setup and two setups at once: a collection error, since `SetupCodeWrong` doesn't exist yet. With the code, `core/identity` 94 passed.
+- Setup stays open until a user exists, and makes the first Admin: `core/identity/tests/test_first_run.py` stopped at a collection error at `9b820c17`, since `set_up` doesn't exist yet.
+- A wrong setup code, a closed setup and two setups at once: the same file stopped at a collection error at `bc39f631`, since `SetupCodeWrong` doesn't exist yet. At `04e8694f`, with the code, `core/identity/tests` 94 passed.
 - Two setups at once on PostgreSQL comes after the code, as it did in November, so it was not seen failing; it passes with it (below).
 
 Then `just check` at `c93a141e`, one recipe at a time, on Windows 11:
@@ -48,8 +48,8 @@ Then `just check` at `c93a141e`, one recipe at a time, on Windows 11:
 - `lint`: 283 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `docs`, `licences` and `secrets` (gitleaks over the whole history) pass.
 - `test`: 856 passed, 100 deselected in 151 s; the deselected ones are the PostgreSQL, Redis and MinIO tests, run apart.
 - `pytest -m postgres`, what `just test-postgres` runs: 47 passed in 35 s against a local PostgreSQL 18.6, the version CI uses, this branch's test of two setups at once among them. On Windows psycopg's async mode needs asyncio's selector event loop, so they ran with a local plugin that sets it; on Linux, where CI runs them, it is the default. The Redis and MinIO tests have not run here; this branch touches neither.
-- `web-e2e`: 101 passed in 1.9 min, the `server` project against this branch's server.
-- `web-lint`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files. `web-test`: 742 passed in 119 files, and the tools' 21 in 3. These two ran once for this stack, in another checkout: this branch changes nothing outside `core/`, `apps/server/` and `docs/`, so `apps/web/` and `tools/` are the same there byte for byte.
+- `web-e2e`: 101 passed in 1.9 min: 49 desktop, 49 tablet, and the `server` project's 3 against this branch's server.
+- `web-lint`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files. `web-test`: 742 passed in 119 files, and the tools' 21 in 3. These two ran once for this stack, in the main checkout at `0d542b27`, an earlier build of it: this branch changes nothing outside `core/`, `apps/server/` and `docs/`, so `apps/web/` and `tools/` are the same there byte for byte.
 
 ## Decisions
 
