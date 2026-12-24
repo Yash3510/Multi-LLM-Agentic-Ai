@@ -15,7 +15,7 @@ from fource.identity.errors import (
     UserNotFound,
 )
 from fource.identity.first_run import setup_open
-from fource.identity.models import User
+from fource.identity.models import OrgSettings, Signup, User
 from fource.identity.roles import Role
 from fource.identity.service import (
     SignedIn,
@@ -43,7 +43,8 @@ async def sign_up(
     open, so the first account is always the admin. A refusal (sign-up off, setup needed, the
     email taken) writes identity.signup.refused and commits it before raising, so call it in a
     session that holds nothing else."""
-    if not allowed:
+    # Both must take sign-ups: the server (FOURCE_SIGNUP) and the organisation (set_signup).
+    if not allowed or await org_signup(session) != "approval":
         await _refuse(session, "signup_closed", email, address, secret)
         raise SignupClosed("This server doesn't take sign-ups. Ask an admin for an account.")
     if await setup_open(session):
@@ -119,3 +120,30 @@ async def set_roles(
 async def _another_active_admin(session: AsyncSession, user_id: uuid.UUID) -> bool:
     others = await session.scalars(select(User.roles).where(User.is_active, User.id != user_id))
     return any(Role.ADMIN in held for held in others)
+
+
+async def org_signup(session: AsyncSession) -> Signup:
+    """The organisation's own sign-up switch: `approval` until an Admin turns it `off`.
+    Sign-up needs it and FOURCE_SIGNUP both to be `approval`."""
+    return "off" if await session.scalar(select(OrgSettings.signup)) == "off" else "approval"
+
+
+async def set_signup(session: AsyncSession, value: Signup, *, by: uuid.UUID) -> Signup:
+    """Sets the organisation's sign-up switch under the organisation lock, for the Admin `by`,
+    read afresh once the lock is held, as a role change does (Forbidden if no longer an active
+    Admin). A change writes config.change with refs `field` (`signup`) and the new value;
+    setting the value it already has writes nothing."""
+    await lock_org(session)
+    acting = await session.get(User, by, populate_existing=True)
+    if acting is None or not acting.is_active or Role.ADMIN not in acting.roles:
+        raise Forbidden(f"This needs the {Role.ADMIN.value} role.", role=Role.ADMIN.value)
+    row = await session.scalar(select(OrgSettings))
+    if (row.signup if row is not None else "approval") == value:
+        return value
+    if row is None:
+        session.add(OrgSettings(signup=value))
+    else:
+        row.signup = value
+    refs = {"field": "signup", "value": value}
+    await append(session, EntryType.CONFIG_CHANGE, actor=user_actor(by), refs=refs)
+    return value
