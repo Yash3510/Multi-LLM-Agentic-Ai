@@ -1,10 +1,12 @@
+import uuid
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
 
 from fource.common import now
-from fource.identity import Role, User, list_users
+from fource.identity import Role, User, list_users, set_roles
 from fource.server.deps import Auth, database_of, requires, settings_of
 from fource.server.errors import declared
 from fource.server.routes.auth import UserOut
@@ -46,3 +48,19 @@ async def list_users_route(auth: Admin, request: Request) -> list[PersonOut]:
     users.sort(key=lambda user: user.id != auth.user.id)  # stable, so the rest stay by email
     org, at = settings_of(request).org, now()
     return [person_out(user, org, at) for user in users]
+
+
+class RolesIn(BaseModel):
+    roles: list[Role]
+
+
+@router.patch(
+    "/users/{user_id}", response_model=PersonOut, responses=declared(401, 403, 404, 409, 422, 503)
+)
+async def set_roles_route(
+    user_id: uuid.UUID, body: RolesIn, auth: Admin, request: Request
+) -> PersonOut:
+    """Sets someone's roles (ADR-0048, point 9) and gives the person back as the list shows them."""
+    async with database_of(request).org_session(auth.payload.org_id) as session:
+        user = await set_roles(session, user_id, body.roles, by=auth.user.id)
+    return person_out(user, settings_of(request).org, now())
