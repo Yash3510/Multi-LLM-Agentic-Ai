@@ -3,7 +3,7 @@ title: "Ledger"
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-24
 covers:
   - core/ledger/
   - apps/server/src/fource/server/ledger_commands.py

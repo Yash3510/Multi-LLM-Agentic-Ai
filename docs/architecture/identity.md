@@ -3,7 +3,7 @@ title: Identity
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-24
 covers:
   - core/identity/
 tags: [4ce, architecture, identity, security]

@@ -27,7 +27,7 @@ async def sign_up(
 ) -> SignedIn:
     """Makes an account with no role, waiting for an admin to approve it, and signs its owner
     in. `allowed` is whether the server takes sign-ups (FOURCE_SIGNUP). Refused while setup is
-    open, so the first account is always the admin. A refusal (sign-up off, setup needed, the
+    open, so sign-up never makes the first account. A refusal (sign-up off, setup needed, the
     email taken) writes identity.signup.refused and commits it before raising, so call it in a
     session that holds nothing else."""
     if not allowed:

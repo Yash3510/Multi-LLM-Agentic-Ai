@@ -3,7 +3,7 @@ title: "Managing accounts"
 type: adr
 status: planned
 owner: R1
-updated: 2026-12-24
+updated: 2026-12-25
 covers: []
 tags: [4ce, adr]
 number: 48
@@ -23,7 +23,7 @@ The web app signs in, keeps the session and signs out against the server ([ADR-0
 2. **The setup code** is the first 80 bits of HMAC-SHA256 over the organisation's id, keyed from `FOURCE_SECRET_KEY` under the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32. It is derived, never stored, the same in every process, and changes when the secret is rotated. Typed text is normalised (case, spaces, dashes, O read as 0, I and L as 1) and compared in constant time. `fource-server serve` prints it once on the console while setup is open, and `fource-server setup-code` prints it alone.
 3. **First-run setup.** While the organisation has no user at all, `POST /api/setup` makes the first account, an Admin, given the setup code, and signs the person in; `GET /api/setup` says whether setup is open and whether to offer sign-up. A wrong code is `setup_code_wrong` and writes `identity.setup.refused`. Once any user exists, setup answers `setup_done`.
 4. **One lock per organisation** (`lock_org`): a transaction-scoped advisory lock on PostgreSQL, whose app role can only read `orgs`, and on SQLite a write that touches no row, taken before the check. Setup, `create-user` and role changes hold it, so of two setups at once one wins, and two Admins changing each other's roles take turns.
-5. **Sign-up with approval.** `POST /api/auth/signup` makes an account with no role, which is waiting, and signs it in. It is refused when `FOURCE_SIGNUP` is `off` (`signup_closed`), while setup is open (`setup_needed`) and for a taken email (`email_taken`); each refusal writes `identity.signup.refused`. `FOURCE_SIGNUP` is `approval` by default. The owner confirmed this default on 2026-12-23 and asked that an Admin can also turn sign-up off from the app; a later branch of this stack adds that switch.
+5. **Sign-up with approval.** `POST /api/auth/signup` makes an account with no role, which is waiting, and signs it in. It is refused when `FOURCE_SIGNUP` is `off` (`signup_closed`), while setup is open (`setup_needed`) and for a taken email (`email_taken`); each refusal writes `identity.signup.refused`. `FOURCE_SIGNUP` is `approval` by default. The owner confirmed this default on 2026-12-23 and asked that an Admin can also turn sign-up off from the app; a later branch of this stack adds that switch. Proposed, and approved by no one yet: sign-up will then need both `FOURCE_SIGNUP=approval` and the Admin's switch, so the server's `off` always wins.
 6. **Every signed-in endpoint but the session and sign-out needs an approved account.** A waiting account gets 403 `approval_pending`. A route that needs a role depends on `requires(role)`, which answers 403 `forbidden` without it and names the role in a `role` key; the error envelope carries that key on `forbidden` only. A refusal comes before the route reads any data, and writes no entry. A test walks the app's routes, so a new endpoint can't skip the check.
 7. **Eight roles.** Skill Approver joins the seven. Holding it grants nothing yet beyond being held and shown.
 8. **The people list.** `GET /api/admin/users` (Admin) gives everyone in the organisation, the signed-in Admin first, then by email, sorted in Python so that both engines agree: id, organisation, email, display name, roles, `is_active`, `locked_until` (only while a lockout lasts), `last_signin_at` and `created_at`. Reading it writes no entry.
@@ -55,7 +55,7 @@ The web app signs in, keeps the session and signs out against the server ([ADR-0
 - **Sign-up reveals that an email has an account** (`email_taken`), as a lockout already does; the per-address limit bounds how fast anyone can probe.
 - **Whoever can read the server's console output** (the systemd journal, `docker logs`) can set up a fresh server, and the code stays valid until setup is done; those readers are expected to be its operators.
 - **Nothing checks an email.** An Admin confirms out of band who asked before approving; when someone took a colleague's email, the operator takes the account over for the real person.
-- **Waiting accounts have no cap.** Each sign-up is a row, a permanent ledger entry and an argon2 hash; on a server reachable from the internet, set `FOURCE_SIGNUP=off`.
+- **Waiting accounts have no cap.** Each sign-up is a row, two permanent ledger entries and an argon2 hash; on a server reachable from the internet, set `FOURCE_SIGNUP=off`.
 - **Existing installs start accepting sign-up requests** after upgrading, unless they set `FOURCE_SIGNUP=off`.
 - **Behind a proxy without `--forwarded-allow-ips`,** every client shares one budget, so anonymous sign-ups can use up everyone's sign-in attempts, as sign-in alone already could.
 - **After migration `0009` everyone signs in again once:** earlier tokens carry no version.
