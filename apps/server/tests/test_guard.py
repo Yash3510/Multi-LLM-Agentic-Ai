@@ -1,16 +1,19 @@
+from collections.abc import Callable
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 import httpx
 import pytest
 from fastapi import Depends, FastAPI
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 from sqlalchemy import update
 
 from fource.common import Settings
 from fource.db import Database
 from fource.identity import Role, User, create_user, issue_token
 from fource.ledger import read_entries
-from fource.server.deps import Approved, Auth, requires
+from fource.server.deps import Approved, Auth, SignedIn, approved, requires, signed_in
 from fource.server.main import create_app
 
 pytestmark = pytest.mark.anyio
@@ -122,3 +125,66 @@ async def test_a_role_taken_away_applies_to_the_next_request(settings: Settings)
     assert (first.status_code, first.json()) == (200, "ada@example.com")
     assert (second.status_code, second.json()["error"]["code"]) == (403, "forbidden")
     assert (third.status_code, third.json()["error"]["code"]) == (403, "approval_pending")
+
+
+# What may skip the check (ADR-0048, point 6): the calls that need no sign-in, and the two a
+# waiting account keeps, which still need one. Every other route needs an approved account.
+PUBLIC = {
+    ("GET", "/api/health"),
+    ("POST", "/api/auth/signin"),
+    ("POST", "/api/auth/signup"),
+    ("GET", "/api/setup"),
+    ("POST", "/api/setup"),
+}
+FOR_WAITING_ACCOUNTS = {("GET", "/api/auth/session"), ("POST", "/api/auth/signout")}
+
+
+def runs(dependant: Dependant) -> set[Callable[..., Any]]:
+    """Every dependency a route runs, however deep."""
+    found: set[Callable[..., Any]] = set()
+    for dependency in dependant.dependencies:
+        if dependency.call is not None:
+            found.add(dependency.call)
+        found |= runs(dependency)
+    return found
+
+
+def unguarded(app: FastAPI) -> list[tuple[str, str]]:
+    """The app's routes that skip the check they need."""
+    skipped: list[tuple[str, str]] = []
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue  # FastAPI's own, such as the OpenAPI document
+        calls = runs(route.dependant)
+        methods = route.methods
+        assert methods is not None  # FastAPI gives every route its methods
+        for method in sorted(methods):
+            key = (method, route.path)
+            if key in PUBLIC:
+                continue
+            needed = signed_in if key in FOR_WAITING_ACCOUNTS else approved
+            if needed not in calls:
+                skipped.append(key)
+    return skipped
+
+
+async def test_every_route_needs_an_approved_account_unless_it_is_listed(
+    settings: Settings,
+) -> None:
+    app = create_app(settings)
+    assert unguarded(app) == []
+    assert unguarded(guarded(settings)) == []  # requires(role) goes through the check too
+
+
+async def test_a_route_that_skips_the_check_is_caught(settings: Settings) -> None:
+    app = guarded(settings)
+
+    async def signed_in_only(auth: SignedIn) -> str:
+        return auth.user.email
+
+    async def open_to_all() -> str:
+        return "anyone"
+
+    app.add_api_route("/api/test/signed-in", signed_in_only)
+    app.add_api_route("/api/test/open", open_to_all)
+    assert unguarded(app) == [("GET", "/api/test/signed-in"), ("GET", "/api/test/open")]
