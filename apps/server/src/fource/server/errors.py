@@ -15,6 +15,13 @@ class CsrfFailed(FourceError):
     status = 403
 
 
+class ApprovalPending(FourceError):
+    """Signed in to an account an Admin hasn't approved yet: it has no role."""
+
+    code = "approval_pending"
+    status = 403
+
+
 class Forbidden(FourceError):
     """Signed in, but without the role the request needs; the answer names the role."""
 
