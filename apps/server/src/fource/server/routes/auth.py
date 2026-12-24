@@ -2,7 +2,8 @@ import math
 import re
 import secrets
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Generator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
@@ -36,6 +37,7 @@ from fource.server.errors import RateLimited, RateLimitUnavailable, SetupIncompl
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 SIGNIN_WINDOW = timedelta(minutes=1)
 _NOT_IN_A_KEY = re.compile(r"[^A-Za-z0-9_.:-]")
+_NOT_SET_UP = "The database isn't set up yet: run `just migrate`."
 
 
 class SignInRequest(BaseModel):
@@ -99,6 +101,27 @@ def client_address(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+@contextmanager
+def migrated() -> Generator[None]:
+    """Turns a database that isn't migrated, or not as far as this version needs (a table or a
+    column it reads or writes is missing), into 503 setup_incomplete. An unreachable database
+    stays a plain 500."""
+    try:
+        yield
+    except (OperationalError, ProgrammingError) as error:
+        if not (table_missing(error) or column_missing(error)):
+            raise
+        raise SetupIncomplete(_NOT_SET_UP) from error
+
+
+async def organisation(request: Request) -> uuid.UUID:
+    """FOURCE_ORG's id; 503 setup_incomplete until `just migrate` has made it."""
+    org_id = await database_of(request).org_id(settings_of(request).org)
+    if org_id is None:
+        raise SetupIncomplete(_NOT_SET_UP)
+    return org_id
+
+
 async def _count_attempt(request: Request, org_id: uuid.UUID, refusals: Refusals) -> None:
     """Counts a sign-in or a sign-up against its client address before any password is checked
     or anything is written (ADR-0026): the two share one budget, so switching forms buys no
@@ -134,22 +157,12 @@ async def run_sign_in(
     """What sign-in and sign-up share: the attempt counted against the client address, `act` in
     an organisation session, then the two cookies and the answer."""
     settings, database = settings_of(request), database_of(request)
-    not_set_up = SetupIncomplete("The database isn't set up yet: run `just migrate`.")
     ttl = timedelta(minutes=settings.token_ttl_minutes)
-    try:
-        org_id = await database.org_id(settings.org)
-        if org_id is None:
-            raise not_set_up
+    with migrated():
+        org_id = await organisation(request)
         await _count_attempt(request, org_id, refusals)
         async with database.org_session(org_id) as session:
             result = await act(session, settings.secret_key.get_secret_value(), ttl)
-    except (OperationalError, ProgrammingError) as error:
-        # A table or a column this version reads or writes is missing: the database isn't
-        # migrated, or not as far as this version needs. An unreachable database stays a
-        # plain 500.
-        if not (table_missing(error) or column_missing(error)):
-            raise
-        raise not_set_up from error
     secure = request.url.scheme == "https"
     seconds = int(ttl.total_seconds())
     response.set_cookie(
