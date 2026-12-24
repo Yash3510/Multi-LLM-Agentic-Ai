@@ -10,11 +10,14 @@ from sqlalchemy import select
 from fource.db import Base, Database, Org
 from fource.identity import (
     EmailTaken,
+    InvalidDisplayName,
+    InvalidEmail,
     Role,
     SetupNeeded,
     SignedIn,
     SignupClosed,
     User,
+    WeakPassword,
     client_address_digest,
     create_user,
     sign_up,
@@ -59,15 +62,20 @@ async def fresh(tmp_path: Path) -> AsyncIterator[tuple[Database, uuid.UUID]]:
 
 
 async def sign_up_with(
-    org: tuple[Database, uuid.UUID], email: str = "grace@example.com", *, allowed: bool = True
+    org: tuple[Database, uuid.UUID],
+    email: str = "grace@example.com",
+    *,
+    allowed: bool = True,
+    password: str = PASSWORD,
+    display_name: str = "Grace",
 ) -> SignedIn:
     database, org_id = org
     async with database.org_session(org_id) as session:
         return await sign_up(
             session,
             email=email,
-            password=PASSWORD,
-            display_name="Grace",
+            password=password,
+            display_name=display_name,
             secret=SECRET,
             ttl=TTL,
             address=ADDRESS,
@@ -152,6 +160,37 @@ async def test_an_email_no_database_can_store_is_still_refused_and_recorded(
         await sign_up_with(fresh, email)
     (entry,) = await entries(fresh)
     assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, {"reason": "setup_needed"})
+
+
+async def test_sign_up_switched_off_before_setup_says_it_is_closed(
+    fresh: tuple[Database, uuid.UUID],
+) -> None:
+    with pytest.raises(SignupClosed):
+        await sign_up_with(fresh, allowed=False)
+    (entry,) = await entries(fresh)
+    assert (entry.type, entry.refs) == (EntryType.SIGNUP_REFUSED, {"reason": "signup_closed"})
+
+
+@pytest.mark.parametrize(
+    ("email", "password", "display_name", "error"),
+    [
+        ("grace@example.com", "short", "Grace", WeakPassword),
+        ("not-an-email", PASSWORD, "Grace", InvalidEmail),
+        ("grace@example.com", PASSWORD, "n" * 201, InvalidDisplayName),
+    ],
+    ids=["weak-password", "invalid-email", "long-name"],
+)
+async def test_an_invalid_sign_up_makes_nothing_and_records_nothing(
+    org: tuple[Database, uuid.UUID],
+    email: str,
+    password: str,
+    display_name: str,
+    error: type[Exception],
+) -> None:
+    with pytest.raises(error):
+        await sign_up_with(org, email, password=password, display_name=display_name)
+    assert [entry.type for entry in await entries(org)] == [EntryType.USER_CREATE]
+    assert await emails(org) == ["ada@example.com"]
 
 
 async def test_two_sign_ups_with_one_email_at_once_make_one_account(
