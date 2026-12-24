@@ -75,13 +75,13 @@ def user_out(user: User, org: str) -> UserOut:
     )
 
 
-# What a sign-in or a sign-up does in its organisation session: (session, secret, ttl).
+# What a sign-in, a setup or a sign-up does in its organisation session: (session, secret, ttl).
 SignInAction = Callable[[AsyncSession, str, timedelta], Awaitable[SignInResult]]
 
 
 class Refusals(NamedTuple):
-    """What a form says when the rate limit refuses it: sign-in keeps its words, and sign-up has
-    its own (ADR-0048, point 10)."""
+    """What a form says when the rate limit refuses it: sign-in keeps its words; setup and sign-up
+    have their own (ADR-0048, point 10)."""
 
     over_the_limit: str
     unavailable: str
@@ -123,9 +123,9 @@ async def organisation(request: Request) -> uuid.UUID:
 
 
 async def _count_attempt(request: Request, org_id: uuid.UUID, refusals: Refusals) -> None:
-    """Counts a sign-in or a sign-up against its client address before any password is checked
-    or anything is written (ADR-0026): the two share one budget, so switching forms buys no
-    more tries. Over the limit: 429. The attempt that first goes over records the
+    """Counts a sign-in, a setup or a sign-up against its client address before any password or
+    code is checked or anything is written (ADR-0026): the three share one budget, so switching
+    forms buys no more tries. Over the limit: 429. The attempt that first goes over records the
     throttling in the ledger, once per window. Redis down: 503, because a limit that can't be
     checked is not a pass. The per-account lockout still applies to every attempt let through."""
     settings, database = settings_of(request), database_of(request)
@@ -154,8 +154,8 @@ async def _count_attempt(request: Request, org_id: uuid.UUID, refusals: Refusals
 async def run_sign_in(
     request: Request, response: Response, act: SignInAction, refusals: Refusals
 ) -> SignInOut:
-    """What sign-in and sign-up share: the attempt counted against the client address, `act` in
-    an organisation session, then the two cookies and the answer."""
+    """What sign-in, setup and sign-up share: the attempt counted against the client address,
+    `act` in an organisation session, then the two cookies and the answer."""
     settings, database = settings_of(request), database_of(request)
     ttl = timedelta(minutes=settings.token_ttl_minutes)
     with migrated():
