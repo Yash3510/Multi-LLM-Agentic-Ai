@@ -1,14 +1,16 @@
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fource.common import Settings
-from fource.db import Database
-from fource.identity import Role, create_user
+from fource.common import Settings, now
+from fource.db import Database, Org
+from fource.identity import Role, User, create_user
 from fource.ledger import read_entries
 from fource.server.main import create_app
 
@@ -79,3 +81,63 @@ async def test_the_contract_declares_the_refusals_in_the_error_envelope(app: Fas
     for status in ("401", "403", "503"):
         schema = responses[status]["content"]["application/json"]["schema"]
         assert schema["$ref"] == "#/components/schemas/ErrorOut"
+
+
+async def person(session: AsyncSession, email: str) -> User:
+    user = await session.scalar(select(User).where(User.email == email))
+    assert user is not None
+    return user
+
+
+async def test_an_admin_sees_everyone_themselves_first_then_by_email(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    async with org_session(app, settings) as session:
+        (await person(session, "bo@example.com")).is_active = False  # deactivated, still shown
+    await sign_in(client, "zoe")
+    response = await client.get(PEOPLE)
+    assert response.status_code == 200
+    zoe, ada, bo = response.json()
+    assert [zoe["email"], ada["email"], bo["email"]] == [
+        "zoe@example.com",
+        "ada@example.com",
+        "bo@example.com",
+    ]
+    assert zoe["roles"] == ["Admin"] and bo["roles"] == []
+    assert ada["roles"] == ["Viewer", "Skill Approver"]
+    assert zoe["last_signin_at"] is not None and ada["last_signin_at"] is None
+    assert [row["is_active"] for row in (zoe, ada, bo)] == [True, True, False]
+    assert all(row["locked_until"] is None for row in (zoe, ada, bo))
+    assert {row["org"] for row in (zoe, ada, bo)} == {settings.org}
+    assert set(zoe) == {
+        *("id", "email", "display_name", "roles", "org"),
+        *("is_active", "locked_until", "last_signin_at", "created_at"),
+    }
+
+
+async def test_a_lockout_shows_only_while_it_lasts(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    until = (now() + timedelta(minutes=10)).replace(microsecond=0)
+    async with org_session(app, settings) as session:
+        (await person(session, "ada@example.com")).locked_until = until
+        (await person(session, "bo@example.com")).locked_until = now() - timedelta(minutes=1)
+    await sign_in(client, "zoe")
+    rows = {row["email"]: row for row in (await client.get(PEOPLE)).json()}
+    assert datetime.fromisoformat(rows["ada@example.com"]["locked_until"]) == until
+    assert rows["bo@example.com"]["locked_until"] is None  # run out, though still stored
+
+
+async def test_another_organisations_people_are_never_shown(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    database: Database = app.state.database
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        await create_user(session, email="eve@example.com", password=PASSWORD, roles=[Role.ADMIN])
+    await sign_in(client, "zoe")
+    emails = [row["email"] for row in (await client.get(PEOPLE)).json()]
+    assert emails == ["zoe@example.com", "ada@example.com", "bo@example.com"]
