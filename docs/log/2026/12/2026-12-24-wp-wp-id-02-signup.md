@@ -59,7 +59,7 @@ Then `just check` at `31dd6b3d`, one recipe at a time, on Windows 11:
 ## Decisions
 
 - [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds point 5 in `core/identity` and defines the second of the proposed entry types (point 13), `identity.signup.refused`.
-- Sign-up is on by default, as the accounts design has it (the project lead, approved 2026-11-22); the owner confirmed it on 2026-12-23. The owner also asked that an Admin can turn sign-up off from the app. `FOURCE_SIGNUP` stays the server's own setting, and `allowed` is where an Admin's choice will join it: sign-up will need both, so the server's `off` always wins, a rule ADR-0048 marks as proposed. ADR-0048's point 5 now records the owner's word.
+- Sign-up is on by default, as the accounts design has it (the project lead, approved 2026-11-22); the owner confirmed it on 2026-12-23. The owner also asked that an Admin can turn sign-up off from the app. `FOURCE_SIGNUP` stays the server's own setting, and `allowed` is where an Admin's choice will join it: sign-up will need both, so the server's `off` always wins. ADR-0048's point 5 records the owner's word: the default on 2026-12-23, and on 2026-12-25 that rule and the switch's place, a settings table per organisation.
 
 ## Docs updated
 
@@ -73,5 +73,5 @@ No issues are open for these: as with the earlier entries, they wait for the own
 - Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the endpoint, in the next branch, counts sign-ups against the per-address limit, which bounds how fast anyone can probe.
 - Nothing checks that the email is the person's: an Admin confirms out of band who asked before approving.
 - Waiting accounts have no cap: each is a row, two permanent ledger entries (its creation and its first sign-in) and an argon2 hash.
-- An Admin can't turn sign-up off from the app yet. That switch needs the Admin guard and the admin routes of later branches, so it comes as its own branch after the people list, `wp/WP-ID-02-signup-switch`, with ADR-0048 updated there.
+- An Admin can't turn sign-up off from the app yet. That switch needs the Admin guard and the admin routes of later branches, so it comes as its own branch, `wp/WP-ID-02-signup-switch`, after the role changes.
 - One job-queue test on PostgreSQL, `test_two_workers_leave_one_recurring_occurrence_per_organisation_on_postgres`, failed once under load (above): when one worker starts late, its step that keeps a recurring job queued can queue the next interval's occurrence after the other worker has finished this one, which the test doesn't allow for. The review traced it to the test's timing, not the queue; it needs a fix of its own, outside this stack.
