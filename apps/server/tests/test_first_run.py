@@ -76,6 +76,24 @@ async def test_a_wrong_setup_code_is_refused_and_recorded(settings: Settings) ->
     assert types == [EntryType.SETUP_REFUSED]
 
 
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [({"password": "short"}, "weak_password"), ({"email": "ada"}, "invalid_email")],
+)
+async def test_a_weak_password_or_an_invalid_email_leaves_setup_open(
+    settings: Settings, body: dict[str, str], code: str
+) -> None:
+    app = create_app(settings)
+    async with client_of(app) as client:
+        response = await set_up_as(client, await code_of(app, settings), **body)
+        still = await client.get("/api/setup")
+    types = await entry_types(app, settings)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (422, code)
+    assert still.json()["first_account"] is True
+    assert types == []  # nothing was recorded
+
+
 async def test_setup_once_an_account_exists_is_setup_done(client: httpx.AsyncClient) -> None:
     response = await set_up_as(client, WRONG, email="grace@example.com")
     assert (response.status_code, response.json()["error"]["code"]) == (409, "setup_done")
