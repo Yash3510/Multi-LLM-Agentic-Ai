@@ -27,6 +27,7 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `GET /api/auth/session` | signed in | `{"id", "email", "display_name", "roles", "org"}` |
 | `POST /api/auth/signout` | signed in, plus the CSRF header | ends the sign-in and clears the cookies |
 | `GET /api/admin/users` | Admin | everyone in the organisation, the signed-in Admin first, then by email |
+| `PATCH /api/admin/users/{id}` | Admin, plus the CSRF header | sends `{"roles"}`; sets that person's roles and answers with the person, as the list shows them |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -39,6 +40,7 @@ Details the table leaves out:
 - **One budget per client address.** Sign-in, setup and sign-up are counted together against `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`, so switching forms buys no more tries.
 - **Sign-out** answers `204` with no body. A second sign-out with the same token answers 401 `not_authenticated`, like any call with a revoked token (`test_signing_out_by_bearer_needs_no_csrf_and_revokes` pins this for the session call, `test_a_second_sign_out_with_the_same_credentials_is_not_authenticated` for sign-out).
 - **The people list** (`GET /api/admin/users`, [Admins only](#roles-and-the-guard)) gives everyone in the organisation, waiting and deactivated accounts too: each person's `id`, `email`, `display_name`, `roles` and `org`, as the session gives them, then `is_active`, `locked_until` (only while a lockout lasts: one that has run out stays stored until the next sign-in clears it, and shows as null), `last_signin_at` ([identity](identity.md#users-and-roles)) and `created_at`. The signed-in Admin comes first, then everyone else by email, sorted in Python so SQLite and PostgreSQL give the same order. Reading it writes no ledger entry ([ADR-0048](../adr/0048-managing-accounts.md), point 8).
+- **Role changes** (`PATCH /api/admin/users/{id}`, Admins only) take `roles`: any of the eight ([identity](identity.md#users-and-roles)), or none. Each is kept once, in the eight's order, and the answer is the person as the people list shows them. The change applies from that person's next request; with no role left, the account waits for approval again, as a new sign-up does. It is recorded as `config.change` unless the person already holds exactly those roles ([identity](identity.md#changing-roles)). Refusals, each changing nothing: 403 `forbidden` (the caller isn't an Admin, checked again once the organisation lock is held, so an Admin whose role was taken a moment before is refused too), 404 `user_not_found` (no such person in this organisation), 409 `last_admin` (no active Admin would be left), 422 `validation_failed` (a role that isn't one of the eight, or an id that isn't a UUID). Two Admins taking each other's Admin role at once take turns, and the second gets `forbidden`, so an Admin is always left ([ADR-0048](../adr/0048-managing-accounts.md), point 9).
 
 ## Roles and the guard
 
@@ -89,6 +91,8 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `setup_code_wrong` | 403 | the message, next to the code field |
 | `signup_closed` | 403 | the message: this server takes no sign-ups (`FOURCE_SIGNUP=off`) |
 | `setup_needed` | 409 | the setup screen: the server has no account yet |
+| `user_not_found` | 404 | the message, then reload the people list: the person isn't in this organisation |
+| `last_admin` | 409 | the message: make someone else an Admin first |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
