@@ -85,6 +85,19 @@ async def test_new_roles_are_kept_once_each_in_the_eights_order_and_recorded(
     assert last.refs == {"user": str(grace), "field": "roles", "value": value}
 
 
+async def test_taking_every_role_away_is_recorded_as_any_change(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    ada = await id_of(org, "ada@example.com")
+    grace = await add(org, "grace@example.com", [Role.VIEWER])
+    assert (await roles_set(org, grace, [], ada)).roles == []
+    last = (await entries(org))[-1]
+    assert (last.type, last.refs) == (
+        EntryType.CONFIG_CHANGE,
+        {"user": str(grace), "field": "roles", "value": ""},
+    )
+
+
 async def test_the_roles_a_person_already_holds_write_no_entry(
     org: tuple[Database, uuid.UUID],
 ) -> None:
