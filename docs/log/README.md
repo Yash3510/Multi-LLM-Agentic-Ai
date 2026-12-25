@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [Model gateway: results and errors](2026/12/2026-12-26-wp-wp-md-01-results.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: chat and embedding requests](2026/12/2026-12-26-wp-wp-md-01-requests.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: the model server's settings](2026/12/2026-12-26-wp-wp-md-01-settings.md) | WP-MD-01 |
 | 2026-12-25 | [Accounts, part 1: the role change names its ledger entry](2026/12/2026-12-25-wp-wp-id-02-role-change-entry.md) | WP-ID-02 (part 1) |
