@@ -1,11 +1,11 @@
 """The setup code on the console (ADR-0048, point 2): `fource-server setup-code` prints it
-alone, while setup is open. It only reads: the code is derived from the organisation's id and
-FOURCE_SECRET_KEY, and never stored."""
+alone, and `serve` prints it once before it starts, while setup is open. Both only read: the
+code is derived from the organisation's id and FOURCE_SECRET_KEY, and never stored."""
 
 import asyncio
 import sys
 
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError, SQLAlchemyError
 
 from fource.common import Settings
 from fource.db import Database, column_missing, table_missing
@@ -49,3 +49,18 @@ def print_setup_code(settings: Settings) -> int:
         return 1
     print(code)
     return 0
+
+
+def show_setup_code(settings: Settings) -> None:
+    """For `serve`, before Uvicorn starts: one line on stdout with the code while setup is open,
+    and nothing otherwise. Never through logging, which may be shipped elsewhere. A database it
+    can't read stops nothing: the server reports its database itself once it starts."""
+    try:
+        code = asyncio.run(_open_setup_code(settings), loop_factory=asyncio_loop_factory())
+    except (SetupDone, SetupIncomplete, SQLAlchemyError, OSError):
+        return
+    # Flushed: stdout piped to a journal or `docker logs` holds a line until its buffer fills.
+    print(
+        f"This server has no account yet. Open it in a browser and enter this setup code: {code}",
+        flush=True,
+    )

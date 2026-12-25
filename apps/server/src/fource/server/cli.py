@@ -20,7 +20,7 @@ from fource.live import check_redis_url
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
 from fource.server.migrate import migration_url, upgrade
-from fource.server.setup_commands import print_setup_code
+from fource.server.setup_commands import print_setup_code, show_setup_code
 from fource.server.worker import run_worker
 from fource.storage import StorageUnavailable, open_storage
 
@@ -213,6 +213,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             trust = {"proxy_headers": True, "forwarded_allow_ips": proxies}
+        # In the command's own process, so the restarts of --reload don't print it again.
+        show_setup_code(settings)
         uvicorn.run(
             "fource.server.main:app_factory",
             factory=True,

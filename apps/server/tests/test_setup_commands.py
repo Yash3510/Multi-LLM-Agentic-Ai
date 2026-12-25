@@ -1,7 +1,9 @@
 """The setup code on the console (ADR-0048, point 2): `fource-server setup-code` prints it
-alone, while setup is open."""
+alone, and `serve` prints it once before it starts, while setup is open."""
 
 import hashlib
+import io
+import logging
 import sqlite3
 import uuid
 from pathlib import Path
@@ -120,3 +122,56 @@ def test_setup_code_tells_a_database_not_migrated_from_one_it_cannot_read(
     assert cli.main(["setup-code"]) == 1
     printed = capsys.readouterr()
     assert (printed.out, printed.err) == ("", said)
+
+
+def printed_before_start(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *options: str
+) -> list[str]:
+    """Runs serve with Uvicorn replaced: what serve had printed each time it started Uvicorn."""
+    printed: list[str] = []
+
+    def start(*args: object, **kwargs: object) -> None:
+        printed.append(capsys.readouterr().out)
+
+    monkeypatch.setattr("uvicorn.run", start)
+    capsys.readouterr()
+    assert cli.main(["serve", *options]) == 0
+    assert capsys.readouterr().out == ""  # nothing more after it
+    return printed
+
+
+def line_with(code: str) -> str:
+    said = "This server has no account yet. Open it in a browser and enter this setup code"
+    return f"{said}: {code}\n"
+
+
+def test_serve_shows_the_setup_code_once_before_it_starts_while_setup_is_open(
+    migrated: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """In the command's own process, before Uvicorn starts, so the restarts of --reload never
+    print it again; on the console only, never through logging."""
+    caplog.set_level(logging.DEBUG)
+    code = code_of(tmp_path)
+    assert printed_before_start(monkeypatch, capsys, "--reload") == [line_with(code)]
+    assert code not in caplog.text
+
+
+def test_serve_flushes_the_code_before_it_starts(
+    migrated: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A piped stdout (a journal, `docker logs`) holds a line until its buffer fills, which a
+    quiet server may never do."""
+    piped = io.BytesIO()
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(piped, encoding="utf-8", newline=""))
+    arrived: list[bytes] = []
+
+    def start(*args: object, **kwargs: object) -> None:
+        arrived.append(piped.getvalue())
+
+    monkeypatch.setattr("uvicorn.run", start)
+    assert cli.main(["serve"]) == 0
+    assert arrived == [line_with(code_of(tmp_path)).encode()]
