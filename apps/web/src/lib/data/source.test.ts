@@ -32,6 +32,15 @@ describe('chooseSource', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/admin/users');
   });
 
+  it("reads the sign-up switch from the server in a dev build, over the stand-in's panel", async () => {
+    const body = JSON.stringify({ signup: 'off', server_signup: 'approval' });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(body));
+    vi.stubGlobal('fetch', fetch);
+    const source = chooseSource({ production: false, demo: false });
+    expect(await source.getAdminSettings('authentication')).toMatchObject({ ENABLE_SIGNUP: false });
+    expect(fetch.mock.calls[0][0]).toBe('/api/admin/settings');
+  });
+
   it('refuses to start a production build on the fake source', () => {
     expect(() => chooseSource({ production: true, demo: false })).toThrow(
       /fake data source is for dev and demo builds only/,

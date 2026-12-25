@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
-import { ServerError, serverAccess, serverSession } from './server';
+import { ServerError, serverAccess, serverAdminSettings, serverSession } from './server';
 
 const ADA = {
   id: '6f1c2f7e-5b1a-4c37-9d0e-2a4b8c6d1e3f',
@@ -372,5 +372,72 @@ describe('access roles on the server', () => {
       "Locking an account isn't on the server yet.",
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sign-up switch on the server', () => {
+  const standIn = () => ({
+    getAdminSettings: vi.fn(async () => ({ JWT_EXPIRES_IN: '1h' })),
+    saveAdminSettings: vi.fn(async () => {}),
+  });
+
+  it.each([
+    { signup: 'approval', server_signup: 'off', on: true },
+    { signup: 'off', server_signup: 'approval', on: false },
+  ])('reads a $signup switch and a $server_signup server', async ({ on, ...answered }) => {
+    const fetch = serve(answer(200, answered));
+    expect(await serverAdminSettings(standIn()).getAdminSettings('authentication')).toEqual({
+      JWT_EXPIRES_IN: '1h',
+      ENABLE_SIGNUP: on,
+      SERVER_SIGNUP: answered.server_signup,
+    });
+    expect(fetch.mock.calls[0][0]).toBe('/api/admin/settings');
+  });
+
+  it('leaves every other panel to the stand-in data', async () => {
+    const fetch = serve();
+    const fake = standIn();
+    const settings = serverAdminSettings(fake);
+    expect(await settings.getAdminSettings('general')).toEqual({ JWT_EXPIRES_IN: '1h' });
+    await settings.saveAdminSettings('general', { ENABLE_SIGNUP: false });
+    expect(fake.saveAdminSettings).toHaveBeenCalledWith('general', { ENABLE_SIGNUP: false });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends the switch with the CSRF token and keeps only the rest', async () => {
+    document.cookie = 'fource_csrf=token-2; path=/';
+    const fetch = serve(answer(200, { signup: 'off', server_signup: 'approval' }));
+    const fake = standIn();
+    const values = { ENABLE_SIGNUP: false, SERVER_SIGNUP: 'approval', JWT_EXPIRES_IN: '1d' };
+    await serverAdminSettings(fake).saveAdminSettings('authentication', values);
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init?.method]).toEqual(['/api/admin/settings', 'PATCH']);
+    expect(init?.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': 'token-2',
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({ signup: 'off' });
+    expect(fake.saveAdminSettings).toHaveBeenCalledWith('authentication', {
+      JWT_EXPIRES_IN: '1d',
+    });
+  });
+
+  it('turns sign-up on as approval, and leaves a switch it was not given', async () => {
+    const fetch = serve(answer(200, { signup: 'approval', server_signup: 'approval' }));
+    const settings = serverAdminSettings(standIn());
+    await settings.saveAdminSettings('authentication', { ENABLE_SIGNUP: true });
+    await settings.saveAdminSettings('authentication', { JWT_EXPIRES_IN: '1d' });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({ signup: 'approval' });
+  });
+
+  it('keeps nothing when the server refuses the change', async () => {
+    const error = { code: 'forbidden', message: 'This needs the Admin role.', role: 'Admin' };
+    serve(answer(403, { error }));
+    const fake = standIn();
+    await expect(
+      serverAdminSettings(fake).saveAdminSettings('authentication', { ENABLE_SIGNUP: true }),
+    ).rejects.toMatchObject(error);
+    expect(fake.saveAdminSettings).not.toHaveBeenCalled();
   });
 });
