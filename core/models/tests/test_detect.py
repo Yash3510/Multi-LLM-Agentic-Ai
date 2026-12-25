@@ -74,6 +74,27 @@ VLLM_LIST_ONLY: dict[str, Route] = {"/v1/models": VLLM["/v1/models"]}
 # An owner that is not a word: no signal, and no internal error.
 OWNER_LIST: dict[str, Route] = {"/v1/models": (200, {"data": [{"owned_by": ["llamacpp"]}]})}
 OWNER_OBJECT: dict[str, Route] = {"/v1/models": (200, {"data": [{"owned_by": {"o": 1}}]})}
+# A kind's field on the first item of its list and not on the second.
+ROUTER_ONE_STATUS: dict[str, Route] = {
+    "/v1/models": (
+        200,
+        {"data": [{**LLAMA_ITEM, "status": {"value": "loaded"}}, {"owned_by": "llamacpp"}]},
+    )
+}
+VLLM_ONE_LENGTH: dict[str, Route] = {
+    **VLLM,
+    "/v1/models": (
+        200,
+        {"data": [{"owned_by": "vllm", "max_model_len": 4096}, {"owned_by": "vllm"}]},
+    ),
+}
+LMSTUDIO_ONE_LOADABLE: dict[str, Route] = {
+    **LMSTUDIO,
+    "/api/v1/models": (
+        200,
+        {"models": [{"key": "chat-model", "loaded_instances": []}, {"key": "other-model"}]},
+    ),
+}
 
 
 def fake(routes: Mapping[str, Route | list[Route]]) -> tuple[Link, list[httpx.Request]]:
@@ -112,6 +133,9 @@ async def detected(routes: Mapping[str, Route | list[Route]]) -> tuple[ServerKin
         (VLLM_LIST_ONLY, "generic"),
         (OWNER_LIST, "generic"),
         (OWNER_OBJECT, "generic"),
+        (ROUTER_ONE_STATUS, "generic"),
+        (VLLM_ONE_LENGTH, "generic"),
+        (LMSTUDIO_ONE_LOADABLE, "generic"),
     ],
 )
 async def test_each_server_is_found_from_gets_with_the_key(
