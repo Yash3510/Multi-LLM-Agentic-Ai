@@ -186,7 +186,7 @@ async def _approve_user(settings: Settings, email: str, roles: list[str]) -> int
         user = await user_by_email(session, email)
         if user is None:
             raise UserNotFound("No account has that email.")
-        changed = await set_roles(session, user.id, roles, by=None)
+        changed, _ = await set_roles(session, user.id, roles, by=None)
         return f"{changed.email} now has the roles {', '.join(changed.roles)}."
 
     return await _in_org(settings, approve)
