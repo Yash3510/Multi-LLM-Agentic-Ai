@@ -5,7 +5,7 @@ code is derived from the organisation's id and FOURCE_SECRET_KEY, and never stor
 import asyncio
 import sys
 
-from sqlalchemy.exc import OperationalError, ProgrammingError, SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from fource.common import Settings
 from fource.db import Database, column_missing, table_missing
@@ -43,10 +43,10 @@ def print_setup_code(settings: Settings) -> int:
     except (SetupDone, SetupIncomplete) as refusal:
         print(refusal.message, file=sys.stderr)
         return 1
-    except (OperationalError, ProgrammingError) as error:
+    except (SQLAlchemyError, OSError) as error:  # OSError: a SQLite folder it may not create
         # Not migrated (a table or column missing), or else only the error's class: its text
         # can quote the statement or the connection.
-        missing = table_missing(error) or column_missing(error)
+        missing = isinstance(error, DBAPIError) and (table_missing(error) or column_missing(error))
         problem = f"Could not read the database: {type(error).__name__}."
         print(_NOT_MIGRATED if missing else problem, file=sys.stderr)
         return 1

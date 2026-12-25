@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
+from sqlalchemy.exc import DatabaseError, DBAPIError, OperationalError, ProgrammingError
 
 from fource.common import Settings
 from fource.db import Database
@@ -122,6 +122,26 @@ def test_setup_code_tells_a_database_not_migrated_from_one_it_cannot_read(
     fail_with(monkeypatch, kind("SELECT 1", None, DriverError(sqlstate)))
     assert cli.main(["setup-code"]) == 1
     printed = capsys.readouterr()
+    assert (printed.out, printed.err) == ("", said)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        PermissionError(13, "Permission denied"),  # a SQLite folder it may not create
+        DatabaseError("SELECT 1", None, DriverError("XX001")),  # a file that isn't a database
+    ],
+)
+def test_setup_code_says_one_line_however_the_database_fails(
+    migrated: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:
+    fail_with(monkeypatch, error)
+    assert cli.main(["setup-code"]) == 1
+    printed = capsys.readouterr()
+    said = f"Could not read the database: {type(error).__name__}.\n"
     assert (printed.out, printed.err) == ("", said)
 
 
