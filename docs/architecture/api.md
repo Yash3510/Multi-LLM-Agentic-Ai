@@ -199,7 +199,7 @@ The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to 
 
 - **A person with no role is waiting:** the web's `role` is then `pending`. Such a person gets 403 `approval_pending` from everything but the session and sign-out, so the app shows its waiting page, `/waiting`.
 - **Role names** are the server's `Admin`, `Author`, `Reviewer`, `Viewer`, `Auditor`, `Pack Author`, `Pack Approver` and `Skill Approver`; the web's `AccessRole` has each in lower case with a hyphen. `is_active` false is the web's `locked`.
-- **A session that changes under an open screen:** an admin call answered 401 `not_authenticated`, or 403 `approval_pending` or `forbidden`, makes the app ask `GET /api/auth/session` again and move the person to sign-in, `/waiting` or home ([part 5](frontend.md#wp-ui-06-part-5-the-session-ending-with-the-return-path)).
+- **A session that changes under an open screen:** an admin call answered 401 `not_authenticated`, or 403 `approval_pending` or `forbidden`, makes the app ask `GET /api/auth/session` again, which moves an ended session to sign-in, a waiting account to `/waiting`, and someone no longer an Admin from an admin page home ([part 5](frontend.md#wp-ui-06-part-5-the-session-ending-with-the-return-path)).
 - **Writes need the CSRF header** ([cookies](#cookies-and-csrf)), `setAccessRoles` and the sign-up switch too.
 - **Browser tests** of the first-run form take the code from `uv run fource-server setup-code`, which prints it alone.
 - **Behind the dev proxy** every request comes from one address and shares one budget, so a throwaway test server may need a higher `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`.
