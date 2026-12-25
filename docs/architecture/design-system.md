@@ -248,6 +248,8 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 
 **Errors from the server** show the server's own message: on the form that sent the request (sign-in), or as an error toast when there is no form (a failed sign-out, which leaves the person signed in).
 
+**The first-account form** is the sign-in card on a server with no account: the setup code first, focused, then name, email and password. The line under the heading says where the code comes from, in `gray-600`, or `gray-400` in dark. A blank code, or a refusal that names a field, marks that field; any other refusal marks the password.
+
 **4CE's own states:**
 
 - **Working:** violet dots and the light pass.

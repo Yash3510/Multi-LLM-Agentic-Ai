@@ -111,7 +111,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - `currentUser()` sends `GET /api/auth/session`: the person on 200, `undefined` on 401 or when no 4CE answer comes back.
 - `signOut()` sends `POST /api/auth/signout` with `X-CSRF-Token` set to the `fource_csrf` cookie's current value. 204 and 401 both mean signed out.
 - An error answer, `{"error": {"code", "message"}}`, becomes a `ServerError` that carries the server's message. Anything else (no answer, or a status without that envelope, such as the dev proxy's 500 while the server is down) becomes `unreachable`: "Can't reach the 4CE server. Check that it's running, then try again."
-- `setupStatus()` answers `{ firstAccount: false }`; `signUp` and `createFirstAccount` refuse, because accounts are made with `fource-server create-user`.
+- `setupStatus()` answers `{ firstAccount: false }`; `signUp` and `createFirstAccount` refuse, because accounts are made with `fource-server create-user` ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server) connects first-run setup).
 - When sign-out fails, the shell shows the message as an error toast and stays where it is.
 
 **Acceptance tests:**
@@ -1639,7 +1639,8 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 **Interface:**
 
 - `createFirstAccount(name, email, password, code)`: the code is last, so the fake's two-argument version still fits.
-- The sign-in card's first-account form asks for the setup code first, then the name, email and password, and says to enter the code the server printed when it started.
+- The sign-in card's first-account form asks for the setup code first, then the name, email and password, and says to enter the code the server printed when it started. That line takes a lighter grey in dark, where it was hard to read.
+- `ServerError` is exported from `$lib/data`, so the page can tell `setup_done` from other refusals.
 
 **Inputs and outputs:**
 
@@ -1658,7 +1659,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Ledger:** nothing new; the server records the account and a wrong code. **Neutrality:** no sector terms.
 
-**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts` and its test, `source.test.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test) and `apps/web/e2e/first-run.spec.ts`.
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `index.ts`, `server.ts` and its test, `source.test.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test) and `apps/web/e2e/first-run.spec.ts`.
 
 **Docs:** this page, the web data contract, web-screens.md, the design system, api.md and a work-log entry.
 
