@@ -3,8 +3,8 @@ import { ACCOUNTS, SETUP_CODE_FILE } from './e2e/account';
 
 const port = 4310;
 // The sign-in, sign-up, waiting-page, approval and ended-session tests, and the verification page
-// signed out, run on the dev server, the build that signs in on the 4CE server (ADR-0046), which sends /api to a
-// throwaway 4CE server.
+// signed out, run on the dev server, the build that signs in on the 4CE server (ADR-0046), which
+// sends /api to a throwaway 4CE server.
 const devPort = 4311;
 const serverPort = 4312;
 // First-run setup needs a server with no account, so it gets its own, behind its own dev server.
