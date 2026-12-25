@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from pydantic import SecretStr
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fource.common import FourceError, Settings
@@ -16,6 +16,7 @@ from fource.db import CrossOrgWrite, Database
 from fource.identity import (
     AccountLocked,
     EmailTaken,
+    Forbidden,
     InvalidCredentials,
     InvalidDisplayName,
     InvalidEmail,
@@ -24,6 +25,7 @@ from fource.identity import (
     WeakPassword,
     client_address_digest,
     create_user,
+    issue_token,
 )
 from fource.ledger import EntryType, read_entries
 from fource.live import Hit, Live, LiveUnavailable, MemoryLive, RateLimiter
@@ -145,7 +147,8 @@ async def test_the_contract_is_published_and_the_doc_pages_are_off(
     client: httpx.AsyncClient,
 ) -> None:
     contract = (await client.get("/api/openapi.json")).json()
-    for path in ("/api/health", "/api/auth/signin", "/api/auth/session", "/api/auth/signout"):
+    paths = ["/api/health", "/api/auth/signin", "/api/auth/signup", "/api/auth/session"]
+    for path in [*paths, "/api/auth/signout"]:
         assert path in contract["paths"]
     assert (await client.get("/docs")).status_code == 404
     assert (await client.get("/redoc")).status_code == 404
@@ -178,6 +181,19 @@ async def test_every_known_error_keeps_its_status_in_the_envelope(
     response = await get_from(app, "/api/fail")
     assert response.status_code == status
     assert response.json() == {"error": {"code": code, "message": "Something to act on."}}
+
+
+async def test_a_forbidden_answer_names_the_role_it_needs(settings: Settings) -> None:
+    app = create_app(settings)
+
+    async def fail() -> None:
+        raise Forbidden("This needs the Admin role.", role=Role.ADMIN)
+
+    app.add_api_route("/api/fail", fail)
+    response = await get_from(app, "/api/fail")
+    assert response.status_code == 403
+    expected = {"code": "forbidden", "message": "This needs the Admin role.", "role": "Admin"}
+    assert response.json() == {"error": expected}
 
 
 async def test_an_unexpected_error_is_a_generic_500_with_no_detail(settings: Settings) -> None:
@@ -373,8 +389,11 @@ async def test_the_contract_declares_the_error_envelope_not_fastapis_default(
     await app.state.database.dispose()
     declared = {
         ("/api/auth/signin", "post"): ["401", "422", "423", "503"],
-        ("/api/auth/session", "get"): ["401"],
-        ("/api/auth/signout", "post"): ["401", "403"],
+        ("/api/auth/signup", "post"): ["403", "409", "422", "429", "503"],
+        ("/api/auth/session", "get"): ["401", "503"],
+        ("/api/auth/signout", "post"): ["401", "403", "503"],
+        ("/api/setup", "get"): ["503"],
+        ("/api/setup", "post"): ["403", "409", "422", "429", "503"],
     }
     for (path, method), statuses in declared.items():
         for status in statuses:
@@ -382,7 +401,10 @@ async def test_the_contract_declares_the_error_envelope_not_fastapis_default(
     assert "HTTPValidationError" not in json.dumps(contract)
     error = contract["components"]["schemas"]["ErrorOut"]["properties"]["error"]
     assert error["$ref"].endswith("/ErrorBody")
-    assert set(contract["components"]["schemas"]["ErrorBody"]["properties"]) == {"code", "message"}
+    body = contract["components"]["schemas"]["ErrorBody"]
+    assert set(body["properties"]) == {"code", "message", "role"}  # role: only on forbidden
+    assert body["required"] == ["code", "message"]
+    assert body["properties"]["role"]["type"] == "string"  # absent when unused, never null
 
 
 async def test_the_contract_declares_the_retry_after_header_of_the_429(
@@ -454,6 +476,53 @@ async def test_signing_in_to_a_database_migrated_only_to_0003_says_so(
     assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
 
 
+@pytest.fixture
+def behind(tmp_path: Path) -> str:
+    """An install that pulled the last sign-in time without migrating: users have no
+    last_signin_at yet. Sync, as migrations run their own event loop."""
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'behind.db').as_posix()}"
+    upgrade(url, "0007")
+    return url
+
+
+async def test_signing_in_to_a_database_migrated_only_to_0007_says_so(
+    behind: str, settings: Settings
+) -> None:
+    app = create_app(settings.model_copy(update={"database_url": SecretStr(behind)}))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await sign_in(client)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+async def test_a_signed_in_call_before_migration_0008_meets_setup_incomplete_not_a_500(
+    behind: str, settings: Settings
+) -> None:
+    """A token can outlive the database it was issued against, one restored from an older copy
+    say, so the session and sign-out calls can read a user without last_signin_at."""
+    app = create_app(settings.model_copy(update={"database_url": SecretStr(behind)}))
+    org_id = await app.state.database.org_id(settings.org)
+    assert org_id is not None
+    secret = settings.secret_key.get_secret_value()
+    token = issue_token(
+        user_id=uuid.uuid4(), org_id=org_id, version=0, secret=secret, ttl=timedelta(hours=1)
+    )
+    headers = {"Authorization": f"Bearer {token.token}"}
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        answers = [
+            await client.get("/api/auth/session", headers=headers),
+            await client.post("/api/auth/signout", headers=headers),
+        ]
+    await app.state.database.dispose()
+    for response in answers:
+        assert (response.status_code, response.json()["error"]["code"]) == (
+            503,
+            "setup_incomplete",
+        )
+
+
 async def test_a_database_error_that_is_not_a_missing_table_stays_a_server_error(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -463,6 +532,56 @@ async def test_a_database_error_that_is_not_a_missing_table_stays_a_server_error
     monkeypatch.setattr("fource.server.routes.auth.sign_in", broken)
     with pytest.raises(OperationalError):
         await sign_in(client)
+
+
+async def test_a_signed_in_call_meeting_another_database_error_stays_a_server_error(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await sign_in(client)
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise OperationalError("SELECT 1", None, Exception("connection refused"))
+
+    monkeypatch.setattr("fource.server.deps.authenticate", broken)
+    with pytest.raises(OperationalError):
+        await client.get("/api/auth/session")
+
+
+class DriverError(Exception):
+    """What a driver's error carries: PostgreSQL's SQLSTATE."""
+
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__("driver text")
+        self.sqlstate = sqlstate
+
+
+@pytest.mark.parametrize("sqlstate", ["42703", "42P01"])
+async def test_postgresqls_missing_column_or_table_at_sign_in_says_setup_incomplete(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, sqlstate: str
+) -> None:
+    """PostgreSQL reports a missing column or table as a ProgrammingError, not an
+    OperationalError as SQLite does."""
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise ProgrammingError("SELECT 1", None, DriverError(sqlstate))
+
+    monkeypatch.setattr("fource.server.routes.auth.sign_in", broken)
+    response = await sign_in(client)
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+@pytest.mark.parametrize("sqlstate", ["42703", "42P01"])
+async def test_postgresqls_missing_column_or_table_on_a_signed_in_call_says_setup_incomplete(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, sqlstate: str
+) -> None:
+    await sign_in(client)
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        raise ProgrammingError("SELECT 1", None, DriverError(sqlstate))
+
+    monkeypatch.setattr("fource.server.deps.authenticate", broken)
+    response = await client.get("/api/auth/session")
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
 
 
 async def test_a_second_sign_out_with_the_same_credentials_is_not_authenticated(
@@ -581,6 +700,8 @@ async def test_sign_ins_over_the_limit_get_429_and_one_ledger_entry(settings: Se
     for response in refused:
         assert (response.status_code, response.json()["error"]["code"]) == (429, "rate_limited")
         assert 1 <= int(response.headers["Retry-After"]) <= 60
+    too_many = "Too many attempts from this address. Try again in a minute."
+    assert refused[0].json()["error"]["message"] == too_many  # as setup and sign-up say
     failure = EntryType.SIGNIN_FAILURE
     assert await entry_types(app, settings) == [
         EntryType.USER_CREATE,
@@ -616,6 +737,8 @@ async def test_sign_in_is_paused_when_the_limit_cannot_be_checked(settings: Sett
         response = await sign_in(client)
     code = response.json()["error"]["code"]
     assert (response.status_code, code) == (503, "rate_limit_unavailable")
+    paused = "Signing in is paused: the server can't check its rate limit. Try again in a minute."
+    assert response.json()["error"]["message"] == paused  # sign-in keeps its words
     assert await entry_types(app, settings) == [EntryType.USER_CREATE]  # nothing else happened
     await app.state.database.dispose()
 
@@ -641,3 +764,104 @@ async def test_health_reports_a_file_store_that_cannot_be_used(
     response = await get_from(create_app(settings, storage=storage), "/api/health")
     expected = {"status": "unavailable", "database": "ok", "redis": "off", "storage": "unavailable"}
     assert (response.status_code, response.json()) == (503, expected)
+
+
+async def sign_up_as(
+    client: httpx.AsyncClient, email: str = "grace@example.com", password: str = PASSWORD
+) -> httpx.Response:
+    body = {"email": email, "password": password, "name": "Grace"}
+    return await client.post("/api/auth/signup", json=body)
+
+
+async def test_sign_up_answers_as_sign_in_does_with_no_role(settings: Settings) -> None:
+    app = await app_with(settings)
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+        session = await client.get("/api/auth/session")
+    assert response.status_code == 200
+    user = response.json()["user"]
+    assert (user["email"], user["roles"]) == ("grace@example.com", [])
+    assert user["display_name"] == "Grace"
+    assert response.json()["token"] and response.json()["expires_at"]
+    cookies = response.headers.get_list("set-cookie")
+    assert [cookie.split("=")[0] for cookie in cookies] == ["fource_token", "fource_csrf"]
+    assert "HttpOnly" in cookies[0] and "HttpOnly" not in cookies[1]
+    assert (session.status_code, session.json()["roles"]) == (200, [])
+    created, signed_in = EntryType.USER_CREATE, EntryType.SIGNIN_SUCCESS
+    assert await entry_types(app, settings) == [created, created, signed_in]
+    await app.state.database.dispose()
+
+
+@pytest.mark.parametrize(
+    ("email", "password", "status", "code"),
+    [
+        (" ADA@example.com", PASSWORD, 409, "email_taken"),
+        ("grace@example.com", "short", 422, "weak_password"),
+        ("grace", PASSWORD, 422, "invalid_email"),
+    ],
+)
+async def test_a_refused_sign_up_says_why(
+    client: httpx.AsyncClient, email: str, password: str, status: int, code: str
+) -> None:
+    response = await sign_up_as(client, email, password)
+    assert (response.status_code, response.json()["error"]["code"]) == (status, code)
+    assert password not in response.text
+
+
+async def test_sign_up_switched_off_is_refused_and_recorded(settings: Settings) -> None:
+    app = await app_with(settings, signup="off")
+    async with client_of(app, "10.0.0.7") as client:
+        response = await sign_up_as(client)
+    assert (response.status_code, response.json()["error"]["code"]) == (403, "signup_closed")
+    assert await entry_types(app, settings) == [EntryType.USER_CREATE, EntryType.SIGNUP_REFUSED]
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        refused = [e async for e in read_entries(session) if e.type == EntryType.SIGNUP_REFUSED]
+    # The address this client has, as a keyed digest: the ledger never holds the address.
+    assert refused[0].inputs_sha256 == client_address_digest(
+        "10.0.0.7", settings.secret_key.get_secret_value()
+    )
+    await app.state.database.dispose()
+
+
+async def test_sign_up_and_sign_in_share_one_budget_per_address(settings: Settings) -> None:
+    app = await app_with(settings, signin_attempts_per_minute=2)
+    async with client_of(app) as client:
+        assert (await sign_up_as(client)).status_code == 200
+        assert (await sign_in(client)).status_code == 200
+        refused = await sign_up_as(client, "hedy@example.com")
+    error = refused.json()["error"]
+    assert (refused.status_code, error["code"]) == (429, "rate_limited")
+    assert error["message"] == "Too many attempts from this address. Try again in a minute."
+    assert (await entry_types(app, settings))[-1] == EntryType.SIGNIN_THROTTLED
+    await app.state.database.dispose()
+
+
+async def test_sign_up_before_the_first_account_is_setup_needed(settings: Settings) -> None:
+    app = create_app(settings)
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "setup_needed")
+
+
+async def test_signing_up_before_the_database_is_set_up_says_so(settings: Settings) -> None:
+    app = create_app(settings.model_copy(update={"org": "nowhere"}))
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    await app.state.database.dispose()
+    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+
+
+async def test_sign_up_is_paused_when_the_limit_cannot_be_checked(settings: Settings) -> None:
+    app = await app_with(settings, _Store(_Down()))
+    async with client_of(app) as client:
+        response = await sign_up_as(client)
+    code = response.json()["error"]["code"]
+    assert (response.status_code, code) == (503, "rate_limit_unavailable")
+    paused = "Signing up is paused: the server can't check its rate limit. Try again in a minute."
+    assert response.json()["error"]["message"] == paused
+    assert await entry_types(app, settings) == [EntryType.USER_CREATE]  # nothing else happened
+    await app.state.database.dispose()

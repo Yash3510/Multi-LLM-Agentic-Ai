@@ -133,3 +133,72 @@ def test_the_delete_refusal_goes_with_its_migration_and_returns(tmp_path: Path) 
     with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
         connection.execute("DELETE FROM stored_files")
     connection.close()
+
+
+def columns(path: Path, table: str) -> set[str]:
+    rows = sqlite3.connect(path).execute(f"PRAGMA table_info({table})")
+    return {row[1] for row in rows}
+
+
+def test_0008_adds_the_last_sign_in_time_and_takes_it_away_again(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")
+    downgrade(url, "0007")
+    assert "last_signin_at" not in columns(path, "users")
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")
+
+
+def add_settings(connection: sqlite3.Connection, signup: str) -> None:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    connection.execute(
+        "INSERT INTO org_settings (id, org_id, created_at, signup)"
+        " VALUES (?, ?, '2026-12-25 10:22:31', ?)",
+        (uuid.uuid4().hex, org_id, signup),
+    )
+
+
+def test_0009_keeps_one_row_of_settings_per_organisation_and_takes_it_away(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    with pytest.raises(sqlite3.IntegrityError, match="org_settings_signup"):
+        add_settings(connection, "maybe")
+    add_settings(connection, "off")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_settings(connection, "approval")
+    connection.close()
+    downgrade(url, "0008")
+    assert "org_settings" not in tables(path)
+    upgrade(url)
+    assert "org_settings" in tables(path)
+
+
+def test_0010_gives_each_user_a_token_version_from_zero_and_takes_it_away(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url, "0009")
+    connection = sqlite3.connect(path)
+    connection.execute(  # a user from before the column
+        "INSERT INTO users (id, org_id, created_at, email, display_name, password_hash, roles,"
+        " is_active, failed_signins)"
+        " SELECT ?, id, '2026-12-25 10:22:31', 'ada@example.com', '', 'x', '[]', 1, 0 FROM orgs",
+        (uuid.uuid4().hex,),
+    )
+    connection.commit()
+    connection.close()
+    upgrade(url)
+    stored = sqlite3.connect(path).execute("SELECT token_version FROM users").fetchall()
+    assert stored == [(0,)]
+    info = sqlite3.connect(path).execute("PRAGMA table_info(users)")
+    (not_null,) = [row[3] for row in info if row[1] == "token_version"]
+    assert not_null == 1
+    downgrade(url, "0009")
+    assert "token_version" not in columns(path, "users")
+    upgrade(url)
+    assert "token_version" in columns(path, "users")

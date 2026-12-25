@@ -18,7 +18,10 @@ just dev                                    # migrate, then run on http://127.0.
 just worker              # run queued jobs; with FOURCE_LEDGER_CHECKPOINT_MINUTES it signs checkpoints
 just worker --once       # run the jobs that are due now, then exit (1 if an attempt or an organisation's pass failed)
 just migrate                                # bring the database schema up to date
+just setup-code          # while the server has no account: the code its setup form asks for
 just create-user you@example.com --role Admin   # asks for the password twice
+just approve-user them@example.com --role Author  # set an account's roles: approve a sign-up
+just create-user them@example.com --role Author --replace-waiting  # give a sign-up to its email's owner
 just ledger keygen       # once: the installation's signing key, in data/ledger/ (never committed)
 just ledger checkpoint   # sign the chain head; keep the file it writes somewhere off this machine
 just ledger verify       # check the chain; exit 0 verified, 1 problems, 2 not everything checked

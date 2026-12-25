@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -112,11 +113,55 @@ def org_of(session: AsyncSession) -> uuid.UUID:
     return org_id
 
 
+# SQLite takes its write lock at a transaction's first write; this one touches no row.
+_SQLITE_WRITE_LOCK = text("UPDATE orgs SET slug = slug WHERE 0")
+_ADVISORY_LOCK = text("SELECT pg_advisory_xact_lock(:key)")
+_LOCK_CONTEXT = b"4ce-org-lock-v1"
+
+
+def _lock_key(org_id: uuid.UUID) -> int:
+    """The organisation's key for PostgreSQL's advisory locks: signed 64 bits, the same in
+    every process, and apart from any other use of advisory locks by its context."""
+    digest = hashlib.sha256(_LOCK_CONTEXT + org_id.bytes).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
+
+
+async def lock_org(session: AsyncSession) -> None:
+    """Waits for, then holds, the organisation's lock until the session's transaction ends, so
+    a check and the write it allows are one step across processes (setup's "no user yet" and
+    its first admin). Take it first in the session, before reading what it guards.
+
+    PostgreSQL: a transaction-scoped advisory lock keyed by the organisation, since the app
+    role can't lock the organisation's row. SQLite: a write that touches no row, which takes
+    the database's write lock now, where SQLite would otherwise take it at the first write,
+    after the check; there one organisation's lock holds back every other writer too, and a
+    call that waits gives up after the driver's busy timeout (5 seconds by default) with
+    OperationalError."""
+    org_id = org_of(session)
+    connection = await session.connection()
+    if connection.dialect.name == "postgresql":
+        await session.execute(_ADVISORY_LOCK, {"key": _lock_key(org_id)})
+    else:
+        await session.execute(_SQLITE_WRITE_LOCK)
+
+
 def table_missing(error: DBAPIError) -> bool:
     """Whether the database has no such table yet (it isn't migrated): SQLite words it,
     PostgreSQL gives state 42P01. Any other error, such as an unreachable database, is not."""
     original = error.orig
     return "no such table" in str(original) or getattr(original, "sqlstate", None) == "42P01"
+
+
+def column_missing(error: DBAPIError) -> bool:
+    """Whether a table lacks a column the code expects (a migration that adds it hasn't run):
+    SQLite words it ("no such column" when reading, "has no column named" when inserting),
+    PostgreSQL gives state 42703. Any other error is not."""
+    message = str(error.orig)
+    return (
+        "no such column" in message
+        or "has no column named" in message
+        or getattr(error.orig, "sqlstate", None) == "42703"
+    )
 
 
 class Database:

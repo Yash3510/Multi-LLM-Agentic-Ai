@@ -91,9 +91,20 @@ worker *args:
 migrate:
     uv run fource-server migrate
 
+# just passes arguments on unquoted, so a role of two words needs a second pair of quotes:
+# --role "'Skill Approver'".
+
 # Add a user, e.g. just create-user you@example.com --role Admin (asks for a password)
 create-user *args:
     uv run fource-server create-user {{args}}
+
+# Set an account's roles, e.g. just approve-user person@example.com --role Author (approves a sign-up)
+approve-user *args:
+    uv run fource-server approve-user {{args}}
+
+# The setup code a browser enters to make the first account, while the server has none
+setup-code:
+    uv run fource-server setup-code
 
 # The evidence ledger: just ledger keygen | checkpoint | verify (docs/architecture/ledger.md)
 ledger *args:

@@ -3,7 +3,7 @@ title: API
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-25
 covers:
   - apps/server/src/fource/server/
 tags: [4ce, architecture, server, security]
@@ -21,15 +21,37 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | --- | --- | --- |
 | `GET /api/health` | nothing | `{"status": "ok", "database": "ok", "redis": "off", "storage": "ok"}`; 503 when the database is down, a configured Redis can't be reached or the file store is unavailable ([ADR-0044](../adr/0044-file-storage-behind-one-interface.md)) |
 | `POST /api/auth/signin` | nothing | sends `{"email", "password"}`; answers `{"user", "token", "expires_at"}` and sets two cookies |
+| `POST /api/auth/signup` | nothing | sends `{"email", "password", "name"}`; makes an account with no role and answers as sign-in does |
+| `GET /api/setup` | nothing | `{"first_account": bool, "sign_up": bool}` |
+| `POST /api/setup` | nothing | sends `{"code", "email", "password", "name"}`; makes the first account, an Admin, and answers as sign-in does |
 | `GET /api/auth/session` | signed in | `{"id", "email", "display_name", "roles", "org"}` |
 | `POST /api/auth/signout` | signed in, plus the CSRF header | ends the sign-in and clears the cookies |
+| `GET /api/admin/users` | Admin | everyone in the organisation, the signed-in Admin first, then by email |
+| `PATCH /api/admin/users/{id}` | Admin, plus the CSRF header | sends `{"roles"}`; sets that person's roles and answers with the person, as the list shows them |
+| `GET /api/admin/settings` | Admin | `{"signup", "server_signup"}`: the organisation's sign-up switch and the server's `FOURCE_SIGNUP` |
+| `PATCH /api/admin/settings` | Admin, plus the CSRF header | sends `{"signup"}`; turns the organisation's sign-up on or off and answers as `GET` does |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
 
 - **Health** has `status`, `database`, `redis` and `storage`. `redis` is `ok`, `unavailable` or `off` (no `FOURCE_REDIS_URL`; [live state](live.md#backends)). `storage` is `ok` or `unavailable`: the local folder can't be used, or the S3 bucket doesn't answer a `HEAD` within seconds ([file storage](storage.md)). It answers `"status": "unavailable"` with 503 when the database can't be reached, when a configured Redis can't, or when the file store can't: `{"status": "unavailable", "database": "ok", "redis": "unavailable", "storage": "ok"}`.
 - **Sign-in** takes `email` (3 to 320 characters) and `password` (1 to 1024). It answers 200 with `user` (`id`, `email`, `display_name`, `roles`, `org`), `token` (the same value as the cookie, for scripts) and `expires_at` (UTC). The `org` is the organisation's slug, `FOURCE_ORG`. Each attempt is counted per client address first, before any password is checked ([live state](live.md#the-sign-in-rate-limit)): over the limit it answers 429 `rate_limited` with a `Retry-After` header, and when the limit can't be checked, 503 `rate_limit_unavailable`.
+- **Sign-up** takes `email` (3 to 320 characters), `password` (1 to 1024; a new password needs 12, or 422 `weak_password`) and `name` (optional, up to 200). It makes an account with no role, waiting for an admin to approve it, signs the person in and answers exactly as sign-in does: the same body and the same two cookies. Refusals: 403 `signup_closed` (`FOURCE_SIGNUP=off`, or an Admin has turned the organisation's sign-up off), 409 `setup_needed` (the server has no account yet), 409 `email_taken` (also when two sign-ups with one email race), 422 `weak_password`, `invalid_email` or `validation_failed`, 429 and 503 as sign-in. The first three are recorded in the ledger ([identity](identity.md#signing-up)).
+- **Setup state** (`GET /api/setup`): `first_account` is true while the server has no account at all, so a client can show the setup form (the web app doesn't call this yet); `sign_up` is true when the sign-up link should show (`FOURCE_SIGNUP` and the organisation's [sign-up switch](identity.md#the-sign-up-switch) are both `approval`, and the first account exists). 503 `setup_incomplete` before `just migrate`.
+- **Setup** (`POST /api/setup`) takes `code` (1 to 64 characters: the organisation's [setup code](identity.md#the-setup-code); case, spaces, hyphens (-) and the look-alikes O, I and L are forgiven), `email`, `password` and `name` as sign-up does. It makes the first account, with the role Admin, signs the person in and answers exactly as sign-in does. Refusals: 409 `setup_done` (an account exists, whatever the code), 403 `setup_code_wrong` (recorded in the ledger), 422 `weak_password`, `invalid_email` or `validation_failed` (setup stays open), 429 and 503 as sign-in, the 429 in sign-up's words and the 503 in setup's own. Of two setups sent at once, one makes the admin and the other gets `setup_done` ([identity](identity.md#setting-up-a-fresh-server)). `fource-server serve` prints the code on the console while setup is open and `fource-server setup-code` prints it alone ([Running it](#running-it)); `fource-server create-user` makes a first account without it.
+- **One budget per client address.** Sign-in, setup and sign-up are counted together against `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`, so switching forms buys no more tries.
 - **Sign-out** answers `204` with no body. A second sign-out with the same token answers 401 `not_authenticated`, like any call with a revoked token (`test_signing_out_by_bearer_needs_no_csrf_and_revokes` pins this for the session call, `test_a_second_sign_out_with_the_same_credentials_is_not_authenticated` for sign-out).
+- **The people list** (`GET /api/admin/users`, [Admins only](#roles-and-the-guard)) gives everyone in the organisation, waiting and deactivated accounts too: each person's `id`, `email`, `display_name`, `roles` and `org`, as the session gives them, then `is_active`, `locked_until` (only while a lockout lasts: one that has run out stays stored until the next sign-in clears it, and shows as null), `last_signin_at` ([identity](identity.md#users-and-roles)) and `created_at`. The signed-in Admin comes first, then everyone else by email, sorted in Python so SQLite and PostgreSQL give the same order. Reading it writes no ledger entry ([ADR-0048](../adr/0048-managing-accounts.md), point 8).
+- **Role changes** (`PATCH /api/admin/users/{id}`, Admins only) take `roles`: any of the eight ([identity](identity.md#users-and-roles)), or none. Each is kept once, in the eight's order, and the answer is the person as the people list shows them. The change applies from that person's next request; with no role left, the account waits for approval again, as a new sign-up does. It is recorded as `config.change` unless the person already holds exactly those roles ([identity](identity.md#changing-roles)). Refusals, each changing nothing: 403 `forbidden` (the caller isn't an Admin, checked again once the organisation lock is held, so an Admin whose role was taken a moment before is refused too), 404 `not_found` (no such person in this organisation), 409 `last_admin` (no active Admin would be left), 422 `validation_failed` (a role that isn't one of the eight, or an id that isn't a UUID). Two Admins taking each other's Admin role at once take turns, and the second gets `forbidden`, so an Admin is always left ([ADR-0048](../adr/0048-managing-accounts.md), point 9).
+- **The sign-up switch** (`GET` and `PATCH /api/admin/settings`, Admins only): `signup` is the organisation's own switch, `approval` until an Admin turns it `off`, and `server_signup` is `FOURCE_SIGNUP`, which the app can't change. Sign-up is open only while both are `approval`, so the server's `off` always wins ([ADR-0048](../adr/0048-managing-accounts.md), point 5). `PATCH` takes `signup` and answers as `GET` does. A change is recorded as `config.change`; setting the value it already has records nothing, and reading it records nothing ([identity](identity.md#the-sign-up-switch)). Refusals, each changing nothing: 403 `forbidden` (the caller isn't an Admin, checked again once the organisation lock is held, so an Admin whose role was taken a moment before is refused too) and 422 `validation_failed` (any other value, or none). Of two changes at once, the second waits for the first.
+
+## Roles and the guard
+
+- **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, or `requires(role)` when only one role may use it. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
+- **`requires(role)`** builds on `Approved`: an approved account without the role gets 403 `forbidden`, which names the role in `role`. Both read the person's roles from the database on that request ([identity](identity.md#users-and-roles)), so a role taken away applies to the next call, and both refuse before the route reads any data, writing no ledger entry.
+- **The people list is the first route that needs a role:** `GET /api/admin/users` takes `requires(Role.ADMIN)`, so anyone else approved gets 403 `forbidden` with `"role": "Admin"`.
+- **A test walks the app's routes** (`apps/server/tests/test_guard.py`): only health, sign-in, sign-up and both setup calls may skip signing in, and only the session and sign-out may skip approval, so a new endpoint that forgets the guard fails it.
+- **Three 403s,** told apart by `code`: `csrf_failed` means a stale page, `approval_pending` an account still waiting for an Admin, and `forbidden` a missing role, named in `role`.
 
 ## Cookies and CSRF
 
@@ -38,7 +60,7 @@ Details the table leaves out:
 - Both last as long as the token (`FOURCE_TOKEN_TTL_MINUTES`, 480 minutes by default), and both get the `Secure` flag when the request arrived over HTTPS.
 - **The CSRF header:** every POST, PUT, PATCH or DELETE authenticated by the cookie must send the `fource_csrf` cookie's value as `X-CSRF-Token`, or the server answers 403 `csrf_failed`. Read it with `document.cookie` for each request. GET, HEAD and OPTIONS need no header.
 - **Scripts** can send `Authorization: Bearer <token>` instead of cookies; that needs no CSRF header, and when it is present the cookies are ignored.
-- **Signing in again replaces both cookies.** Signing out revokes the token on the server and clears both cookies. After the lifetime ends, any call answers 401 `not_authenticated`: send the person to the sign-in screen. How tokens work: [identity](identity.md#tokens).
+- **Signing in again replaces both cookies.** Signing out revokes the token on the server and clears both cookies. After the lifetime ends, any call answers 401 `not_authenticated`: send the person to the sign-in screen. So does a token whose account has since been [taken over](identity.md#taking-over-a-waiting-account), and one issued before migration `0010`, which carries no token version. How tokens work: [identity](identity.md#tokens).
 - **Behind a TLS proxy,** the server sees plain HTTP and would leave `Secure` off. Start `fource-server serve` with `--forwarded-allow-ips` set to the proxy's address, so it trusts `X-Forwarded-Proto` ([Running it](#running-it)). **After upgrading from a release before 2026-11-01:** `serve` used to trust these headers from 127.0.0.1 without being told; it no longer does, so a TLS proxy on the same host now needs `--forwarded-allow-ips 127.0.0.1`, or session cookies lose `Secure`.
 
 ## Errors
@@ -49,21 +71,34 @@ Every error the application raises has the same shape:
 { "error": { "code": "invalid_credentials", "message": "The email or password is wrong." } }
 ```
 
+A 403 `forbidden` also names the role the request needs, and no other code sends `role`:
+
+```json
+{ "error": { "code": "forbidden", "message": "This needs the Admin role.", "role": "Admin" } }
+```
+
 | Code | Status | Show the person |
 | --- | --- | --- |
 | `invalid_credentials` | 401 | the message; the email is kept, the password field cleared |
 | `account_locked` | 423 | the message (locked for 15 minutes after 5 failed attempts) |
-| `rate_limited` | 429 | "try again in a minute"; the `Retry-After` header (seconds) says when |
+| `rate_limited` | 429 | "try again in a minute"; the `Retry-After` header (seconds) says when. Sign-in, setup and sign-up share the count |
 | `not_authenticated` | 401 | the sign-in screen |
 | `csrf_failed` | 403 | a reload prompt; it means the cookie and header disagree |
+| `approval_pending` | 403 | the waiting page: the account has no role until an Admin approves it; its session and sign-out still work |
+| `forbidden` | 403 | the message; the person is signed in but lacks the role in `role` |
 | `validation_failed` | 422 | the message next to the form |
-| `weak_password` | 422 | the message (a password needs 12 to 1024 characters); raised when a password is set, not by the endpoints today |
-| `invalid_email` | 422 | the message; raised when a user is created, not by the endpoints today |
-| `email_taken` | 409 | the message; raised when a user is created, not by the endpoints today |
+| `weak_password` | 422 | the message (a password needs 12 to 1024 characters), next to the password field; setup and sign-up |
+| `invalid_email` | 422 | the message, next to the email field; setup and sign-up |
+| `email_taken` | 409 | the message; sign-up: the email already has an account (sign in instead) |
+| `setup_done` | 409 | the sign-in screen: the server already has an account |
+| `setup_code_wrong` | 403 | the message, next to the code field |
+| `signup_closed` | 403 | the message: this server takes no sign-ups (`FOURCE_SIGNUP=off`, or an Admin turned sign-up off) |
+| `setup_needed` | 409 | the setup screen: the server has no account yet |
+| `last_admin` | 409 | the message: make someone else an Admin first |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
-| `rate_limit_unavailable` | 503 | "signing in is paused, try again shortly"; the server can't check its sign-in rate limit (Redis is down) |
-| `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database has no migrations yet (`just migrate`) |
-| `not_found` | 404 | the not-found screen; no such path |
+| `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
+| `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
+| `not_found` | 404 | the not-found screen: no such path. From a role change, the message, then reload the people list: the person isn't in this organisation |
 | `method_not_allowed` | 405 | a generic failure; a bug in the client |
 | `http_error` | other | a generic failure; any other status Starlette raises itself |
 | `storage_unavailable` | 503 | "files can't be kept or read right now", for an administrator: the file store can't be reached, refused 4CE's credentials, has no bucket (`just migrate`), or is a local folder another account can change ([file storage](storage.md#errors)) |
@@ -76,7 +111,7 @@ The four file codes (`storage_unavailable`, `file_not_found`, `file_too_large`, 
 
 Use `code` for logic and `message` for display. A code is never renamed; a new one may be added.
 
-Starlette's own answers use the same envelope: an unknown path (including `/api/docs`) is 404 `not_found`, a wrong method is 405 `method_not_allowed` (with its `Allow` header), and any other status Starlette raises itself gets the generic code `http_error`. A request body that isn't valid JSON is `validation_failed`, 422. The OpenAPI document declares this envelope (`ErrorOut`) for the error statuses of each auth route, in place of FastAPI's default 422 `HTTPValidationError`.
+Starlette's own answers use the same envelope: an unknown path (including `/api/docs`) is 404 `not_found`, a wrong method is 405 `method_not_allowed` (with its `Allow` header), and any other status Starlette raises itself gets the generic code `http_error`. A request body that isn't valid JSON is `validation_failed`, 422. The OpenAPI document declares this envelope (`ErrorOut`) for the error statuses of each auth and setup route, in place of FastAPI's default 422 `HTTPValidationError`; `role` appears there as an optional string, never null.
 
 ## Running it
 
@@ -84,6 +119,7 @@ Starlette's own answers use the same envelope: an unknown path (including `/api/
 just setup                                     # once: Python, packages, git hooks, a .env with fresh secrets
 just dev                                       # migrate, then serve on http://127.0.0.1:8000 with reload; SQLite, no Docker
 just create-user you@example.com --role Admin  # once: asks for a password twice
+just setup-code                                # or, for the first account from a browser: the code its form asks for
 just ledger keygen                             # once: the installation's signing key
 ```
 
@@ -91,16 +127,18 @@ The `fource-server` command (`uv run fource-server …`):
 
 | Command | What it does |
 | --- | --- |
-| `serve [--host 127.0.0.1] [--port 8000] [--reload] [--forwarded-allow-ips IPS]` | runs the API with Uvicorn. It trusts no `X-Forwarded-*` header unless `IPS` (the proxies' addresses, comma-separated; never `*`, `0.0.0.0/0` or `::/0`) names the proxies. A refused `FOURCE_REDIS_URL` prints one message (never the URL) and exits 1 |
+| `serve [--host 127.0.0.1] [--port 8000] [--reload] [--forwarded-allow-ips IPS]` | runs the API with Uvicorn. It trusts no `X-Forwarded-*` header unless `IPS` (the proxies' addresses, comma-separated; never `*`, `0.0.0.0/0` or `::/0`) names the proxies. A refused `FOURCE_REDIS_URL` prints one message (never the URL) and exits 1. While setup is open it then prints, once (a `--reload` restart doesn't repeat it), `This server has no account yet. Open it in a browser and enter this setup code: <code>`, on stdout and never through logging. It prints no such line once an account exists, or when the database isn't migrated, can't be read or doesn't answer within 5 seconds, none of which by itself stops it |
 | `migrate` | brings the database schema up to date (as the admin URL when set); with `FOURCE_STORAGE=s3` it then creates the bucket if it is missing and prints `Created the bucket <name>.` or `Found the bucket <name>.` (exit 1 with the store's message when it can't be reached or refuses the request) |
-| `create-user EMAIL --role ROLE [--role …] [--name NAME]` | adds a user in `FOURCE_ORG`; `ROLE` is one of the seven [roles](identity.md#users-and-roles); asks for the password twice, with no echo (it reads stdin only when there is no terminal) |
+| `create-user EMAIL --role ROLE [--role …] [--name NAME] [--replace-waiting]` | adds a user in `FOURCE_ORG`; `ROLE` is one of the eight [roles](identity.md#users-and-roles); asks for the password twice, with no echo (it reads stdin only when there is no terminal), and prints `Created <email> (<roles>).` It holds the organisation lock, as setup does. With `--replace-waiting`, an email whose account is still waiting (no role) is [taken over](identity.md#taking-over-a-waiting-account) instead: the account gets this password, these roles and this name (or none), can sign in, and loses every session; it prints `Took over the waiting account <email> (<roles>).` An account with a role is refused, as a taken email is without the flag: one line and exit 1 |
+| `approve-user EMAIL --role ROLE [--role …]` | sets the roles of the account with that email in `FOURCE_ORG`, matched as sign-in matches it: approves a sign-up, or changes anyone's. It is the people list's role change, with no Admin to check, recorded as the system's ([identity](identity.md#changing-roles)); an unknown email, or a change that would leave no active Admin, is one line and exit 1 |
+| `setup-code` | while setup is open, prints the [setup code](identity.md#the-setup-code) of `FOURCE_ORG` alone on stdout (exit 0), so a script can capture it; it writes no row (on SQLite a missing database file is created, empty). Once any account exists (`Setup is closed: this server already has an account.`), before `just migrate`, or when the database can't be read (only the error's class is named), it prints one line on stderr and exits 1 |
 | `worker [--once]` | runs queued jobs, always including `storage.erase` (it opens the file store), and the scheduled ledger checkpoint when `FOURCE_LEDGER_CHECKPOINT_MINUTES` is set; `--once` runs the due jobs and exits (1 if any attempt or organisation pass failed). See [jobs](jobs.md#the-worker-command) |
 | `ledger keygen` | creates the installation's Ed25519 signing key and its public key; never overwrites either (exit 1 if one exists) |
 | `ledger checkpoint [--org SLUG] [--out DIR]` | signs the head of the organisation's ledger chain (default `FOURCE_ORG`), records it as the next entry, prints it and saves it to `<FOURCE_DATA_DIR>/ledger/checkpoints/` (`FOURCE_DATA_DIR` defaults to `data`) or `DIR`; exit 1 if there is no key, no organisation, no entries, or the file already exists or can't be saved (the entry is then still recorded; keep the printed JSON) |
 | `ledger verify [--org SLUG] [--public-key FILE] [--checkpoints DIR]` | checks the chain and the checkpoint files; exit 0 verified, 1 problems or an unusable path or file, 2 nothing wrong found but signatures unchecked (no public key). It prints the id of the public key it checked against. A zero exit may still say the chain's length is not proven. See [ledger](ledger.md#verifying) |
 
-- **Settings** come from the environment and `.env`: `FOURCE_SECRET_KEY` (required, 32 characters or more), `FOURCE_DATABASE_URL`, `FOURCE_DATABASE_ADMIN_URL`, `FOURCE_TOKEN_TTL_MINUTES`, `FOURCE_ORG` and `FOURCE_LEDGER_KEY_FILE` (the ledger signing key, default `<FOURCE_DATA_DIR>/ledger/signing-key.pem`, `data/…` unless `FOURCE_DATA_DIR` is set), `FOURCE_REDIS_URL` (unset: live state stays in the process; [live state](live.md)), `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` (30, above 0), `FOURCE_LEDGER_CHECKPOINT_MINUTES` (unset: no scheduled checkpoints; 1 to 525600) and `FOURCE_OFFLINE` (true; nothing reads it yet). For [file storage](storage.md): `FOURCE_STORAGE` (`local`, the default, or `s3`), `FOURCE_STORAGE_MAX_FILE_MB` (512, 1 to 65536), `FOURCE_S3_ENDPOINT`, `FOURCE_S3_ACCESS_KEY` and `FOURCE_S3_SECRET_KEY` (all three needed with `s3`), `FOURCE_S3_BUCKET` (`fource`) and `FOURCE_S3_REGION` (`us-east-1`); the local store is `<FOURCE_DATA_DIR>/files`. See [database](database.md) for the PostgreSQL form.
-- **Migrate before the first sign-in.** Without it (no organisation row, or no tables at all), sign-in answers `setup_incomplete`. So does sign-in on a database migrated only to `0003` (an install from before the ledger), since sign-in writes the ledger: run `just migrate` after pulling. The session and sign-out calls need a valid token, which only a sign-in on a set-up database issues, so they can't reach an unmigrated database.
+- **Settings** come from the environment and `.env`: `FOURCE_SECRET_KEY` (required, 32 characters or more), `FOURCE_DATABASE_URL`, `FOURCE_DATABASE_ADMIN_URL`, `FOURCE_TOKEN_TTL_MINUTES`, `FOURCE_ORG` and `FOURCE_LEDGER_KEY_FILE` (the ledger signing key, default `<FOURCE_DATA_DIR>/ledger/signing-key.pem`, `data/…` unless `FOURCE_DATA_DIR` is set), `FOURCE_REDIS_URL` (unset: live state stays in the process; [live state](live.md)), `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` (30, above 0; sign-in, setup and sign-up share it), `FOURCE_SIGNUP` (`approval`, the default: anyone may ask for an account and an admin approves it; or `off`, which no Admin can override from the app: their [switch](identity.md#the-sign-up-switch) can only close sign-up further), `FOURCE_LEDGER_CHECKPOINT_MINUTES` (unset: no scheduled checkpoints; 1 to 525600) and `FOURCE_OFFLINE` (true; nothing reads it yet). For [file storage](storage.md): `FOURCE_STORAGE` (`local`, the default, or `s3`), `FOURCE_STORAGE_MAX_FILE_MB` (512, 1 to 65536), `FOURCE_S3_ENDPOINT`, `FOURCE_S3_ACCESS_KEY` and `FOURCE_S3_SECRET_KEY` (all three needed with `s3`), `FOURCE_S3_BUCKET` (`fource`) and `FOURCE_S3_REGION` (`us-east-1`); the local store is `<FOURCE_DATA_DIR>/files`. See [database](database.md) for the PostgreSQL form.
+- **Migrate before the first sign-in.** Without it (no organisation row, or no tables at all), sign-in, sign-up and both setup calls answer `setup_incomplete`. So does sign-in on a database migrated only to `0003` (an install from before the ledger) or only to `0007`: neither has each user's last sign-in time (`users.last_signin_at`), which sign-in reads first. Run `just migrate` after pulling. On a database migrated only to `0008`, which has no settings table, so do the sign-up switch's two calls, setup's state and sign-up. On one migrated only to `0009`, which has no `users.token_version`, sign-in, sign-up, setting up the first account and every signed-in call answer `setup_incomplete`, and the account commands say the database isn't set up. A token from before `0010` carries no version, so it answers 401 `not_authenticated` instead.
 - **Start-up on PostgreSQL.** `serve` connects to the database before it answers, to check its role, and refuses to start (`UnsafeDatabaseRole`) if the role is a superuser, has `BYPASSRLS`, or owns a table under row-level security (or is a member of the role that does); connect as `fource_app` through `FOURCE_DATABASE_URL` ([database](database.md#row-level-security)). An unreachable database therefore fails start-up, where it used to start and answer `/api/health` with 503. SQLite is not checked.
 - **Event loop.** On Windows the server and its commands use a selector event loop, because psycopg's async mode can't use the default one. Linux and macOS use the default.
 - **Behind a proxy,** run `fource-server serve --forwarded-allow-ips <proxy address>`. Without it the server ignores `X-Forwarded-For` and `X-Forwarded-Proto`, so every client shares one sign-in count ([live state](live.md#the-sign-in-rate-limit)) and `Secure` stays off. The proxy must set or overwrite `X-Forwarded-For` (not pass a client's own through), and the address list must never be `*` or a network of every address (`0.0.0.0/0`, `::/0`): the command refuses them, because Uvicorn would then take the left-most entry, which the client wrote.
@@ -114,6 +152,38 @@ curl -b jar -X POST localhost:8000/api/auth/signout \
   -H "X-CSRF-Token: $(awk '$6=="fource_csrf"{print $7}' jar)"
 ```
 
+## Known limits
+
+What a client and an operator should know about accounts ([ADR-0048](../adr/0048-managing-accounts.md), consequences):
+
+- **Sign-up reveals that an email has an account** (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe.
+- **Whoever can read the server's console output** (the systemd journal, `docker logs`) can set up a fresh server, and the code works until setup is done.
+- **Nothing checks a sign-up's email.** Confirm out of band who asked before approving; when someone took a colleague's email, the operator [takes the account over](identity.md#taking-over-a-waiting-account).
+- **People are never deleted, and a waiting account can't be declined yet.** It stays waiting, with no access.
+- **Waiting accounts have no cap:** each is a row, two ledger entries and an argon2 hash. On a server reachable from the internet, set `FOURCE_SIGNUP=off` or have an Admin turn sign-up off.
+- **Behind a proxy without `--forwarded-allow-ips`,** every client shares one budget, so anonymous sign-ups can use up everyone's sign-in attempts.
+
+## Connecting the web app
+
+The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn` and `signOut` from the server today; `setupStatus` answers no first account there, `signUp` and `createFirstAccount` refuse, and the users screens, with the access roles of [WP-UI-15](frontend.md#wp-ui-15-part-1-users-and-their-access-roles), run on stand-in data. For accounts:
+
+| `DataSource` call | Endpoint and what differs |
+| --- | --- |
+| `currentUser`, `signIn`, `signOut` | `GET /api/auth/session`, `POST /api/auth/signin` and `POST /api/auth/signout`: connected |
+| `setupStatus()` | `GET /api/setup`: `first_account`. Its `sign_up` says whether to show the sign-up link, which the call doesn't carry yet |
+| `createFirstAccount(name, email, password)` | `POST /api/setup`, which also needs the [setup code](identity.md#the-setup-code). The call takes no code, so it needs a `code` parameter and the first-run form a field for it |
+| `signUp(name, email, password)` | `POST /api/auth/signup` |
+| `listUsers()`, `listAccess()` | `GET /api/admin/users`, the signed-in Admin first. The server has no groups, avatar or last-activity time, and `last_signin_at` is null until the person's first sign-in |
+| `setAccessRoles(id, roles)` | `PATCH /api/admin/users/{id}` with `roles`. It answers with the person, not the number of the ledger entry |
+| `setLocked`, `addUser`, `updateUser`, `deleteUser`, `restoreUser` | no endpoint yet |
+| none yet | `GET` and `PATCH /api/admin/settings`, the Admin's [sign-up switch](identity.md#the-sign-up-switch) |
+
+- **A person with no role is waiting:** the web's `role` is then `pending`, where the server source now answers `user`. Such a person gets 403 `approval_pending` from everything but the session and sign-out, so the app shows its waiting page.
+- **Role names** are the server's `Admin`, `Author`, `Reviewer`, `Viewer`, `Auditor`, `Pack Author`, `Pack Approver` and `Skill Approver`; the web's `AccessRole` has each in lower case with a hyphen. `is_active` false is the web's `locked`.
+- **Writes need the CSRF header** ([cookies](#cookies-and-csrf)), `setAccessRoles` and the sign-up switch too.
+- **Browser tests** of the first-run form take the code from `uv run fource-server setup-code`, which prints it alone.
+- **Behind the dev proxy** every request comes from one address and shares one budget, so a throwaway test server may need a higher `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`.
+
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker). The frontend side of the agreement: [frontend](frontend.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key). The frontend side of the agreement: [frontend](frontend.md).

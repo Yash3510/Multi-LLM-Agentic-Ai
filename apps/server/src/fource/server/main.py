@@ -8,7 +8,7 @@ from fource.common import FourceError, Settings
 from fource.db import APP_ROLE, Database
 from fource.live import Live, open_live
 from fource.server.errors import install_error_handlers
-from fource.server.routes import auth, health
+from fource.server.routes import admin, auth, first_run, health
 from fource.storage import Storage, open_storage
 
 VERSION = "0.1.0"
@@ -102,6 +102,8 @@ def create_app(
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(first_run.router)
+    app.include_router(admin.router)
     return app
 
 

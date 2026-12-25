@@ -1,22 +1,26 @@
-"""The fource-server command: serve, worker, migrate, create-user, ledger."""
+"""The fource-server command: serve, worker, migrate, create-user, approve-user, setup-code,
+ledger."""
 
 import argparse
 import asyncio
 import getpass
 import ipaddress
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import uvicorn
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import FourceError, Settings
-from fource.db import Database
-from fource.identity import Role, create_user
+from fource.db import Database, column_missing, table_missing
+from fource.identity import Role, UserNotFound, add_user, set_roles, user_by_email
 from fource.live import check_redis_url
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
 from fource.server.migrate import migration_url, upgrade
+from fource.server.setup_commands import print_setup_code, show_setup_code
 from fource.server.worker import run_worker
 from fource.storage import StorageUnavailable, open_storage
 
@@ -47,6 +51,22 @@ def _parser() -> argparse.ArgumentParser:
         "--role", action="append", required=True, choices=[role.value for role in Role]
     )
     create.add_argument("--name", default="")
+    create.add_argument(
+        "--replace-waiting",
+        action="store_true",
+        help="if the email's account is still waiting for approval (no role), give it this "
+        "password, these roles and this name instead of refusing",
+    )
+    approve = commands.add_parser(
+        "approve-user", help="set an account's roles: approve a sign-up or change anyone's"
+    )
+    approve.add_argument("email")
+    approve.add_argument(
+        "--role", action="append", required=True, choices=[role.value for role in Role]
+    )
+    commands.add_parser(
+        "setup-code", help="print the setup code while the server has no account yet"
+    )
     ledger = commands.add_parser("ledger", help="sign and check the evidence ledger")
     actions = ledger.add_subparsers(dest="action", required=True)
     actions.add_parser("keygen", help="create the installation's signing key")
@@ -104,31 +124,72 @@ def _ledger(settings: Settings, args: argparse.Namespace) -> int:
     return asyncio.run(work, loop_factory=asyncio_loop_factory())
 
 
-async def _create_user(settings: Settings, email: str, roles: list[str], name: str) -> int:
-    first = getpass.getpass("Password: ")
-    if getpass.getpass("Again: ") != first:
-        print("The passwords don't match; nothing was created.")
-        return 1
+_NOT_MIGRATED = "The database isn't set up yet: run `just migrate` first."
+
+
+async def _in_org(settings: Settings, work: Callable[[AsyncSession], Awaitable[str]]) -> int:
+    """Runs `work` in an organisation session of FOURCE_ORG and prints the line it returns once
+    the session has committed. A refusal is one line printed and exit 1, and so is a database
+    error: not migrated (a table or column missing), or else only the error's class, since its
+    text can quote the statement or the connection."""
     database = Database(settings.database_url.get_secret_value())
     try:
         org_id = await database.org_id(settings.org)
         if org_id is None:
-            print("The database isn't set up yet: run `just migrate` first.")
+            print(_NOT_MIGRATED)
             return 1
         async with database.org_session(org_id) as session:
-            user = await create_user(
-                session, email=email, password=first, roles=roles, display_name=name
-            )
-            print(f"Created {user.email} ({', '.join(user.roles)}).")
+            done = await work(session)
+        print(done)
         return 0
     except FourceError as error:
         print(error.message)
         return 1
-    except OperationalError:
-        print("The database isn't set up yet: run `just migrate` first.")
+    except (OperationalError, ProgrammingError) as error:
+        missing = table_missing(error) or column_missing(error)
+        print(_NOT_MIGRATED if missing else f"Could not read the database: {type(error).__name__}.")
         return 1
     finally:
         await database.dispose()
+
+
+async def _create_user(
+    settings: Settings, email: str, roles: list[str], name: str, replace_waiting: bool
+) -> int:
+    """Asks for the password twice, then adds the user or, with --replace-waiting, takes over
+    the email's waiting account (ADR-0048, point 11)."""
+    first = getpass.getpass("Password: ")
+    if getpass.getpass("Again: ") != first:
+        print("The passwords don't match; nothing was created.")
+        return 1
+
+    async def create(session: AsyncSession) -> str:
+        user, taken_over = await add_user(
+            session,
+            email=email,
+            password=first,
+            roles=roles,
+            display_name=name,
+            replace_waiting=replace_waiting,
+        )
+        done = "Took over the waiting account" if taken_over else "Created"
+        return f"{done} {user.email} ({', '.join(user.roles)})."
+
+    return await _in_org(settings, create)
+
+
+async def _approve_user(settings: Settings, email: str, roles: list[str]) -> int:
+    """Sets the roles of the account with this email, as the system: the command line has no
+    acting Admin (ADR-0048, point 9)."""
+
+    async def approve(session: AsyncSession) -> str:
+        user = await user_by_email(session, email)
+        if user is None:
+            raise UserNotFound("No account has that email.")
+        changed = await set_roles(session, user.id, roles, by=None)
+        return f"{changed.email} now has the roles {', '.join(changed.roles)}."
+
+    return await _in_org(settings, approve)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -152,6 +213,8 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             trust = {"proxy_headers": True, "forwarded_allow_ips": proxies}
+        # In the command's own process, so the restarts of --reload don't print it again.
+        show_setup_code(settings)
         uvicorn.run(
             "fource.server.main:app_factory",
             factory=True,
@@ -172,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "ledger":
         return _ledger(settings, args)
+    if args.command == "setup-code":
+        return print_setup_code(settings)
     if args.command == "migrate":
         upgrade(migration_url(settings))
         print("The database is up to date.")
@@ -182,7 +247,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(error.message)
                 return 1
         return 0
+    if args.command == "approve-user":
+        return asyncio.run(
+            _approve_user(settings, args.email, args.role), loop_factory=asyncio_loop_factory()
+        )
     return asyncio.run(
-        _create_user(settings, args.email, args.role, args.name),
+        _create_user(settings, args.email, args.role, args.name, args.replace_waiting),
         loop_factory=asyncio_loop_factory(),
     )

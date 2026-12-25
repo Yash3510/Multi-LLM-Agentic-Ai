@@ -7,14 +7,14 @@ from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from fource.db import Base, Org
-from fource.identity import RevokedToken, User
+from fource.identity import OrgSettings, RevokedToken, User
 from fource.jobs import Job
 from fource.ledger import LedgerEntry, LedgerHead
 from fource.server.loops import asyncio_loop_factory
 from fource.storage import StoredFile
 
 # Each model imported here puts its table on Base.metadata.
-MODELS = (Org, User, RevokedToken, LedgerEntry, LedgerHead, Job, StoredFile)
+MODELS = (Org, User, RevokedToken, OrgSettings, LedgerEntry, LedgerHead, Job, StoredFile)
 
 
 def _run(connection: Connection) -> None:
