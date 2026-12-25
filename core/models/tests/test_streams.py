@@ -1,0 +1,48 @@
+from collections.abc import AsyncIterator
+
+import pytest
+
+from fource.models import ModelFailed
+from fource.models.streams import Event, lines, sse_events
+
+pytestmark = pytest.mark.anyio
+
+
+async def body(*chunks: bytes) -> AsyncIterator[bytes]:
+    for chunk in chunks:
+        yield chunk
+
+
+async def events(*chunks: bytes) -> list[Event | None]:
+    return [event async for event in sse_events(lines(body(*chunks)))]
+
+
+async def test_an_event_whose_data_spans_lines_is_joined_with_newlines() -> None:
+    assert await events(b'data: {"a":\ndata:  1}\n\n') == [Event('{"a":\n 1}')]
+
+
+async def test_lf_crlf_and_cr_all_end_a_line_even_split_between_reads() -> None:
+    sent = (b"data: one\r", b"\n\r\ndata: two\r\rdata: three\n\n")
+    assert await events(*sent) == [Event("one"), Event("two"), Event("three")]
+
+
+async def test_a_comment_is_no_event_and_no_data() -> None:
+    sent = b": keep-alive\n\ndata: one\n: ping\ndata: two\n\n"
+    assert await events(sent) == [None, None, Event("one\ntwo")]
+
+
+async def test_an_error_event_and_a_last_event_without_its_blank_line() -> None:
+    sent = b'event: error\ndata: {"error": "no"}\n\nid: 7\ndata: [DONE]'
+    assert await events(sent) == [Event('{"error": "no"}', error=True), Event("[DONE]")]
+
+
+async def test_a_line_or_an_answer_over_its_cap_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("fource.models.streams.MAX_LINE_BYTES", 100)
+    with pytest.raises(ModelFailed) as long_line:
+        await events(b"data: " + b"x" * 200 + b"\n\n")
+    monkeypatch.setattr("fource.models.streams.MAX_ANSWER_BYTES", 1000)
+    with pytest.raises(ModelFailed) as long_answer:
+        await events(*[b"data: x\n\n"] * 200)
+    assert long_line.value.reason == long_answer.value.reason == "too_large"
