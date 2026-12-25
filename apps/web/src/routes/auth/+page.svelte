@@ -1,6 +1,7 @@
 <script lang="ts">
   // The sign-in page (entry look E1): the ground, the corner mark at 40 px and the sign-in card.
-  // A server with no account yet shows the first-account form instead.
+  // A server with no account yet shows the first-account form instead, and one that takes sign-ups
+  // offers a new account.
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { data, ServerError } from '$lib/data';
@@ -10,12 +11,14 @@
   import { playIntro } from '$lib/ui/intro';
 
   let mode = $state<SignInMode>('sign-in');
+  let canSignUp = $state(false);
 
   $effect(() => {
     void data
       .setupStatus()
-      .then(({ firstAccount }) => {
+      .then(({ firstAccount, signUp }) => {
         if (firstAccount) mode = 'first-account';
+        canSignUp = signUp;
       })
       // A server that can't be asked leaves sign-in showing, where submitting says why.
       .catch(() => undefined);
@@ -38,7 +41,17 @@
         if (failure instanceof ServerError && failure.code === 'setup_done') mode = 'sign-in';
         throw failure;
       });
-    else if (mode === 'sign-up') await data.signUp(name, email, password);
+    else if (mode === 'sign-up')
+      await data.signUp(name, email, password).catch((failure: unknown) => {
+        // The server's state changed since the page asked: show the form that can still work.
+        const code = failure instanceof ServerError ? failure.code : '';
+        if (code === 'setup_needed') mode = 'first-account';
+        if (code === 'signup_closed') {
+          mode = 'sign-in';
+          canSignUp = false;
+        }
+        throw failure;
+      });
     else await data.signIn(email, password);
     // The intro covers the switch into the app and lands on the sidebar logo (entry look E4).
     playIntro();
@@ -56,6 +69,7 @@
       product={m.app_name()}
       onsubmit={submit}
       onswitch={(next) => (mode = next)}
+      {canSignUp}
     />
   </main>
 </div>
