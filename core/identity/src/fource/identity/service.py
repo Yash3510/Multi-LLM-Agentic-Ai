@@ -269,11 +269,14 @@ async def _is_revoked(session: AsyncSession, token_id: uuid.UUID) -> bool:
 
 
 async def authenticate(session: AsyncSession, payload: TokenPayload) -> User:
-    """The active user a valid, unrevoked token belongs to; otherwise NotAuthenticated."""
+    """The active user a valid, unrevoked token of the user's current token version belongs to;
+    otherwise NotAuthenticated."""
     if await _is_revoked(session, payload.token_id):
         raise NotAuthenticated(_SIGN_IN_AGAIN)
     user = await session.get(User, payload.user_id)
     if user is None or not user.is_active or user.org_id != payload.org_id:
+        raise NotAuthenticated(_SIGN_IN_AGAIN)
+    if user.token_version != payload.version:  # issued before the account's sessions were ended
         raise NotAuthenticated(_SIGN_IN_AGAIN)
     return user
 
