@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the readers of a server's answer. Nothing in it connects to a server or calls a model yet, so no call returns a result or ends with one of these errors.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the readers of a server's answer and of its refusals. Nothing in it connects to a server or calls a model yet, so no call returns a result or ends with one of these errors.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -16,6 +16,7 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 | `EmbedResult(model, vectors, usage)` | The vectors, in the order of the texts, each of unit length |
 | `Usage(prompt_tokens, completion_tokens, reported)` | Token counts: as the server reported them, or estimated (`reported` False) when it reported none |
 | `ModelInfo(id, context_tokens, embedding_length, vision, embedding, thinking, thinking_off, loaded)` | A served model, as the server reports it; `None` means it doesn't say. `context_tokens` is the context a request gets now, not the trained length; `thinking_off` is whether the server can switch this model's thinking off |
+| `ServerKind` | The model servers 4CE tells apart: `llamacpp` (llama.cpp's server), `ollama`, `vllm`, `lmstudio` (LM Studio and Bionic, which serve one API) and `generic` (any other OpenAI-compatible server) |
 | `ModelError` and its kinds | `ModelUnavailable` (503, `model_unavailable`), `ModelTimeout` (504, `model_timeout`), `ModelFailed` (502, `model_failed`), `ModelContextExceeded` (413, `model_context_exceeded`, with `prompt_tokens` and `context_tokens` when known), `ModelUnsupported` (503, `model_unsupported`: an administrator must act). Each has a `reason` (`Reason`) for logs and retries and a fixed message that never quotes the server, the model id, the URL or the key |
 | `looks_like_a_path(model)` | Whether a model id is a file path (as llama.cpp's server names a model started without `--alias`); a request refuses such an id, so no path reaches an entry or a log |
 
@@ -29,6 +30,23 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 - Server-sent events: the data lines of one event are joined, an `event: error` is marked, and a comment line (a keep-alive) is reported apart from the events.
 - JSON lines, as Ollama's own API streams: one object per line, blank lines skipped. A line that is no JSON object, holds a `NaN`, `Infinity` or `-Infinity` literal, or is nested too deep to read is `ModelFailed` (`unreadable`).
 - Thinking written into the answer: a `<think>` block at the very start (whitespace before it allowed) is taken out, also when a tag arrives in pieces, with the blank space after it. A block never closed is all thinking, also when nothing follows the opening tag. A later `<think>` is left alone. An answer in which `</think>` comes first (the server's template opened the block) is thinking up to that tag when the whole answer is held; passed on as it comes, it stays as it is and `late_close` says so.
+
+## Reading refusals
+
+`link.py` is internal to the package: what a server's refusal means, from its status, its text (in any case of letters) and its kind. Status 200 stands for an error inside an answer that had begun. The first line that fits decides:
+
+| The refusal | The error (`reason`) |
+| --- | --- |
+| 401 or 403 | `ModelUnavailable` (`auth`) |
+| 503 saying the model is loading | `ModelUnavailable` (`loading`) |
+| "Context size has been exceeded" | from llama.cpp's server `ModelUnavailable` (`pool_full`), from any other `ModelContextExceeded` (`context`) |
+| 413, or a known text saying the input doesn't fit | `ModelContextExceeded` (`context`) |
+| 429 or 503 | `ModelUnavailable` (`busy`) |
+| A text saying images, chat or embeddings are not supported, or 501 to an embedding request | `ModelUnsupported` (`no_vision`, `no_chat`, `no_embeddings`) |
+| 404 from any server but llama.cpp's, or a 400 or 404 saying `model '…' not found` or `does not exist` | `ModelUnsupported` (`not_served`) |
+| Anything else | `ModelFailed` (`error_event` at status 200, else `failed`) |
+
+The server's text is matched and never copied into the error. From a context refusal only the token counts are kept, each when the text gives it as a number up to 2147483647. A `Retry-After` is read as seconds only when it is one digit from 0 to 5.
 
 ## Tests
 
