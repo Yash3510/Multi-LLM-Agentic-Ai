@@ -1,5 +1,9 @@
 """The model gateway: one interface for every model call, whichever server answers (ADR-0045)."""
 
+from fource.models.errors import (
+    ModelError,
+    Reason,
+)
 from fource.models.types import (
     ChatRequest,
     ChatResult,
@@ -23,7 +27,9 @@ __all__ = [
     "FinishReason",
     "Image",
     "Message",
+    "ModelError",
     "ModelInfo",
+    "Reason",
     "Role",
     "StreamChunk",
     "Usage",
