@@ -70,6 +70,7 @@ ONE_SIGNAL: dict[str, Route] = {
     "/": (200, b"Welcome"),
 }
 OWNER_ONLY: dict[str, Route] = {"/v1/models": (200, {"data": [{**LLAMA_ITEM, "meta": None}]})}
+VLLM_LIST_ONLY: dict[str, Route] = {"/v1/models": VLLM["/v1/models"]}
 
 
 def fake(routes: Mapping[str, Route | list[Route]]) -> tuple[Link, list[httpx.Request]]:
@@ -105,6 +106,7 @@ async def detected(routes: Mapping[str, Route | list[Route]]) -> tuple[ServerKin
         (GENERIC, "generic"),
         (ONE_SIGNAL, "generic"),
         (OWNER_ONLY, "generic"),
+        (VLLM_LIST_ONLY, "generic"),
     ],
 )
 async def test_each_server_is_found_from_gets_with_the_key(
