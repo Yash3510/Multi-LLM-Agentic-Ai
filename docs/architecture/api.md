@@ -153,6 +153,17 @@ curl -b jar -X POST localhost:8000/api/auth/signout \
   -H "X-CSRF-Token: $(awk '$6=="fource_csrf"{print $7}' jar)"
 ```
 
+## Known limits
+
+What a client and an operator should know about accounts ([ADR-0048](../adr/0048-managing-accounts.md), consequences):
+
+- **Sign-up reveals that an email has an account** (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe.
+- **Whoever can read the server's console output** (the systemd journal, `docker logs`) can set up a fresh server, and the code works until setup is done.
+- **Nothing checks a sign-up's email.** Confirm out of band who asked before approving; when someone took a colleague's email, the operator [takes the account over](identity.md#taking-over-a-waiting-account).
+- **A waiting account can't be declined or deleted yet.** It stays waiting, with no access.
+- **Waiting accounts have no cap:** each is a row, two ledger entries and an argon2 hash. On a server reachable from the internet, set `FOURCE_SIGNUP=off` or have an Admin turn sign-up off.
+- **Behind a proxy without `--forwarded-allow-ips`,** every client shares one budget, so anonymous sign-ups can use up everyone's sign-in attempts.
+
 ## Decisions
 
 [ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key). The frontend side of the agreement: [frontend](frontend.md).
