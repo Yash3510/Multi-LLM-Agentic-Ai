@@ -3,7 +3,7 @@ and any other server that speaks it. Each request is built from its kind's profi
 is read as a stream of server-sent events, whose end decides whether it succeeded."""
 
 import base64
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import cast
 
@@ -20,6 +20,8 @@ from fource.models.streams import (
     lines,
     parse_object,
     sse_events,
+    vector,
+    whole,
 )
 from fource.models.types import (
     ChatRequest,
@@ -217,6 +219,30 @@ class OpenAICompatible:
         props = await self._get(f"{self._link.root}/props", deadline)
         vision = None if props is None else _field(props, "modalities", "vision")
         return vision if isinstance(vision, bool) else None
+
+    async def embed(
+        self, model: str, texts: Sequence[str], *, deadline: float
+    ) -> tuple[list[tuple[float, ...]], int | None]:
+        """The vectors of `texts`, in their order, and the prompt tokens the server reported.
+        Only the model and the texts are sent: no `dimensions`, which servers treat differently,
+        and no `encoding_format` (design D36). Vectors are matched by their `index`."""
+        body: JsonObject = {"model": model, "input": list(texts)}
+        url = f"{self._link.base}/embeddings"
+        async with self._link.open(
+            url, body, kind=self.kind, deadline=deadline, embed=True
+        ) as chunks:
+            answer = parse_object(await whole(chunks))
+        found: dict[int, tuple[float, ...]] = {}
+        for row in _objects(answer, "data"):
+            index = count(row.get("index"))
+            if index is None or index in found or index >= len(texts):
+                raise ModelFailed("unreadable")
+            found[index] = vector(row.get("embedding"))
+        if len(found) != len(texts):
+            raise ModelFailed("unreadable")
+        return [found[index] for index in range(len(texts))], count(
+            _field(answer, "usage", "prompt_tokens")
+        )
 
     @asynccontextmanager
     async def chat(

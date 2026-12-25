@@ -3,6 +3,7 @@ OpenAI-compatible API, one JSON object per line for Ollama's own API, and the mo
 taken out of an answer that carries it inline."""
 
 import json
+import math
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
 from typing import cast
@@ -177,6 +178,33 @@ class ThinkSplitter:
             end = whole.find(CLOSE)
             return whole[end + len(CLOSE) :].lstrip(), whole[:end]
         return whole, ""
+
+
+async def whole(chunks: AsyncIterable[bytes]) -> bytes:
+    """A whole answer, at most 64 MiB."""
+    received = bytearray()
+    async for chunk in chunks:
+        received += chunk
+        if len(received) > MAX_ANSWER_BYTES:
+            raise ModelFailed("too_large")
+    return bytes(received)
+
+
+def vector(value: object) -> tuple[float, ...]:
+    """An embedding as finite floats, or ModelFailed: a server's vector is never trusted."""
+    if not isinstance(value, list):
+        raise ModelFailed("unreadable")
+    numbers: list[float] = []
+    for number in cast(list[object], value):
+        if not isinstance(number, int | float) or isinstance(number, bool):
+            raise ModelFailed("unreadable")
+        try:
+            numbers.append(float(number))
+        except OverflowError:  # an integer too large for a float
+            raise ModelFailed("unreadable") from None
+    if not all(math.isfinite(number) for number in numbers):  # 1e999 reads as infinity
+        raise ModelFailed("unreadable")
+    return tuple(numbers)
 
 
 def count(value: object) -> int | None:
