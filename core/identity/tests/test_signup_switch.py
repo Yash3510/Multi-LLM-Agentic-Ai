@@ -9,6 +9,7 @@ from sqlalchemy import select
 from fource.db import Base, Database, Org
 from fource.identity import (
     Forbidden,
+    OrgSettings,
     Role,
     Signup,
     SignupClosed,
@@ -99,6 +100,17 @@ async def test_turning_it_back_on_is_recorded_and_leaving_it_as_it_is_is_not(
     assert await switched(org, "approval", ada) == "approval"
     assert await switch_of(org) == "approval"
     assert (await entries(org))[-1].refs == {"field": "signup", "value": "approval"}
+
+
+async def test_setting_the_default_on_a_fresh_organisation_writes_nothing(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    before = len(await entries(org))
+    assert await switched(org, "approval", await id_of(org, "ada@example.com")) == "approval"
+    assert len(await entries(org)) == before
+    async with database.org_session(org_id) as session:
+        assert await session.scalar(select(OrgSettings)) is None  # no row for no change
 
 
 async def test_only_an_active_admin_changes_the_switch(org: tuple[Database, uuid.UUID]) -> None:
