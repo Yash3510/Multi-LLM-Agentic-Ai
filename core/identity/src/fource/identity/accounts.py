@@ -90,9 +90,10 @@ async def set_roles(
     roles: Iterable[Role | str],
     *,
     by: uuid.UUID | None,
-) -> User:
+) -> tuple[User, int | None]:
     """Sets a person's roles, each once in the eight's order, and writes config.change, unless
-    those are already the roles stored (ADR-0048, point 9). Under the organisation lock, so role
+    those are already the roles stored (ADR-0048, point 9). Returns the person and that entry's
+    number, or None when nothing was written. Under the organisation lock, so role
     changes take turns: the acting Admin `by` is read again there and must still be an active
     Admin (forbidden), the person is read afresh, and no change may leave the organisation
     without an active Admin (last_admin). `by` is None for the command line, which has no
@@ -108,15 +109,15 @@ async def set_roles(
     if user is None:
         raise UserNotFound("There's no such person in this organisation.")
     if set(granted) == set(user.roles):  # create_user keeps roles as typed
-        return user
+        return user, None
     losing = Role.ADMIN in user.roles and Role.ADMIN not in granted
     if losing and user.is_active and not await _another_active_admin(session, user.id):
         raise LastAdmin("That would leave no active Admin. Make someone else an Admin first.")
     user.roles = granted
     refs = {"user": str(user.id), "field": "roles", "value": ",".join(granted)}
     actor = SYSTEM if by is None else user_actor(by)
-    await append(session, EntryType.CONFIG_CHANGE, actor=actor, refs=refs)
-    return user
+    entry = await append(session, EntryType.CONFIG_CHANGE, actor=actor, refs=refs)
+    return user, entry.seq
 
 
 async def _another_active_admin(session: AsyncSession, user_id: uuid.UUID) -> bool:

@@ -61,6 +61,16 @@ async def roles_set(
     roles: list[Role | str],
     by: uuid.UUID | None,
 ) -> User:
+    return (await change(org, user, roles, by))[0]
+
+
+async def change(
+    org: tuple[Database, uuid.UUID],
+    user: uuid.UUID,
+    roles: list[Role | str],
+    by: uuid.UUID | None,
+) -> tuple[User, int | None]:
+    """The role change as set_roles answers it: the person and the entry's number."""
     database, org_id = org
     async with database.org_session(org_id) as session:
         return await set_roles(session, user, roles, by=by)
@@ -77,12 +87,10 @@ async def test_new_roles_are_kept_once_each_in_the_eights_order_and_recorded(
 ) -> None:
     ada, grace = await id_of(org, "ada@example.com"), await add(org, "grace@example.com", [])
     wanted: list[Role | str] = ["Skill Approver", Role.REVIEWER, "Author", "Reviewer"]
-    assert (await roles_set(org, grace, wanted, ada)).roles == [
-        "Author",
-        "Reviewer",
-        "Skill Approver",
-    ]
+    changed, number = await change(org, grace, wanted, ada)
+    assert changed.roles == ["Author", "Reviewer", "Skill Approver"]
     last = (await entries(org))[-1]
+    assert number == last.seq
     assert (last.type, last.actor) == (EntryType.CONFIG_CHANGE, f"user:{ada}")
     value = "Author,Reviewer,Skill Approver"
     assert last.refs == {"user": str(grace), "field": "roles", "value": value}
@@ -106,7 +114,8 @@ async def test_the_roles_a_person_already_holds_write_no_entry(
 ) -> None:
     ada = await id_of(org, "ada@example.com")
     before = len(await entries(org))
-    assert (await roles_set(org, ada, [Role.ADMIN, Role.ADMIN], ada)).roles == ["Admin"]
+    unchanged, number = await change(org, ada, [Role.ADMIN, Role.ADMIN], ada)
+    assert (unchanged.roles, number) == (["Admin"], None)
     assert len(await entries(org)) == before
 
 

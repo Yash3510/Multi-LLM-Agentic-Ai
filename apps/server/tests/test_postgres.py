@@ -330,6 +330,32 @@ async def test_two_admins_taking_each_others_admin_role_take_turns_on_postgres(
     assert answer.json()["error"]["code"] == "forbidden"
 
 
+async def test_a_role_change_answers_with_its_ledger_entrys_number_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    database = Database(postgres[1])
+    try:
+        async with database.org_session(users[0]) as session:
+            await create_user(
+                session, email="admin@example.com", password=PASSWORD, roles=[Role.ADMIN]
+            )
+        body = {"email": "admin@example.com", "password": PASSWORD}
+        assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+        listed = (await pg_client.get("/api/admin/users")).json()
+        first = next(row["id"] for row in listed if row["email"] == "first@example.com")
+        headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+        url, change = f"/api/admin/users/{first}", {"roles": ["Reviewer"]}
+        changed = await pg_client.patch(url, json=change, headers=headers)
+        async with database.org_session(users[0]) as session:
+            last = [entry async for entry in read_entries(session)][-1]
+        repeated = await pg_client.patch(url, json=change, headers=headers)
+    finally:
+        await database.dispose()
+    assert last.type == EntryType.CONFIG_CHANGE
+    assert (changed.status_code, changed.json()["ledger"]) == (200, last.seq)
+    assert (repeated.status_code, repeated.json()["ledger"]) == (200, None)
+
+
 @pytest.mark.parametrize(
     "email", ["a\x00@example.com", "e" * 320 + "@example.com"], ids=["nul", "too-long"]
 )

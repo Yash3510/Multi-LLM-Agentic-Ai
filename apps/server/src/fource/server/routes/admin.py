@@ -24,6 +24,13 @@ class PersonOut(UserOut):
     created_at: datetime
 
 
+class ChangedPersonOut(PersonOut):
+    """The person after a role change, and the number of the ledger entry it wrote: null when
+    they already held those roles, so nothing was written."""
+
+    ledger: int | None
+
+
 def person_out(user: User, org: str, at: datetime) -> PersonOut:
     # A lockout that has run out stays stored until the next sign-in clears it; it isn't one.
     locked = user.locked_until if user.locked_until and user.locked_until > at else None
@@ -55,15 +62,19 @@ class RolesIn(BaseModel):
 
 
 @router.patch(
-    "/users/{user_id}", response_model=PersonOut, responses=declared(401, 403, 404, 409, 422, 503)
+    "/users/{user_id}",
+    response_model=ChangedPersonOut,
+    responses=declared(401, 403, 404, 409, 422, 503),
 )
 async def set_roles_route(
     user_id: uuid.UUID, body: RolesIn, auth: Admin, request: Request
-) -> PersonOut:
-    """Sets someone's roles (ADR-0048, point 9) and gives the person back as the list shows them."""
+) -> ChangedPersonOut:
+    """Sets someone's roles (ADR-0048, point 9) and gives the person back as the list shows them,
+    with the number of the ledger entry that recorded the change."""
     async with database_of(request).org_session(auth.payload.org_id) as session:
-        user = await set_roles(session, user_id, body.roles, by=auth.user.id)
-    return person_out(user, settings_of(request).org, now())
+        user, ledger = await set_roles(session, user_id, body.roles, by=auth.user.id)
+    person = person_out(user, settings_of(request).org, now())
+    return ChangedPersonOut(**person.model_dump(), ledger=ledger)
 
 
 class SettingsOut(BaseModel):
