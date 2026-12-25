@@ -9,7 +9,10 @@ from fource.models import (
     ChatRequest,
     Image,
     Message,
+    ModelContextExceeded,
+    ModelFailed,
     ModelInfo,
+    ModelUnavailable,
     ServerKind,
 )
 from fource.models.link import Link
@@ -173,3 +176,42 @@ async def test_a_finish_reason_is_4ce_s_word_and_a_count_only_a_whole_number(
         DONE,
     )
     assert await read(body, "vllm") == [Piece("", "Hmm."), ending]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "body",
+    [
+        sse(delta(content="Hel")),  # Ollama's /v1 after its runner died: no finish, no [DONE]
+        sse(delta(content="Hello."), FINISH, USAGE),  # no [DONE]
+        sse(delta(content="Hello."), USAGE, DONE),  # no finish reason
+    ],
+)
+async def test_an_answer_that_did_not_end_properly_failed(body: bytes) -> None:
+    with pytest.raises(ModelFailed) as failed:
+        await read(body)
+    assert failed.value.reason == "ended"
+
+
+@pytest.mark.anyio
+async def test_an_error_in_the_stream_fails_it_even_before_done() -> None:
+    vllm = sse(delta(content="Hel"), {"error": {"message": "engine died", "code": 500}}, DONE)
+    with pytest.raises(ModelFailed) as failed:
+        await read(vllm, "vllm")
+    assert failed.value.reason == "error_event"
+    pool = sse(delta(content="Hel"), {"error": {"message": "Context size has been exceeded."}})
+    with pytest.raises(ModelUnavailable) as full:
+        await read(pool, "llamacpp")
+    assert full.value.reason == "pool_full"
+
+
+@pytest.mark.anyio
+async def test_lm_studio_s_error_event_in_a_200_is_its_context_refusal() -> None:
+    refusal = (
+        "Input does not fit in context length. The input has 31430 tokens, but the context "
+        "length only supports 30000 tokens."
+    )
+    body = b"event: error\ndata: " + json.dumps({"error": {"message": refusal}}).encode() + b"\n\n"
+    with pytest.raises(ModelContextExceeded) as refused:
+        await read(body, "lmstudio")
+    assert (refused.value.prompt_tokens, refused.value.context_tokens) == (31430, 30000)
