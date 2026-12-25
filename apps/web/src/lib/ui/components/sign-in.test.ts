@@ -152,6 +152,7 @@ describe('SignInForm', () => {
 
   it.each([
     ['code', 'Setup code'],
+    ['name', 'Name'],
     ['email', 'Email'],
     ['nothing on the form', 'Password'],
   ])('marks the field a refusal is about (%s)', async (field, label) => {
