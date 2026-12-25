@@ -11,7 +11,7 @@ tags: [4ce, architecture]
 
 4CE is a self-hosted engine that turns an organisation's documents and rulebooks into decisions it can sign: grounded in its evidence, checked against its rules, approved by a named person, recorded as proof, and nothing leaves the building.
 
-This page is the map. Each subsystem gets its own canonical page as it is built. Today the repository tooling, `core/common`, `core/db`, `core/identity`, `core/jobs`, `core/ledger`, `core/live`, `core/models` (only the gateway's types, errors, answer readers, refusal classing, client for the model server, server profiles and server-kind detection so far), `core/storage`, `apps/server`, `apps/web`, the draft specs in `core/packs` and the [bundled services](services.md) exist; everything marked _planned_ is design, not code.
+This page is the map. Each subsystem gets its own canonical page as it is built. Today the repository tooling, `core/common`, `core/db`, `core/identity`, `core/jobs`, `core/ledger`, `core/live`, `core/models` (only the gateway's types, errors, answer readers, refusal classing, client for the model server, server profiles, server-kind detection and OpenAI-compatible chat requests and answers so far), `core/storage`, `apps/server`, `apps/web`, the draft specs in `core/packs` and the [bundled services](services.md) exist; everything marked _planned_ is design, not code.
 
 ## The universal loop
 
@@ -73,7 +73,7 @@ PostgreSQL, Redis, MinIO, Prometheus and Grafana run as unmodified separate serv
 | `core/domain` | Subjects, cases, evidence, observations, assessments | _planned_ |
 | [`core/identity`](identity.md) | Users, passwords, tokens, lockout, first-run setup, sign-up, the role guard, the people list, role changes and taking over a waiting account; the rest of managing accounts next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout, setup, sign-up, the role guard, the people list, role changes, takeover) |
 | `core/policy` | Policy store, evaluator, decisions, risk tiers | _planned_ |
-| [`core/models`](../../core/models/README.md) | Model gateway, adapters, registry, hardware profiles; the one package that may import httpx | the gateway's requests, results, errors, answer readers, refusal classing, HTTP client, server profiles and server-kind detection; the rest _planned_ |
+| [`core/models`](../../core/models/README.md) | Model gateway, adapters, registry, hardware profiles; the one package that may import httpx | the gateway's requests, results, errors, answer readers, refusal classing, HTTP client, server profiles, server-kind detection and OpenAI-compatible chat requests and answers; the rest _planned_ |
 | `core/knowledge` | Collections, ingest, PDF interface, Deep Cache, retrieval | _planned_ |
 | `core/reading` | Evidence reading: document kinds, extraction, boxes | _planned_ |
 | `core/rules` | The Rule Engine, rule pack spec, safe expressions, units | _planned_ |
