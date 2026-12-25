@@ -4,9 +4,9 @@ from typing import Annotated, Any
 
 import httpx
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, WebSocket
 from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from sqlalchemy import update
 
 from fource.common import Settings
@@ -162,16 +162,22 @@ def runs(dependant: Dependant) -> set[Callable[..., Any]]:
 
 def unguarded(app: FastAPI) -> list[tuple[str, str]]:
     """The app's routes without the check they need: an approved account, or for the two a
-    waiting account keeps, a signed-in one and no more."""
+    waiting account keeps, a signed-in one and no more. Included routers are read as FastAPI
+    serves them; a route the walk can't read, such as a WebSocket or a mounted app, is listed by
+    its kind, to be checked by hand."""
+    documents = {app.openapi_url, app.docs_url, app.redoc_url, app.swagger_ui_oauth2_redirect_url}
     skipped: list[tuple[str, str]] = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue  # FastAPI's own, such as the OpenAPI document
+    for route in iter_route_contexts(app.routes):
+        path = str(route.path)
+        if not isinstance(route.original_route, APIRoute):
+            if path not in documents:  # FastAPI's own, such as the OpenAPI document, are fine
+                skipped.append((type(route.original_route).__name__, path))
+            continue
         calls = runs(route.dependant)
         methods = route.methods
         assert methods is not None  # FastAPI gives every route its methods
         for method in sorted(methods):
-            key = (method, route.path)
+            key = (method, path)
             if key in PUBLIC:
                 continue
             if key in FOR_WAITING_ACCOUNTS:
@@ -216,3 +222,27 @@ async def test_the_two_routes_of_a_waiting_account_behind_the_check_are_caught(
     app.add_api_route("/api/auth/session", approved_only)
     app.add_api_route("/api/auth/signout", approved_only, methods=["POST"])
     assert unguarded(app) == [("GET", "/api/auth/session"), ("POST", "/api/auth/signout")]
+
+
+async def test_a_route_of_an_included_router_that_skips_the_check_is_caught(
+    settings: Settings,
+) -> None:
+    app = create_app(settings)
+    router = APIRouter(prefix="/api/test")
+
+    async def open_to_all() -> str:
+        return "anyone"
+
+    router.add_api_route("/open", open_to_all)
+    app.include_router(router)
+    assert unguarded(app) == [("GET", "/api/test/open")]
+
+
+async def test_a_route_the_walk_cannot_read_is_listed(settings: Settings) -> None:
+    app = create_app(settings)
+
+    async def events(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    app.add_api_websocket_route("/api/test/events", events)
+    assert unguarded(app) == [("APIWebSocketRoute", "/api/test/events")]
