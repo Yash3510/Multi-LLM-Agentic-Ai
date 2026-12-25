@@ -73,6 +73,52 @@ describe('the access roles list', () => {
     );
   });
 
+  it('says a person with no role waits for approval', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [first] = await source.listAccess();
+    vi.spyOn(source, 'listAccess').mockResolvedValue([{ ...first, roles: [] }]);
+    const { findByRole } = list(source);
+    const row = await findByRole('row', { name: /^Asha Rao/ });
+    expect(row.textContent).toContain('Waiting for approval');
+  });
+
+  it('sends nothing for the roles the person already holds, and says so', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [first] = await source.listAccess();
+    // Held in another order than the dialog saves them in: still the same roles.
+    vi.spyOn(source, 'listAccess').mockResolvedValue([{ ...first, roles: ['reviewer', 'admin'] }]);
+    const save = vi.spyOn(source, 'setAccessRoles');
+    const { findByRole, getByRole } = list(source);
+    await fireEvent.click(await findByRole('button', { name: 'Edit roles for Asha Rao' }));
+    await fireEvent.click(getByRole('button', { name: 'Save roles' }));
+    expect((await findByRole('status')).textContent).toBe(
+      "No change to Asha Rao's access roles: nothing recorded.",
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('shows why the list could not be read', async () => {
+    const source = createFakeSource({ pace: 0 });
+    vi.spyOn(source, 'listAccess').mockRejectedValue(new Error('This needs the Admin role.'));
+    const { findByRole } = list(source);
+    expect((await findByRole('alert')).textContent).toBe('This needs the Admin role.');
+  });
+
+  it('reads the list again after a refused change, so someone gone leaves it', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const everyone = await source.listAccess();
+    vi.spyOn(source, 'listAccess')
+      .mockResolvedValueOnce(everyone)
+      .mockResolvedValue(everyone.filter((one) => one.id !== 'u-admin'));
+    vi.spyOn(source, 'setAccessRoles').mockRejectedValue(new Error('No such person.'));
+    const { findByRole, getByRole, queryByRole } = list(source);
+    await fireEvent.click(await findByRole('button', { name: 'Edit roles for 4CE Administrator' }));
+    await fireEvent.click(await findByRole('checkbox', { name: 'Reviewer' }));
+    await fireEvent.click(getByRole('button', { name: 'Save roles' }));
+    expect((await findByRole('alert')).textContent).toBe('No such person.');
+    expect(queryByRole('row', { name: /^4CE Administrator/ })).toBeNull();
+  });
+
   it('asks before locking, locks, and shows a refusal for the last unlocked Admin', async () => {
     const { findByRole, getByRole } = list();
     await fireEvent.click(await findByRole('button', { name: 'Lock 4CE Administrator' }));
