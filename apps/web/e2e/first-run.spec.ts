@@ -1,7 +1,8 @@
 // First-run setup needs a server with no account yet: e2e/server.ts on port 4315, behind the dev
-// server on 4314, with its setup code in SETUP_CODE_FILE.
+// server on 4314, with its setup code in SETUP_CODE_FILE. The Admin made here then turns the
+// server's sign-up switch, so no other spec's sign-ups are closed under it.
 import { readFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { ACCOUNTS, SETUP_CODE_FILE } from './account';
 
 // Four groups of four characters of Crockford's base32, which has no I, L, O or U (core/identity).
@@ -60,4 +61,55 @@ test('a wrong setup code says so, and the right one makes the admin', async ({ p
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign in to 4CE' })).toBeVisible();
   await expect(field).toHaveCount(0);
+});
+
+/** The sign-in page as a signed-out visitor has it, and what the server told it. */
+async function visit(page: Page) {
+  const asked = page.waitForResponse('**/api/setup');
+  await page.goto('/auth');
+  return (await asked).json();
+}
+
+async function openAuthentication(page: Page) {
+  await page.getByRole('button', { name: `User menu: ${ada.name}` }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  const nav = page.getByRole('navigation', { name: 'Settings' });
+  await nav.getByRole('radio', { name: 'Admin' }).click();
+  await nav.getByRole('button', { name: 'Authentication' }).click();
+}
+
+/** Saves the Authentication panel and waits for the server to have taken the switch. */
+async function save(page: Page) {
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'PATCH' && response.ok(),
+  );
+  await page.getByRole('button', { name: 'Save' }).click();
+  await saved;
+}
+
+test('the Admin turns sign-up off and on again', async ({ page, browser }) => {
+  await page.goto('/auth');
+  await page.getByLabel('Email').fill(ada.email);
+  await page.getByLabel('Password', { exact: true }).fill(ada.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await openAuthentication(page);
+  const signUps = page.getByRole('switch', { name: 'New Sign Ups' });
+  await expect(signUps).toBeChecked();
+  await signUps.click();
+  await save(page);
+
+  const visitor = await browser.newPage();
+  const offer = visitor.getByRole('button', { name: 'Create an account' });
+  expect(await visit(visitor)).toMatchObject({ sign_up: false });
+  await expect(offer).toHaveCount(0);
+
+  // Read again from the server, not from what the form still holds.
+  await page.reload();
+  await openAuthentication(page);
+  await expect(signUps).not.toBeChecked();
+  await signUps.click();
+  await save(page);
+  expect(await visit(visitor)).toMatchObject({ sign_up: true });
+  await expect(offer).toBeVisible();
+  await visitor.close();
 });
