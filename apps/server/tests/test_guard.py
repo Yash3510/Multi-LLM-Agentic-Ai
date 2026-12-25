@@ -100,6 +100,17 @@ async def test_a_waiting_account_gets_approval_pending_and_nothing_is_recorded(
     assert after == before  # a refusal writes no entry
 
 
+async def test_a_waiting_account_signs_out_and_its_token_stops_working(settings: Settings) -> None:
+    app = create_app(settings)
+    waiting = await bearer(app, settings, "wendy@example.com", [])
+    async with client_of(app) as client:
+        signed_out = await client.post("/api/auth/signout", headers=waiting)
+        session = await client.get("/api/auth/session", headers=waiting)
+    await app.state.database.dispose()
+    assert signed_out.status_code == 204  # sign-out needs no approval
+    assert (session.status_code, session.json()["error"]["code"]) == (401, "not_authenticated")
+
+
 async def test_without_the_role_the_answer_is_forbidden_and_names_it(settings: Settings) -> None:
     app = guarded(settings)
     author = await bearer(app, settings, "alan@example.com", [Role.AUTHOR])
@@ -150,7 +161,8 @@ def runs(dependant: Dependant) -> set[Callable[..., Any]]:
 
 
 def unguarded(app: FastAPI) -> list[tuple[str, str]]:
-    """The app's routes that skip the check they need."""
+    """The app's routes without the check they need: an approved account, or for the two a
+    waiting account keeps, a signed-in one and no more."""
     skipped: list[tuple[str, str]] = []
     for route in app.routes:
         if not isinstance(route, APIRoute):
@@ -162,8 +174,11 @@ def unguarded(app: FastAPI) -> list[tuple[str, str]]:
             key = (method, route.path)
             if key in PUBLIC:
                 continue
-            needed = signed_in if key in FOR_WAITING_ACCOUNTS else approved
-            if needed not in calls:
+            if key in FOR_WAITING_ACCOUNTS:
+                wrong = signed_in not in calls or approved in calls
+            else:
+                wrong = approved not in calls
+            if wrong:
                 skipped.append(key)
     return skipped
 
@@ -188,3 +203,16 @@ async def test_a_route_that_skips_the_check_is_caught(settings: Settings) -> Non
     app.add_api_route("/api/test/signed-in", signed_in_only)
     app.add_api_route("/api/test/open", open_to_all)
     assert unguarded(app) == [("GET", "/api/test/signed-in"), ("GET", "/api/test/open")]
+
+
+async def test_the_two_routes_of_a_waiting_account_behind_the_check_are_caught(
+    settings: Settings,
+) -> None:
+    app = create_app(settings)
+
+    async def approved_only(auth: Approved) -> str:
+        return auth.user.email
+
+    app.add_api_route("/api/auth/session", approved_only)
+    app.add_api_route("/api/auth/signout", approved_only, methods=["POST"])
+    assert unguarded(app) == [("GET", "/api/auth/session"), ("POST", "/api/auth/signout")]
