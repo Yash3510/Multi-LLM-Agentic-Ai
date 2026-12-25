@@ -14,7 +14,7 @@ from fource.models import (
     ModelInfo,
 )
 from fource.models.link import Link
-from fource.models.ollama_api import OllamaNative, chat_body
+from fource.models.ollama_api import OllamaNative, chat_body, remote
 from fource.models.streams import Ending, Piece
 
 pytestmark = pytest.mark.anyio
@@ -102,6 +102,42 @@ async def test_the_list_holds_capabilities_and_a_loaded_model_s_context() -> Non
 )
 def test_an_id_without_a_tag_is_listed_as_latest(model: str, listed: str) -> None:
     assert ollama(httpx.MockTransport(lists)).listed_as(model) == listed
+
+
+@pytest.mark.parametrize(
+    ("row", "away"),
+    [
+        ({"name": "chat-model:latest", "remote_model": "big-model"}, True),
+        ({"name": "chat-model:7B-Cloud"}, True),
+        ({"name": "cloud"}, False),  # no tag: a model that happens to be called cloud
+        ({"name": "registry.test:5000/lab/chat-model-cloud"}, False),  # a port, not a tag
+    ],
+)
+def test_only_a_remote_field_or_a_cloud_tag_means_another_host(
+    row: dict[str, object], away: bool
+) -> None:
+    assert remote(row) is away
+
+
+async def test_an_odd_list_is_read_for_what_it_says_or_fails() -> None:
+    def served(models: object, status: int = 200) -> OllamaNative:
+        def reply(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/api/tags":
+                return httpx.Response(status, json={"models": models})
+            return httpx.Response(200, json={"models": None})  # nothing loaded
+
+        return ollama(httpx.MockTransport(reply))
+
+    deadline = anyio.current_time() + 5
+    assert (await served(None).catalogue(deadline=deadline)).models == ()  # nothing pulled
+    rows = [{"model": "no-name"}, {"name": "bare:latest"}]
+    assert (await served(rows).catalogue(deadline=deadline)).models == (
+        ModelInfo("bare:latest", vision=False, embedding=False, thinking=False, loaded=False),
+    )
+    for server, reason in ((served("none"), "unreadable"), (served([], 404), "failed")):
+        with pytest.raises(ModelFailed) as failed:
+            await server.catalogue(deadline=deadline)
+        assert failed.value.reason == reason
 
 
 def test_every_setting_goes_in_options_with_truncate_off() -> None:
