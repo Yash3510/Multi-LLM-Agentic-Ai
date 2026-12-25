@@ -41,10 +41,11 @@ def print_setup_code(settings: Settings) -> int:
         print(refusal.message, file=sys.stderr)
         return 1
     except (OperationalError, ProgrammingError) as error:
+        # Not migrated (a table or column missing), or else only the error's class: its text
+        # can quote the statement or the connection.
         missing = table_missing(error) or column_missing(error)
-        if not missing:
-            raise
-        print(_NOT_MIGRATED, file=sys.stderr)
+        problem = f"Could not read the database: {type(error).__name__}."
+        print(_NOT_MIGRATED if missing else problem, file=sys.stderr)
         return 1
     print(code)
     return 0

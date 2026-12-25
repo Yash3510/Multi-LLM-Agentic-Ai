@@ -7,13 +7,23 @@ import uuid
 from pathlib import Path
 
 import pytest
+from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 
 from fource.common import Settings
+from fource.db import Database
 from fource.identity import setup_code
 from fource.server import cli
 
 SECRET = "s" * 40  # the settings fixture's
 NOT_MIGRATED = "The database isn't set up yet: run `just migrate` first.\n"
+
+
+class DriverError(Exception):
+    """What a driver's error carries: PostgreSQL's SQLSTATE."""
+
+    def __init__(self, sqlstate: str) -> None:
+        super().__init__("driver text")
+        self.sqlstate = sqlstate
 
 
 @pytest.fixture
@@ -41,6 +51,16 @@ def put_in_state(state: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch.setenv("FOURCE_DATABASE_URL", bare)
     elif state == "no organisation":
         monkeypatch.setenv("FOURCE_ORG", "nowhere")
+
+
+def fail_with(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    """Makes the first read, the organisation's id, raise `error`. A real unreachable address
+    won't do: on Windows the selector loop waits out psycopg's connect timeout."""
+
+    async def fail(*args: object, **kwargs: object) -> None:
+        raise error
+
+    monkeypatch.setattr(Database, "org_id", fail)
 
 
 def test_setup_code_prints_only_the_code_while_setup_is_open(
@@ -72,6 +92,31 @@ def test_setup_code_otherwise_says_why_on_stderr_and_prints_no_code(
 ) -> None:
     put_in_state(state, tmp_path, monkeypatch)
     capsys.readouterr()
+    assert cli.main(["setup-code"]) == 1
+    printed = capsys.readouterr()
+    assert (printed.out, printed.err) == ("", said)
+
+
+@pytest.mark.parametrize(
+    ("kind", "sqlstate", "said"),
+    [
+        (ProgrammingError, "42P01", NOT_MIGRATED),  # no such table
+        (ProgrammingError, "42703", NOT_MIGRATED),  # no such column
+        (ProgrammingError, "42501", "Could not read the database: ProgrammingError.\n"),
+        (OperationalError, "08006", "Could not read the database: OperationalError.\n"),
+    ],
+)
+def test_setup_code_tells_a_database_not_migrated_from_one_it_cannot_read(
+    migrated: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: type[DBAPIError],
+    sqlstate: str,
+    said: str,
+) -> None:
+    """PostgreSQL reports a missing table or column as a ProgrammingError. Any other error is
+    named by its class alone: its text can quote the statement or the connection."""
+    fail_with(monkeypatch, kind("SELECT 1", None, DriverError(sqlstate)))
     assert cli.main(["setup-code"]) == 1
     printed = capsys.readouterr()
     assert (printed.out, printed.err) == ("", said)
