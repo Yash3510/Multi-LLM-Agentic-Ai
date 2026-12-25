@@ -76,6 +76,8 @@ describe('the verification page', () => {
     expect(getByText('Ledger entry 1042')).toBeTruthy();
     expect(queryByRole('link', { name: 'Ledger entry 1042' })).toBeNull();
     expect(container.querySelector('a[href="/sovereignty"]')).toBeNull();
+    // They are signed in already, so signing in isn't offered.
+    expect(queryByRole('link', { name: 'Sign in' })).toBeNull();
 
     vi.spyOn(data, 'verifyRelease').mockResolvedValueOnce({ ...released });
     const loaded = await load({

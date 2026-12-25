@@ -1611,7 +1611,7 @@ just web-dev                                   # the web app on http://localhost
 **Acceptance tests:**
 
 - Vitest: `server.test.ts` (no role is `pending`, any other role than Admin is `user`); `layout.test.ts` (where the root load sends a pending, approved and signed-out person, and that a pending one asks for no chats); `verify.test.ts` (a pending person sees what someone signed out sees).
-- Playwright (`e2e/waiting.spec.ts`): a waiting account signs in and lands on `/waiting`, stays there across a reload and "Check again", comes back from `/ledger`, and signs out.
+- Playwright (`e2e/waiting.spec.ts`): a waiting account signs in and lands on `/waiting`, stays there across a reload and "Check again", gets the verification page outside the app shell, comes back from `/ledger`, and signs out.
 
 **Ledger:** nothing new. **Neutrality:** no sector terms.
 
