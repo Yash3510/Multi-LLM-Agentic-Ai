@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import FourceError, Settings
 from fource.db import Database, column_missing, table_missing
-from fource.identity import Role, UserNotFound, create_user, set_roles, user_by_email
+from fource.identity import Role, UserNotFound, add_user, set_roles, user_by_email
 from fource.live import check_redis_url
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
@@ -49,6 +49,12 @@ def _parser() -> argparse.ArgumentParser:
         "--role", action="append", required=True, choices=[role.value for role in Role]
     )
     create.add_argument("--name", default="")
+    create.add_argument(
+        "--replace-waiting",
+        action="store_true",
+        help="if the email's account is still waiting for approval (no role), give it this "
+        "password, these roles and this name instead of refusing",
+    )
     approve = commands.add_parser(
         "approve-user", help="set an account's roles: approve a sign-up or change anyone's"
     )
@@ -142,17 +148,27 @@ async def _in_org(settings: Settings, work: Callable[[AsyncSession], Awaitable[s
         await database.dispose()
 
 
-async def _create_user(settings: Settings, email: str, roles: list[str], name: str) -> int:
+async def _create_user(
+    settings: Settings, email: str, roles: list[str], name: str, replace_waiting: bool
+) -> int:
+    """Asks for the password twice, then adds the user or, with --replace-waiting, takes over
+    the email's waiting account (ADR-0048, point 11)."""
     first = getpass.getpass("Password: ")
     if getpass.getpass("Again: ") != first:
         print("The passwords don't match; nothing was created.")
         return 1
 
     async def create(session: AsyncSession) -> str:
-        user = await create_user(
-            session, email=email, password=first, roles=roles, display_name=name
+        user, taken_over = await add_user(
+            session,
+            email=email,
+            password=first,
+            roles=roles,
+            display_name=name,
+            replace_waiting=replace_waiting,
         )
-        return f"Created {user.email} ({', '.join(user.roles)})."
+        done = "Took over the waiting account" if taken_over else "Created"
+        return f"{done} {user.email} ({', '.join(user.roles)})."
 
     return await _in_org(settings, create)
 
@@ -227,6 +243,6 @@ def main(argv: list[str] | None = None) -> int:
             _approve_user(settings, args.email, args.role), loop_factory=asyncio_loop_factory()
         )
     return asyncio.run(
-        _create_user(settings, args.email, args.role, args.name),
+        _create_user(settings, args.email, args.role, args.name, args.replace_waiting),
         loop_factory=asyncio_loop_factory(),
     )

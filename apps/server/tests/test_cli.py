@@ -854,6 +854,52 @@ def test_the_command_line_loads_no_boto3_for_local_files(tmp_path: Path) -> None
     subprocess.run([sys.executable, "-c", script], check=True, cwd=tmp_path, env=clean)
 
 
+def test_replace_waiting_gives_the_waiting_account_to_whoever_its_email_belongs_to(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch)
+    add_waiting(env, "grace@example.com")
+    capsys.readouterr()
+    command = ["create-user", " Grace@Example.COM", "--role", "Author", "--name", "G. H."]
+    assert cli.main([*command, "--replace-waiting"]) == 0
+    assert capsys.readouterr().out == "Took over the waiting account grace@example.com (Author).\n"
+    query = "SELECT display_name, roles, token_version FROM users"
+    assert sqlite3.connect(env).execute(query).fetchall() == [("G. H.", '["Author"]', 1)]
+
+
+def test_replace_waiting_leaves_an_account_with_a_role_alone(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch, "ada@example.com")
+    capsys.readouterr()
+    command = ["create-user", "ada@example.com", "--role", "Admin", "--replace-waiting"]
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == "That account already has a role, so it is never replaced.\n"
+    assert roles_of(env, "ada@example.com") == '["Viewer"]'
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["create-user", "bo@example.com", "--role", "Viewer"],
+        ["create-user", "bo@example.com", "--role", "Viewer", "--replace-waiting"],
+        ["approve-user", "bo@example.com", "--role", "Viewer"],
+    ],
+    ids=["create-user", "replace-waiting", "approve-user"],
+)
+def test_the_account_commands_on_a_database_at_0009_say_it_is_not_set_up(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+) -> None:
+    """Users have no token version yet."""
+    upgrade(f"sqlite+aiosqlite:///{env.as_posix()}", "0009")
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": PASSWORD)
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == "The database isn't set up yet: run `just migrate` first.\n"
+
+
 def add_waiting(env: Path, email: str) -> None:
     """A sign-up still waiting for approval: an account with no role."""
 
