@@ -6,6 +6,9 @@ import { ServerError } from '$lib/data/server';
 import Page from './+page.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+// The sign-in page's own address, whose query says where to go after signing in.
+const address = vi.hoisted(() => ({ url: new URL('http://localhost/auth') }));
+vi.mock('$app/state', () => ({ page: address }));
 const { goto } = await import('$app/navigation');
 
 /** Opens the page on a server with no account and sends the first-account form. */
@@ -48,6 +51,7 @@ async function askForAccount() {
 }
 
 afterEach(() => {
+  address.url = new URL('http://localhost/auth');
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -78,6 +82,23 @@ describe('the sign-in page', () => {
       'ada@example.com',
       'correct-horse-7781',
       '7Q4M-0K2D-9XHT-B3VN',
+    );
+  });
+
+  it('goes back to the address asked for before signing in', async () => {
+    address.url = new URL('http://localhost/auth?return=%2Fledger%3Fat%3D3');
+    vi.spyOn(data, 'signIn').mockResolvedValue({
+      id: 'u-ada',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      role: 'admin',
+    });
+    const page = await open(false);
+    await fireEvent.input(page.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
+    await fireEvent.input(page.getByLabelText('Password'), { target: { value: 'correct-horse' } });
+    await fireEvent.click(page.getByRole('button', { name: 'Sign in' }));
+    await vi.waitFor(() =>
+      expect(goto).toHaveBeenCalledWith('/ledger?at=3', { invalidateAll: true }),
     );
   });
 
