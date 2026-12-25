@@ -1632,7 +1632,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 ### WP-UI-06, part 3: first-run setup on the server
 
-**Built** on `wp/WP-UI-06-first-run`, with no pull request, stacked on `wp/WP-UI-06-first-run-e2e` (the empty server its browser tests need). The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: first-run setup is how the first person gets to sign in. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+**Built** on `wp/WP-UI-06-first-run`, with no pull request ([log](../log/2026/12/2026-12-25-wp-wp-ui-06-first-run.md)), stacked on `wp/WP-UI-06-first-run-e2e` (the empty server its browser tests need). The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: first-run setup is how the first person gets to sign in. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
 
 **Goal:** on a server with no account, the person holding its setup code makes the first account, an Admin, from the browser ([ADR-0048](../adr/0048-managing-accounts.md), point 1).
 

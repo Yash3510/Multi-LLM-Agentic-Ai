@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-25 | [apps/web: first-run setup on the server](2026/12/2026-12-25-wp-wp-ui-06-first-run.md) | WP-UI-06 (part 3) |
 | 2026-12-25 | [apps/web: an empty server for the first-run tests](2026/12/2026-12-25-wp-wp-ui-06-first-run-e2e.md) | WP-UI-06 (test set-up) |
 | 2026-12-25 | [apps/web: the waiting page](2026/12/2026-12-25-wp-wp-ui-06-waiting-page.md) | WP-UI-06 (part 2) |
 | 2026-12-25 | [Accounts, part 1: the setup code on the console](2026/12/2026-12-25-wp-wp-id-02-setup-console-adr.md) | WP-ID-02 (part 1) |
