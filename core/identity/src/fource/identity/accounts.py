@@ -98,7 +98,7 @@ async def set_roles(
     user = await session.get(User, user_id, populate_existing=True)
     if user is None:
         raise UserNotFound("There's no such person in this organisation.")
-    if granted == user.roles:
+    if set(granted) == set(user.roles):  # create_user keeps roles as typed
         return user
     losing = Role.ADMIN in user.roles and Role.ADMIN not in granted
     if losing and not await _another_active_admin(session, user.id):
