@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 import pytest
 
 from fource.models import ModelFailed
-from fource.models.streams import Event, lines, sse_events
+from fource.models.streams import Event, lines, ndjson_objects, sse_events
 
 pytestmark = pytest.mark.anyio
 
@@ -46,3 +46,15 @@ async def test_a_line_or_an_answer_over_its_cap_is_refused(
     with pytest.raises(ModelFailed) as long_answer:
         await events(*[b"data: x\n\n"] * 200)
     assert long_line.value.reason == long_answer.value.reason == "too_large"
+
+
+async def test_ndjson_is_one_object_per_line() -> None:
+    sent = body(b'{"a": 1}\n\n{"b"', b": 2}\n")
+    assert [item async for item in ndjson_objects(lines(sent))] == [{"a": 1}, {"b": 2}]
+
+
+@pytest.mark.parametrize("line", [b"[1, 2]\n", b"not json\n", b'{"a": NaN}\n', b"[" * 10_000])
+async def test_a_line_that_is_not_a_json_object_is_unreadable(line: bytes) -> None:
+    with pytest.raises(ModelFailed) as refused:
+        [item async for item in ndjson_objects(lines(body(line)))]
+    assert refused.value.reason == "unreadable"
