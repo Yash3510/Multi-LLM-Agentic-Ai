@@ -1793,7 +1793,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - After signing in, signing up or first-run setup, the page opens `returnPath`'s answer. It follows only an address inside the app: another origin (however it is spelled), a path that begins `//`, the sign-in page itself (`/auth/` and `/%61uth` too), a value that doesn't parse or decode and no value all answer `/`.
 - An admin call (the Access roles tab, the sign-up switch) refused with `not_authenticated`, `approval_pending` or `forbidden` dispatches `change` and then rejects as before, so the screen still shows the server's message. The session calls never dispatch it, or the reload's own question would start another.
 - The root layout answers `change` by running its load again: an ended session goes to `/auth?return=`, a waiting account to `/waiting`, and someone no longer an Admin from an admin page to `/`.
-- Nothing watches the clock: an ended session is noticed when the person opens another screen or an admin call is refused.
+- Nothing watches the clock: an ended session is noticed when the person opens a screen of another route (two chats, or two admin tabs, are one route), reloads the page or has an admin call refused.
 - A demo build doesn't change but for the return path: the fake source never dispatches `change`.
 
 **Acceptance tests:**
