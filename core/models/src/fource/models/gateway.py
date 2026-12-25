@@ -54,10 +54,10 @@ def _within(seconds: float) -> Generator[None]:
 
 
 class Gateway:
-    """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) asking it
-    anything answers model_unavailable (`off`). `kind` is the server's kind, or auto to find it
-    on first need; `timeout` is design D20's limit; `concurrency` is the cap on this process's
-    chat and embedding requests in flight."""
+    """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) it is off:
+    models() raises model_unavailable (`off`) and ping() says no. `kind` is the server's kind,
+    or auto to find it on first need; `timeout` is design D20's limit; `concurrency` is to cap
+    this process's chat and embedding requests in flight."""
 
     def __init__(
         self,
