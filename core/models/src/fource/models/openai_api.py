@@ -123,6 +123,39 @@ def _field(value: object, *path: str) -> object:
     return value
 
 
+def _lmstudio(model_id: str, models: list[JsonObject]) -> ModelInfo:
+    """A model from LM Studio's own list: matched on a loaded instance's id first, then on the
+    model's key; the context is the loaded instance's, never the trained length (design D31)."""
+    for model in models:
+        for instance in _objects(model, "loaded_instances"):
+            if instance.get("id") == model_id:
+                return _lmstudio_info(model_id, model, instance)
+    for model in models:
+        if model.get("key") == model_id:
+            return _lmstudio_info(model_id, model, None)
+    return ModelInfo(model_id)
+
+
+def _lmstudio_info(model_id: str, model: JsonObject, instance: JsonObject | None) -> ModelInfo:
+    capabilities = model.get("capabilities")
+    reasoning = _field(model, "capabilities", "reasoning")
+    allowed = _field(model, "capabilities", "reasoning", "allowed_options")
+    vision = _field(model, "capabilities", "vision")
+    return ModelInfo(
+        model_id,
+        context_tokens=None
+        if instance is None
+        else count(_field(instance, "config", "context_length")),
+        vision=vision if isinstance(vision, bool) else None,
+        embedding=model.get("type") == "embedding",
+        thinking=None if not isinstance(capabilities, dict) else isinstance(reasoning, dict),
+        thinking_off=None
+        if not isinstance(allowed, list)
+        else "off" in cast(list[object], allowed),
+        loaded=instance is not None,
+    )
+
+
 class OpenAICompatible:
     """One server of `profile`'s kind behind `link`, over its OpenAI-compatible routes."""
 
@@ -142,15 +175,20 @@ class OpenAICompatible:
 
     async def catalogue(self, *, deadline: float) -> Catalogue:
         """The served models with what the server says of each (design D31, §6b): llama.cpp's
-        context per request and a single instance's vision, vLLM's context, a generic
-        server's context if it lists one. A model named by a file path refuses the whole list:
-        the path would otherwise reach every entry and log line."""
+        context per request and a single instance's vision, vLLM's context, LM Studio's
+        contexts and capabilities from its own list, a generic server's context if it lists
+        one. A model named by a file path refuses the whole list: the path would otherwise
+        reach every entry and log line."""
         listed = await self._get(f"{self._link.base}/models", deadline)
         if listed is None:
             raise ModelFailed("failed")
         items = [item for item in _objects(listed, "data") if isinstance(item.get("id"), str)]
         if any(looks_like_a_path(cast(str, item["id"])) for item in items):
             raise ModelUnsupported("unnamed")
+        if self.kind == "lmstudio":
+            own = await self._get(f"{self._link.root}/api/v1/models", deadline)
+            models = [] if own is None else _objects(own, "models")
+            return Catalogue(tuple(_lmstudio(cast(str, item["id"]), models) for item in items))
         llamacpp = self.kind == "llamacpp"
         router = llamacpp and any("status" in item for item in items)
         vision = await self._vision(deadline) if llamacpp and not router else None
