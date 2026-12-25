@@ -182,5 +182,8 @@
   "chat_scroll_bottom": "Scroll to bottom",
   "backend_required_title": "{name} Backend Required",
   "backend_required_body": "The {name} web app can't run on its own. Serve it from the {name} backend.",
-  "backend_check_again": "Check Again"
+  "backend_check_again": "Check Again",
+  "waiting_title": "Waiting for approval",
+  "waiting_body": "An admin hasn't approved this account yet. You'll get in once they give you a role.",
+  "waiting_check_again": "Check again"
 }

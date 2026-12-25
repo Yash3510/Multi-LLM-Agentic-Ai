@@ -29,10 +29,12 @@
   });
 
   // The design reference draws its own page, as does the verification page for someone signed
-  // out; every other screen sits in the app shell.
+  // out, and the waiting page, whose person has no app yet; every other screen sits in the app
+  // shell.
   const bare = $derived(
     page.route.id === '/auth' ||
       page.route.id === '/error' ||
+      page.route.id === '/waiting' ||
       (page.route.id === '/verify/[fingerprint]' && !data.user) ||
       (page.route.id?.startsWith('/ui') ?? false),
   );
