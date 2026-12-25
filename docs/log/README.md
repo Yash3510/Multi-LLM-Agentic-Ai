@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [Model gateway: model lists and embeddings](2026/12/2026-12-26-wp-wp-md-01-openai-lists.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: chat over the OpenAI-compatible API](2026/12/2026-12-26-wp-wp-md-01-openai.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: a server's kind, from GETs only](2026/12/2026-12-26-wp-wp-md-01-profiles.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: one client for the model server](2026/12/2026-12-26-wp-wp-md-01-link.md) | WP-MD-01 |
