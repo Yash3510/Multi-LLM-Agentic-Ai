@@ -167,9 +167,14 @@ describe('signing out on the server', () => {
 describe('first-run setup on the server', () => {
   const CODE = '7Q4M-0K2D-9XHT-B3VN';
 
-  it('asks whether the server still needs its first account', async () => {
-    const fetch = serve(answer(200, { first_account: true, sign_up: false }));
-    expect(await serverSession().setupStatus()).toEqual({ firstAccount: true });
+  it('asks whether the server needs its first account and takes sign-ups', async () => {
+    const fetch = serve(
+      answer(200, { first_account: true, sign_up: false }),
+      answer(200, { first_account: false, sign_up: true }),
+    );
+    const session = serverSession();
+    expect(await session.setupStatus()).toEqual({ firstAccount: true, signUp: false });
+    expect(await session.setupStatus()).toEqual({ firstAccount: false, signUp: true });
     expect(fetch.mock.calls[0][0]).toBe('/api/setup');
   });
 
@@ -233,8 +238,49 @@ describe('first-run setup on the server', () => {
   });
 });
 
-describe('accounts on the server', () => {
-  it('has no sign-up yet: an administrator adds people', async () => {
-    await expect(serverSession().signUp('Ada', ADA.email, 'x')).rejects.toThrow(/administrator/);
+describe('sign-up on the server', () => {
+  it('posts the account with the CSRF token and answers a person who waits', async () => {
+    const secret = 'correct-horse-7781';
+    const fetch = serve(answer(200, { ...SIGNED_IN, user: { ...ADA, roles: [] } }));
+    document.cookie = 'fource_csrf=signup-value; path=/';
+    const user = await serverSession().signUp(ADA.display_name, ADA.email, secret);
+    expect(user).toEqual({ id: ADA.id, name: ADA.display_name, email: ADA.email, role: 'pending' });
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init?.method]).toEqual(['/api/auth/signup', 'POST']);
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('signup-value');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      email: ADA.email,
+      password: secret,
+      name: ADA.display_name,
+    });
+    const kept =
+      JSON.stringify(user) +
+      JSON.stringify({ ...localStorage }) +
+      JSON.stringify({ ...sessionStorage }) +
+      window.location.href;
+    expect(kept).not.toContain(secret);
+  });
+
+  it('marks the email when it already has an account', async () => {
+    const message = 'An account with this email already exists.';
+    serve(refusal(409, 'email_taken', message));
+    const error = await serverSession()
+      .signUp('Ada', ADA.email, 'x')
+      .catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(FieldError);
+    expect(error).toMatchObject({ field: 'email', message });
+  });
+
+  it.each([
+    [403, 'signup_closed', "This server doesn't take sign-ups. Ask an admin for an account."],
+    [409, 'setup_needed', 'This server has no account yet. Set it up with its setup code first.'],
+  ])('keeps a %i %s as a ServerError', async (status, code, message) => {
+    serve(refusal(status, code, message));
+    const error = await serverSession()
+      .signUp('Ada', ADA.email, 'x')
+      .catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(ServerError);
+    expect(error).toMatchObject({ code, message });
   });
 });
