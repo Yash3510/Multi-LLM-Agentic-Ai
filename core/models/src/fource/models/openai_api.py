@@ -7,9 +7,9 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fource.models.errors import ModelFailed
+from fource.models.errors import ModelFailed, ModelUnsupported
 from fource.models.link import Link, classify
-from fource.models.profiles import Profile, settings, thinking_off
+from fource.models.profiles import Catalogue, Profile, settings, thinking_off
 from fource.models.streams import (
     Ending,
     JsonObject,
@@ -21,7 +21,14 @@ from fource.models.streams import (
     parse_object,
     sse_events,
 )
-from fource.models.types import ChatRequest, FinishReason, Message, ModelInfo, ServerKind
+from fource.models.types import (
+    ChatRequest,
+    FinishReason,
+    Message,
+    ModelInfo,
+    ServerKind,
+    looks_like_a_path,
+)
 
 
 def _content(message: Message) -> object:
@@ -97,6 +104,25 @@ async def read_events(
     yield Ending(finish, count(usage.get("prompt_tokens")), count(usage.get("completion_tokens")))
 
 
+def _objects(found: JsonObject, key: str) -> list[JsonObject]:
+    """The objects listed under `key`: none for `null`, and unreadable for anything else."""
+    items = found.get(key)
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        raise ModelFailed("unreadable")
+    return [cast(JsonObject, item) for item in cast(list[object], items) if isinstance(item, dict)]
+
+
+def _field(value: object, *path: str) -> object:
+    """The value at `path` in nested objects, or None where one is missing."""
+    for key in path:
+        if not isinstance(value, dict):
+            return None
+        value = cast(JsonObject, value).get(key)
+    return value
+
+
 class OpenAICompatible:
     """One server of `profile`'s kind behind `link`, over its OpenAI-compatible routes."""
 
@@ -108,6 +134,51 @@ class OpenAICompatible:
     def listed_as(self, model: str) -> str:
         """The id under which the server lists `model`: the same id on this API."""
         return model
+
+    async def _get(self, url: str, deadline: float) -> JsonObject | None:
+        """A list the server has, or None when it answers that it hasn't."""
+        status, body = await self._link.get(url, deadline=deadline)
+        return parse_object(body) if status == 200 else None
+
+    async def catalogue(self, *, deadline: float) -> Catalogue:
+        """The served models with what the server says of each (design D31, §6b): llama.cpp's
+        context per request and a single instance's vision, vLLM's context, a generic
+        server's context if it lists one. A model named by a file path refuses the whole list:
+        the path would otherwise reach every entry and log line."""
+        listed = await self._get(f"{self._link.base}/models", deadline)
+        if listed is None:
+            raise ModelFailed("failed")
+        items = [item for item in _objects(listed, "data") if isinstance(item.get("id"), str)]
+        if any(looks_like_a_path(cast(str, item["id"])) for item in items):
+            raise ModelUnsupported("unnamed")
+        llamacpp = self.kind == "llamacpp"
+        router = llamacpp and any("status" in item for item in items)
+        vision = await self._vision(deadline) if llamacpp and not router else None
+        return Catalogue(
+            tuple(
+                ModelInfo(
+                    cast(str, item["id"]),
+                    context_tokens=count(
+                        _field(item, "meta", "n_ctx") if llamacpp else item.get("max_model_len")
+                    ),
+                    embedding_length=count(_field(item, "meta", "n_embd")) if llamacpp else None,
+                    vision=vision,
+                    loaded=(
+                        _field(item, "status", "value") == "loaded"
+                        if router
+                        else (True if self.kind in ("llamacpp", "vllm") else None)
+                    ),
+                )
+                for item in items
+            )
+        )
+
+    async def _vision(self, deadline: float) -> bool | None:
+        """Whether a single llama.cpp instance reads images; the router's `/props` speaks for no
+        one model, so there it stays unknown and a refusal tells."""
+        props = await self._get(f"{self._link.root}/props", deadline)
+        vision = None if props is None else _field(props, "modalities", "vision")
+        return vision if isinstance(vision, bool) else None
 
     @asynccontextmanager
     async def chat(

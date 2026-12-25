@@ -32,6 +32,15 @@ class Profile:
     shift: bool = False
 
 
+@dataclass(frozen=True)
+class Catalogue:
+    """What the server serves, as it reports it (design D31): its models, and the ids it lists
+    but would send to another host (Ollama's cloud and remote models), which are refused."""
+
+    models: tuple[ModelInfo, ...]
+    remote: frozenset[str] = frozenset()
+
+
 PROFILES: Mapping[ServerKind, Profile] = {
     "llamacpp": Profile(
         "llamacpp",
