@@ -4,13 +4,16 @@ OpenAI-compatible routes do; the settings in `options`, where all of them apply;
 from `/api/tags` and the contexts of loaded models from `/api/ps`. A model Ollama would run on
 another host is never sent anything."""
 
+import base64
 from typing import cast
 
 from fource.models.errors import ModelFailed
 from fource.models.link import Link
-from fource.models.profiles import Catalogue
+from fource.models.profiles import PROFILES, Catalogue, settings, thinking_off
 from fource.models.streams import JsonObject, count, parse_object
-from fource.models.types import ModelInfo, ServerKind
+from fource.models.types import ChatRequest, ModelInfo, ServerKind
+
+_PROFILE = PROFILES["ollama"]
 
 
 def _objects(found: JsonObject, key: str) -> list[JsonObject]:
@@ -35,6 +38,32 @@ def remote(row: JsonObject) -> bool:
     _, colon, tag = str(row.get("name")).rpartition(":")
     tag = tag.strip().lower()
     return bool(colon) and (tag == "cloud" or ("/" not in tag and tag.endswith("-cloud")))
+
+
+def chat_body(request: ChatRequest, info: ModelInfo) -> tuple[JsonObject, tuple[str, ...]]:
+    """The request as `/api/chat` takes it: every setting in `options`, `num_predict` for the
+    answer's length, images as base64, `truncate: false`, and `think: false` to switch thinking
+    off. No `shift`, `num_ctx` or `keep_alive`: a value other than the loaded model's would
+    reload it (design D30, Q-M3)."""
+    options, unapplied = settings(request, _PROFILE)
+    switch, stuck = thinking_off(request, info, _PROFILE)
+    messages: list[object] = []
+    for message in request.messages:
+        sent: JsonObject = {"role": message.role, "content": message.text}
+        if message.images:
+            sent["images"] = [
+                base64.b64encode(image.data).decode("ascii") for image in message.images
+            ]
+        messages.append(sent)
+    body: JsonObject = {
+        "model": request.model,
+        "messages": messages,
+        "stream": True,
+        "truncate": False,
+        "options": {"num_predict": request.max_tokens, **options},
+        **switch,
+    }
+    return body, unapplied + (("thinking",) if stuck else ())
 
 
 class OllamaNative:
