@@ -17,7 +17,7 @@ tags: [4ce, log, identity, security]
 
 ## What changed
 
-- **`fource-server approve-user EMAIL --role ROLE [--role …]`** (`apps/server`), and `just approve-user`, set the roles of the account with that email: approve a sign-up, or change anyone's ([ADR-0048](../../../adr/0048-managing-accounts.md), point 9). The email is matched as sign-in matches it. The command prints what the account now holds; an unknown email, a change that would leave no active Admin, or a database not yet migrated is one line and exit 1.
+- **`fource-server approve-user EMAIL --role ROLE [--role …]`** (`apps/server`), and `just approve-user`, set the roles of the account with that email: approve a sign-up, or change anyone's ([ADR-0048](../../../adr/0048-managing-accounts.md), point 9). The email is matched as sign-in matches it. The command prints what the account now holds; an unknown email, a change that would leave no active Admin, or a database not yet migrated is one line and exit 1. A database it can't read for another reason is one line too, naming only the error's class.
 - **`set_roles`** (`core/identity`) takes `by=None` for it: there is no acting Admin to read again, and the `config.change` entry's actor is `system`. The organisation lock and the last-Admin rule hold as for the people list's change.
 - Without an acting Admin, the person's own active flag matters again: taking the role from a deactivated Admin leaves the active Admins as they were, so it is never `last_admin`, even when no Admin is active.
 - `create-user`'s database handling becomes a helper both commands share (`_in_org`), and the line a command prints now comes once its session has committed. `core/identity` exports `user_by_email`.
@@ -55,7 +55,19 @@ Then `just check` at `daf54ab7`, one recipe at a time, on Windows 11:
 - `web-e2e`: 101 passed in 2.2 min (49 desktop, 49 tablet, 3 server), on the first run.
 - `web-lint` and `web-test` ran once for this stack, in the main checkout at `0d542b27`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files; 742 passed in 119 files, and the tools' 21 in 3. This branch changes nothing in `apps/web/` or `tools/`.
 
-The commit after `daf54ab7` changes only docs: this entry, the state page and the log index. At the tip, `lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass again, and so does `tools/docs_check.py --base 14fe7a7b`, the branch below, with the rules CI applies to a branch.
+The commit that followed `daf54ab7` before the review changes only docs: this entry, the state page and the log index. At the tip, `lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass again, and so does `tools/docs_check.py --base 14fe7a7b`, the branch below, with the rules CI applies to a branch.
+
+After the review, two fixes:
+
+- `be6bdc7c`: `create-user` and `approve-user` tell a database not migrated from one they can't read. Their shared helper caught only `OperationalError` and called every one not migrated, while on PostgreSQL a missing table or column is a `ProgrammingError`, which ended in a traceback. "Not set up yet" is now said only for a missing table or column, and any other such error names only its class. The 8 new cases failed first (8 failed, 74 deselected); with the fix, `test_cli.py` gave 82 passed.
+- `73da6e91`: `just` passes a recipe's arguments on unquoted, so a two-word role needs a second pair of quotes, `--role "'Skill Approver'"`, now said in the `justfile` and the command table (`repository.md`). A dry run showed `--role "Skill Approver"` reaching the command as two words and the doubled quotes as one; run through PowerShell against an empty database, the first was refused by the argument check (`invalid choice: 'Skill'`) and the second passed it. The same commit has the identity page's role-change refusals name `not_found`, as the branch below now answers.
+
+Then `just check` at `73da6e91`, one recipe at a time, on Windows 11:
+
+- `lint`: 299 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass.
+- `test`: 928 passed, 103 deselected in 184 s; the PostgreSQL, Redis and MinIO tests are deselected, and `pytest -m postgres` was not part of this run.
+- `web-e2e`: 101 passed in 2.0 min (49 desktop, 49 tablet, 3 server).
+- `web-lint` and `web-test` were not run in this worktree; their run for this stack is the one above, at `0d542b27`.
 
 ## Decisions
 
