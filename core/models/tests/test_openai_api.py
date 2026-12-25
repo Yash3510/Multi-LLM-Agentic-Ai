@@ -137,6 +137,24 @@ async def read(body: bytes, kind: ServerKind = "llamacpp") -> list[Piece | Endin
 
 
 @pytest.mark.anyio
+async def test_a_chat_posts_its_body_to_the_chat_route_and_names_what_it_left_out() -> None:
+    sent: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(200, content=sse(delta(content="Hi."), FINISH, DONE))
+
+    link = Link("http://models.test/v1", transport=httpx.MockTransport(answer))
+    server = OpenAICompatible(link, PROFILES["generic"])
+    deadline = anyio.current_time() + 5
+    async with server.chat(EVERYTHING, ModelInfo("chat-model"), deadline=deadline) as reply:
+        assert reply.unapplied == ("top_k", "min_p", "repetition_penalty", "thinking")
+    [request] = sent
+    assert (request.method, str(request.url)) == ("POST", "http://models.test/v1/chat/completions")
+    assert json.loads(request.content) == COMMON
+
+
+@pytest.mark.anyio
 async def test_a_stream_gives_its_pieces_then_how_it_ended() -> None:
     body = sse(
         delta(role="assistant", content=None),  # llama.cpp's first event carries only the role
