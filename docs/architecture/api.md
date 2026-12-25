@@ -164,6 +164,27 @@ What a client and an operator should know about accounts ([ADR-0048](../adr/0048
 - **Waiting accounts have no cap:** each is a row, two ledger entries and an argon2 hash. On a server reachable from the internet, set `FOURCE_SIGNUP=off` or have an Admin turn sign-up off.
 - **Behind a proxy without `--forwarded-allow-ips`,** every client shares one budget, so anonymous sign-ups can use up everyone's sign-in attempts.
 
+## Connecting the web app
+
+The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn` and `signOut` from the server today; `setupStatus` answers no first account there, `signUp` and `createFirstAccount` refuse, and the users screens, with the access roles of [WP-UI-15](frontend.md#wp-ui-15-part-1-users-and-their-access-roles), run on stand-in data. For accounts:
+
+| `DataSource` call | Endpoint and what differs |
+| --- | --- |
+| `currentUser`, `signIn`, `signOut` | `GET /api/auth/session`, `POST /api/auth/signin` and `POST /api/auth/signout`: connected |
+| `setupStatus()` | `GET /api/setup`: `first_account`. Its `sign_up` says whether to show the sign-up link, which the call doesn't carry yet |
+| `createFirstAccount(name, email, password)` | `POST /api/setup`, which also needs the [setup code](identity.md#the-setup-code). The call takes no code, so it needs a `code` parameter and the first-run form a field for it |
+| `signUp(name, email, password)` | `POST /api/auth/signup` |
+| `listUsers()`, `listAccess()` | `GET /api/admin/users`, the signed-in Admin first. The server has no groups, avatar or last-activity time, and `last_signin_at` is null until the person's first sign-in |
+| `setAccessRoles(id, roles)` | `PATCH /api/admin/users/{id}` with `roles`. It answers with the person, not the number of the ledger entry |
+| `setLocked`, `addUser`, `updateUser`, `deleteUser`, `restoreUser` | no endpoint yet |
+| none yet | `GET` and `PATCH /api/admin/settings`, the Admin's [sign-up switch](identity.md#the-sign-up-switch) |
+
+- **A person with no role is waiting:** the web's `role` is then `pending`, where the server source now answers `user`. Such a person gets 403 `approval_pending` from everything but the session and sign-out, so the app shows its waiting page.
+- **Role names** are the server's `Admin`, `Author`, `Reviewer`, `Viewer`, `Auditor`, `Pack Author`, `Pack Approver` and `Skill Approver`; the web's `AccessRole` has each in lower case with a hyphen. `is_active` false is the web's `locked`.
+- **Writes need the CSRF header** ([cookies](#cookies-and-csrf)), `setAccessRoles` and the sign-up switch too.
+- **Browser tests** of the first-run form take the code from `uv run fource-server setup-code`, which prints it alone.
+- **Behind the dev proxy** every request comes from one address and shares one budget, so a throwaway test server may need a higher `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`.
+
 ## Decisions
 
 [ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key). The frontend side of the agreement: [frontend](frontend.md).
