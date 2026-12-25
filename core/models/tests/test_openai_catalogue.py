@@ -34,7 +34,10 @@ ROUTER: dict[str, Route] = {
     )
 }
 LMSTUDIO: dict[str, Route] = {
-    "/v1/models": (200, {"data": [{"id": "chat-model:2"}, {"id": "embed-model"}, {"id": "x"}]}),
+    "/v1/models": (
+        200,
+        {"data": [{"id": i} for i in ("chat-model", "chat-model:2", "embed-model", "x")]},
+    ),
     "/api/v1/models": (
         200,
         {
@@ -106,6 +109,15 @@ async def test_vllm_and_a_generic_server_give_their_max_model_len() -> None:
 
 async def test_lm_studio_s_own_list_gives_contexts_and_capabilities() -> None:
     assert await listed("lmstudio", LMSTUDIO) == (
+        ModelInfo(
+            "chat-model",  # also the model's key: the loaded instance's id wins
+            context_tokens=4096,
+            vision=True,
+            embedding=False,
+            thinking=True,
+            thinking_off=False,
+            loaded=True,
+        ),
         ModelInfo(
             "chat-model:2",  # matched on the loaded instance's id: its context, not 4096
             context_tokens=8192,
