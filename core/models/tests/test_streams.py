@@ -24,6 +24,8 @@ async def test_an_event_whose_data_spans_lines_is_joined_with_newlines() -> None
 async def test_lf_crlf_and_cr_all_end_a_line_even_split_between_reads() -> None:
     sent = (b"data: one\r", b"\n\r\ndata: two\r\rdata: three\n\n")
     assert await events(*sent) == [Event("one"), Event("two"), Event("three")]
+    # read as two line ends, the split CRLF would be a blank line and end the event early
+    assert await events(b"data: a\r", b"\ndata: b\n\n") == [Event("a\nb")]
 
 
 async def test_a_comment_is_no_event_and_no_data() -> None:
@@ -42,10 +44,13 @@ async def test_a_line_or_an_answer_over_its_cap_is_refused(
     monkeypatch.setattr("fource.models.streams.MAX_LINE_BYTES", 100)
     with pytest.raises(ModelFailed) as long_line:
         await events(b"data: " + b"x" * 200 + b"\n\n")
+    with pytest.raises(ModelFailed) as unended_line:  # refused before any line end arrives
+        await events(b"data: " + b"x" * 200)
     monkeypatch.setattr("fource.models.streams.MAX_ANSWER_BYTES", 1000)
     with pytest.raises(ModelFailed) as long_answer:
         await events(*[b"data: x\n\n"] * 200)
-    assert long_line.value.reason == long_answer.value.reason == "too_large"
+    for refused in (long_line, unended_line, long_answer):
+        assert refused.value.reason == "too_large"
 
 
 async def test_ndjson_is_one_object_per_line() -> None:
