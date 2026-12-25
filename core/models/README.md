@@ -28,7 +28,7 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 `gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()` raises `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
 
-- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()`, one search at a time. A kind the search says to keep is kept until the gateway is closed; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
+- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
 - `models()` gives the server's models, one `ModelInfo` each, asked for afresh and within the time limit (`ModelTimeout` past it). It raises whatever ends the search or the list. It calls no model and records nothing. The last list is kept for a minute for the calls, which are not built yet.
 - `ping()` is one GET of one model list with the key: `<root>/api/tags` once the kind is `ollama`, else `<base>/models`, also while the kind is unknown. It never searches, waits for a load or tries again. It is true for a 200 whose body is a JSON object, and false for anything else, for no answer within 3 s and without a server.
 - The concurrency cap is made, and nothing takes it yet.
