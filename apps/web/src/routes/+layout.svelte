@@ -28,14 +28,14 @@
     });
   });
 
-  // The design reference draws its own page, as does the verification page for someone signed
-  // out, and the waiting page, whose person has no app yet; every other screen sits in the app
-  // shell.
+  // The design reference draws its own page, as does the waiting page, and the verification page
+  // for someone signed out or waiting for approval, who has no app; every other screen sits in the
+  // app shell.
   const bare = $derived(
     page.route.id === '/auth' ||
       page.route.id === '/error' ||
       page.route.id === '/waiting' ||
-      (page.route.id === '/verify/[fingerprint]' && !data.user) ||
+      (page.route.id === '/verify/[fingerprint]' && (!data.user || data.user.role === 'pending')) ||
       (page.route.id?.startsWith('/ui') ?? false),
   );
 </script>

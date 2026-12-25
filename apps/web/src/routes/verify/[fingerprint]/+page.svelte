@@ -29,6 +29,8 @@
     broken: 'Changed after it was written',
     malformed: "This isn't a fingerprint",
   };
+  // An account waiting for approval has no app yet, so it gets the signed-out page.
+  const approved = $derived(data.user && data.user.role !== 'pending');
   let copied = $state(false);
 
   async function copy() {
@@ -45,7 +47,7 @@
 <svelte:head><title>{`Verification / ${m.app_name()}`}</title></svelte:head>
 
 <div class="verify">
-  {#if data.user}
+  {#if approved}
     <TopBar title="Verification">
       {#snippet end()}
         <LiveEgress />
@@ -75,7 +77,7 @@
       </div>
       {#if found?.entry}
         <!-- The ledger needs signing in, so someone signed out gets the entry's number only. -->
-        {#if data.user}
+        {#if approved}
           <p><Link href={`/ledger?at=${found.entry}`}>Ledger entry {found.entry}</Link></p>
         {:else}
           <p>Ledger entry {found.entry}</p>
