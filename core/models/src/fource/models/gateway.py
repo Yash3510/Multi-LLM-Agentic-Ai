@@ -1,6 +1,6 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
-It finds the server's kind (design D29), once, and reads its model list as the server reports it
-(D31)."""
+It finds the server's kind (design D29), once, reads its model list as the server reports it
+(D31) and answers whether the server is up (D23)."""
 
 from collections.abc import Generator, Sequence
 from contextlib import AbstractAsyncContextManager, contextmanager
@@ -10,14 +10,15 @@ import anyio
 import httpx
 
 from fource.common import Settings
-from fource.models.errors import ModelTimeout, ModelUnavailable
+from fource.models.errors import ModelError, ModelTimeout, ModelUnavailable
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
 from fource.models.openai_api import OpenAICompatible
 from fource.models.profiles import PROFILES, Catalogue, detect
-from fource.models.streams import Reply
+from fource.models.streams import Reply, parse_object
 from fource.models.types import ChatRequest, ModelInfo, ServerKind
 
+PING_SECONDS = 3.0
 LIST_SECONDS = 60.0
 
 
@@ -111,6 +112,25 @@ class Gateway:
         with _within(self._timeout):
             server = await self._ready(deadline)
             return (await self._catalogue(server, deadline, again=True)).models
+
+    async def ping(self) -> bool:
+        """Health's question (design D23): one GET of one model list with the key, within
+        PING_SECONDS, never retried, never waiting for a load and never finding the kind."""
+        if self._link is None:
+            return False
+        if self.kind == "ollama":
+            url = f"{self._link.root}/api/tags"
+        else:
+            url = f"{self._link.base}/models"
+        with anyio.move_on_after(PING_SECONDS):
+            try:
+                status, body = await self._link.get(url)
+                if status == 200:
+                    parse_object(body)  # a list is a JSON object
+                    return True
+            except ModelError:
+                pass
+        return False
 
     async def close(self) -> None:
         if self._link is not None:
