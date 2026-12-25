@@ -19,6 +19,7 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 - Text the database can't hold (a NUL, a lone surrogate) is refused before it reaches the database.
 - **Eight roles:** Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver and Skill Approver (master plan §7.27; holding it grants nothing yet). A user holds a list of them. These are *user* roles; agent roles are a different list ([frontend](frontend.md#user-roles-and-agent-roles-are-different-lists)).
 - **Roles and the active flag are read from the database on every request,** so a change applies at once, whatever the token says (ADR-0038), and the guard reads them the same way. An inactive user cannot sign in.
+- **People are never deleted,** and a waiting account can't be declined yet: it stays waiting, with no access ([ADR-0048](../adr/0048-managing-accounts.md), point 12).
 - **`last_signin_at`** is the time of the user's last successful sign-in (UTC), set by every one. It is null until the first sign-in after migration `0008`, so a user from before the upgrade starts at null; their earlier sign-ins are in the ledger.
 - **`list_users(session)`** gives everyone in the session's organisation, active or not, by email, sorted in Python so SQLite and PostgreSQL agree whatever their collation; the people list shows it to Admins, the signed-in Admin first ([API](api.md#endpoints)).
 
@@ -32,7 +33,7 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 
 - **5 failed sign-ins lock the account for 15 minutes.** The failure is counted in the database in one statement, so guesses sent together can't overwrite each other's count. A success resets the count.
 - **An unknown email, an inactive user and a wrong password give the same error,** `invalid_credentials`, and the same main cost: both run one argon2 verification (for an unknown email, against a real hash), so timing reveals nothing. A wrong password also counts the failure (an UPDATE and a commit), and every failure writes a [ledger](#ledger) entry that is committed before the error is raised.
-- **Sign-ins are also limited per client address, before the password check,** with setups and sign-ups on the same count: over `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` the answer is 429 `rate_limited`, and when the limit can't be checked it is 503 `rate_limit_unavailable` ([live state](live.md#the-sign-in-rate-limit)). The lockout is unchanged and applies to every attempt let through.
+- **Sign-ins are also limited per client address, before the password check,** with setups and sign-ups on the same count: over `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` the answer is 429 `rate_limited`, and when the limit can't be checked it is 503 `rate_limit_unavailable` ([live state](live.md#the-sign-in-rate-limit)). The lockout is unchanged and applies to every attempt let through. Behind a proxy without `--forwarded-allow-ips` every client shares one count, so anonymous sign-ups can use up everyone's sign-in attempts.
 - **A locked account answers `423 account_locked` before the password is checked,** even for the right password. This reveals that the account exists and is locked: a known trade-off, recorded in [ADR-0038](../adr/0038-signed-tokens-for-sign-in.md#consequences).
 
 ## Tokens
@@ -57,6 +58,8 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 ## The setup code
 
 `setup_code(secret, org_id)` is the code that setting up a fresh server asks for ([below](#setting-up-a-fresh-server)): the first 80 bits of HMAC-SHA256 over the organisation's id (its text form), under a key that is the HMAC-SHA256 of `FOURCE_SECRET_KEY` over the context `4ce-setup-code-v1`, written as four groups of four characters of Crockford's base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no I, L, O or U), such as `7KQ2-M9XD-…`. Every process of an installation derives the same code and nothing is stored; rotating the secret changes it. `setup_code_matches(entered, secret, org_id)` normalises what was typed first (every space and hyphen (-) dropped, upper-cased, O read as 0, I and L as 1), so a code copied by hand still works, then compares in constant time; no text makes it raise.
+
+The code is shown in two places, and never through logging: `fource-server serve` prints it on the console once, before it starts, while setup is open, and `fource-server setup-code` prints it alone ([API](api.md#running-it)). **Known limit:** whoever can read the server's console output (the systemd journal, `docker logs`) can set up a fresh server, so those readers are expected to be its operators, and the code works until setup is done.
 
 ## Setting up a fresh server
 
