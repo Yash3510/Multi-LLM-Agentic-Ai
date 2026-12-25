@@ -101,7 +101,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Inputs and outputs:**
 
-- `signIn(email, password)` sends `POST /api/auth/signin` and answers the person: `name` is `display_name` (the email when that is empty), and `role` is `admin` for the Admin role, `user` otherwise.
+- `signIn(email, password)` sends `POST /api/auth/signin` and answers the person: `name` is `display_name` (the email when that is empty), and `role` is `admin` for the Admin role, `user` otherwise ([part 2](#wp-ui-06-part-2-the-waiting-page) adds `pending`).
 - `currentUser()` sends `GET /api/auth/session`: the person on 200, `undefined` on 401 or when no 4CE answer comes back.
 - `signOut()` sends `POST /api/auth/signout` with `X-CSRF-Token` set to the `fource_csrf` cookie's current value. 204 and 401 both mean signed out.
 - An error answer, `{"error": {"code", "message"}}`, becomes a `ServerError` that carries the server's message. Anything else (no answer, or a status without that envelope, such as the dev proxy's 500 while the server is down) becomes `unreachable`: "Can't reach the 4CE server. Check that it's running, then try again."
@@ -1592,6 +1592,36 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** the workspace's Skills tab (WP-SK-05 replaces it); the icons only the removed screens drew, which stay in the generated icon set.
 
 **Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 3,200 changed lines, nearly all of them removed code.
+
+### WP-UI-06, part 2: the waiting page
+
+**Built** on `wp/WP-UI-06-waiting-page`, with no pull request, stacked on `wp/WP-UI-06-accounts-base` (the accounts backend merged into the newest web branch). The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: the rest of that package names the no-access pages. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** an account with no role yet gets no app. It sees that it waits for an Admin, can check again, and can sign out ([ADR-0048](../adr/0048-managing-accounts.md), point 6).
+
+**Interface:** `/waiting`, a page outside the app shell in the backend-required page's look.
+
+**Inputs and outputs:**
+
+- The server source answers `role` `pending` for a person with no role, `admin` with the Admin role, and `user` with any other.
+- A pending person on any route but `/auth`, `/error`, `/verify/[fingerprint]`, `/ui` and `/waiting` goes to `/waiting`, and no chat list is asked for. Anyone else on `/waiting` goes to `/`; someone signed out, to `/auth`.
+- The verification page treats a pending person as signed out: outside the app shell, without the run, subject or approver.
+- "Check again" reruns the root load, which opens the app once the account has a role. "Sign out" ends the session and goes to `/auth`; if it fails, the message shows as an error toast and the page stays.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (no role is `pending`, any other role than Admin is `user`); `layout.test.ts` (where the root load sends a pending, approved and signed-out person, and that a pending one asks for no chats); `verify.test.ts` (a pending person sees what someone signed out sees).
+- Playwright (`e2e/waiting.spec.ts`): a waiting account signs in and lands on `/waiting`, stays there across a reload and "Check again", comes back from `/ledger`, and signs out.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts` and its test), `apps/web/src/routes/` (`+layout.ts`, `+layout.svelte`, `layout.test.ts`, `waiting/`, `verify/[fingerprint]/`), `apps/web/src/lib/i18n/messages/`, `apps/web/e2e/` (`account.ts`, `server.ts`, `waiting.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, web-screens.md (`/waiting`), the web data contract, api.md and a work-log entry.
+
+**Out of scope:** approving an account in the web app (WP-UI-15, part 3); sign-up (part 4); noticing on its own that the account was approved.
+
+**Depends on:** part 1 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 340 changed lines.
 
 ## When `apps/web` lands on `4ce-core`
 
