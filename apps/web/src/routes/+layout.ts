@@ -10,7 +10,8 @@ export const prerender = false;
 
 // Who is signed in, and the sidebar's chat list (web-data-contract.md). Everything but the
 // sign-in page, the design reference and the verification page needs a signed-in person: a QR code
-// on a deliverable opens the verification page for anyone who scans it (web-screens.md).
+// on a deliverable opens the verification page for anyone who scans it (web-screens.md). An account
+// waiting for approval gets those pages and /waiting, nothing else: the server would refuse it.
 export const load: LayoutLoad = async ({ route, fetch }) => {
   const open =
     route.id === '/auth' ||
@@ -19,5 +20,8 @@ export const load: LayoutLoad = async ({ route, fetch }) => {
     route.id?.startsWith('/ui');
   const user = await data.currentUser(fetch);
   if (!user && !open) redirect(307, '/auth');
-  return { user, chats: user ? await data.listChats() : [] };
+  const pending = user?.role === 'pending';
+  if (pending && !open && route.id !== '/waiting') redirect(307, '/waiting');
+  if (user && !pending && route.id === '/waiting') redirect(307, '/');
+  return { user, chats: user && !pending ? await data.listChats() : [] };
 };

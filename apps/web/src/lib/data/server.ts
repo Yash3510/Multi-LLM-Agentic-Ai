@@ -27,11 +27,12 @@ interface ServerUser {
 const UNREACHABLE = "Can't reach the 4CE server. Check that it's running, then try again.";
 const NO_SIGN_UP = 'This server has no sign-up: an administrator adds people.';
 
+/** An account with no role is waiting for an Admin's approval (ADR-0048, point 6). */
 const person = (user: ServerUser): User => ({
   id: user.id,
   name: user.display_name || user.email,
   email: user.email,
-  role: user.roles.includes('Admin') ? 'admin' : 'user',
+  role: user.roles.length === 0 ? 'pending' : user.roles.includes('Admin') ? 'admin' : 'user',
 });
 
 /** The server's error envelope, {"error": {"code", "message"}}, when the body is one. */
