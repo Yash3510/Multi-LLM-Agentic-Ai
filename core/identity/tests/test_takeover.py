@@ -185,6 +185,19 @@ async def test_a_takeover_clears_the_lockout_and_lets_the_account_sign_in_again(
     assert (await attempt(org, password=THEIRS)).user.roles == ["Author"]
 
 
+async def test_a_takeover_starts_the_count_of_wrong_passwords_again(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    for _ in range(MAX_FAILED_SIGNINS - 1):  # one short of the lock, so the count still stands
+        with pytest.raises(InvalidCredentials):
+            await attempt(org, password=THEIRS)
+    user, _ = await take_over(org)
+    assert user.failed_signins == 0
+    with pytest.raises(InvalidCredentials):
+        await attempt(org)  # one more mistake doesn't lock the account
+    assert (await attempt(org, password=THEIRS)).user.id == user.id
+
+
 @pytest.mark.parametrize(
     ("email", "replace_waiting", "said"),
     [
