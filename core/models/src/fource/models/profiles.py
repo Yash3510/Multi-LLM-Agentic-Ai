@@ -8,7 +8,7 @@ from typing import cast
 from fource.models.errors import ModelFailed
 from fource.models.link import Link
 from fource.models.streams import JsonObject, parse_object
-from fource.models.types import ServerKind
+from fource.models.types import ChatRequest, ModelInfo, ServerKind
 
 PNG_JPEG = frozenset({"image/png", "image/jpeg"})
 # llama.cpp's server and vLLM take both switches (design D33).
@@ -63,6 +63,46 @@ PROFILES: Mapping[ServerKind, Profile] = {
     ),
     "generic": Profile("generic", floor=True, shift=True),
 }
+
+
+def settings(request: ChatRequest, profile: Profile) -> tuple[JsonObject, tuple[str, ...]]:
+    """The sampling settings the request set, under the names `profile`'s server applies, and
+    the names of those it isn't known to apply, which are not sent (design D32)."""
+    sent: JsonObject = {}
+    for name, value in (
+        ("temperature", request.temperature),
+        ("top_p", request.top_p),
+        ("seed", request.seed),
+    ):
+        if value is not None:
+            sent[name] = value
+    if request.stop:
+        sent["stop"] = list(request.stop)
+    unapplied: list[str] = []
+    for name, value, field in (
+        ("top_k", request.top_k, profile.top_k),
+        ("min_p", request.min_p, profile.min_p),
+        ("repetition_penalty", request.repetition_penalty, profile.repetition_penalty),
+    ):
+        if value is not None:
+            if field is None:
+                unapplied.append(name)
+            else:
+                sent[field] = value
+    return sent, tuple(unapplied)
+
+
+def thinking_off(
+    request: ChatRequest, info: ModelInfo, profile: Profile
+) -> tuple[JsonObject, bool]:
+    """The fields that switch the model's thinking off when the request asks for that, and
+    whether it can't be switched off: this kind has no switch, or the server's own list says
+    the model's thinking can't be off (design D33). A model known not to think needs neither."""
+    if request.allow_thinking or info.thinking is False:
+        return {}, False
+    if not profile.thinking_off or info.thinking_off is False:
+        return {}, True
+    return dict(profile.thinking_off), False
 
 
 def _json(status: int, body: bytes) -> JsonObject | None:
