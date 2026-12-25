@@ -125,7 +125,7 @@ class ThinkSplitter:
         self._buffer += content
         if self._state == "start":
             lead = self._buffer.lstrip()
-            if OPEN.startswith(lead):
+            if lead != OPEN and OPEN.startswith(lead):
                 return "", ""  # all whitespace so far, or the opening tag still arriving
             if not lead.startswith(OPEN):
                 self._state = "answer"
