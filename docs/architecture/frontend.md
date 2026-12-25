@@ -1605,6 +1605,7 @@ just web-dev                                   # the web app on http://localhost
 
 - The server source answers `role` `pending` for a person with no role, `admin` with the Admin role, and `user` with any other.
 - A pending person on any route but `/auth`, `/error`, `/verify/[fingerprint]`, `/ui` and `/waiting` goes to `/waiting`, and no chat list is asked for. Anyone else on `/waiting` goes to `/`; someone signed out, to `/auth`.
+- The routing reads the session from whichever data source the build uses. So in a demo build, a fake person given the role `pending` (Add user or Edit user) lands on `/waiting` too once signed in, where they got the whole app before.
 - The verification page treats a pending person as signed out: outside the app shell, without the run, subject or approver.
 - "Check again" reruns the root load, which opens the app once the account has a role. "Sign out" ends the session and goes to `/auth`; if it fails, the message shows as an error toast and the page stays.
 

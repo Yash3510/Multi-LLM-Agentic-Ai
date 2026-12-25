@@ -169,7 +169,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 - **Components:** a heading, one line saying what is awaited, "Check again" and "Sign out", outside the app shell in the backend-required page's look.
 - **Data:** the session's person and their roles.
 - **Depends on:** WP-ID-02.
-- **Built so far** ([WP-UI-06, part 2](frontend.md#wp-ui-06-part-2-the-waiting-page)): all of it, against the server in a dev build. Every address but sign-in, the error page, the verification page and the design reference leads here.
+- **Built so far** ([WP-UI-06, part 2](frontend.md#wp-ui-06-part-2-the-waiting-page)): all of it, against the server in a dev build. Every address but sign-in, the error page, the verification page and the design reference leads here. A demo build does the same for a fake person given the role `pending`.
 - **States:** empty, loading, live: n/a. error: a sign-out that fails says why in a toast. decided: once approved, "Check again" opens the app.
 - **Milestone:** M1. **Demo step:** —. **Tablet:** yes.
 
