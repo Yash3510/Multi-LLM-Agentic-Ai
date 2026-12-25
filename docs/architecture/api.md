@@ -160,7 +160,7 @@ What a client and an operator should know about accounts ([ADR-0048](../adr/0048
 - **Sign-up reveals that an email has an account** (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe.
 - **Whoever can read the server's console output** (the systemd journal, `docker logs`) can set up a fresh server, and the code works until setup is done.
 - **Nothing checks a sign-up's email.** Confirm out of band who asked before approving; when someone took a colleague's email, the operator [takes the account over](identity.md#taking-over-a-waiting-account).
-- **A waiting account can't be declined or deleted yet.** It stays waiting, with no access.
+- **People are never deleted, and a waiting account can't be declined yet.** It stays waiting, with no access.
 - **Waiting accounts have no cap:** each is a row, two ledger entries and an argon2 hash. On a server reachable from the internet, set `FOURCE_SIGNUP=off` or have an Admin turn sign-up off.
 - **Behind a proxy without `--forwarded-allow-ips`,** every client shares one budget, so anonymous sign-ups can use up everyone's sign-in attempts.
 
