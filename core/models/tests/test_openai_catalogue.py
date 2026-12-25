@@ -125,6 +125,21 @@ async def test_a_model_list_the_server_hasnt_got_fails() -> None:
         await listed("generic", {})
 
 
+async def test_an_extra_list_the_server_hasnt_got_leaves_its_facts_unknown() -> None:
+    bare = {"/v1/models": INSTANCE["/v1/models"]}  # no /props
+    assert (await listed("llamacpp", bare))[0].vision is None
+    ids_only = {"/v1/models": (200, {"data": [{"id": "chat-model"}]})}  # no /api/v1/models
+    assert await listed("lmstudio", ids_only) == (ModelInfo("chat-model"),)
+
+
+async def test_only_entries_with_a_text_id_are_models() -> None:
+    odd = {"/v1/models": (200, {"data": [{"id": 7}, {}, "text", {"id": "a"}]})}
+    assert await listed("generic", odd) == (ModelInfo("a"),)
+    with pytest.raises(ModelFailed) as failed:
+        await listed("generic", {"/v1/models": (200, {"data": {"id": "a"}})})
+    assert failed.value.reason == "unreadable"
+
+
 async def embedded(answer: object, texts: tuple[str, ...] = ("one", "two")) -> object:
     sent = list[bytes]()
 
@@ -156,6 +171,7 @@ async def test_vectors_are_matched_by_index_and_only_model_and_texts_are_sent() 
         {"data": [{"embedding": [1.0]}, {"index": 1, "embedding": [1.0]}]},
         {"data": [{"index": i, "embedding": [1.0]} for i in (0, 0, 1)]},  # 3 rows for 2 texts
         {"data": [{"index": 0, "embedding": [1.0]}]},
+        {"data": [{"index": i, "embedding": [1.0]} for i in (0, 2)]},  # no text has index 2
         {"data": [{"index": 0, "embedding": [1.0]}, {"index": 1, "embedding": ["1.0"]}]},
         b'{"data": [{"index": 0, "embedding": [1e999]}, {"index": 1, "embedding": [1]}]}',
         b'{"data": [{"index": 0, "embedding": [1' + b"0" * 400 + b"]}]}",
@@ -166,3 +182,17 @@ async def test_an_embedding_answer_that_cannot_be_trusted_is_unreadable(answer: 
     with pytest.raises(ModelFailed) as failed:
         await embedded(answer)
     assert failed.value.reason == "unreadable"
+
+
+async def test_an_answer_over_the_size_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("fource.models.streams.MAX_ANSWER_BYTES", 16)
+    with pytest.raises(ModelFailed) as failed:
+        await embedded({"data": [{"index": i, "embedding": [1.0]} for i in (0, 1)]})
+    assert failed.value.reason == "too_large"
+
+
+async def test_a_501_to_an_embedding_request_means_the_model_gives_none() -> None:
+    adapter, _ = server("generic", {"/v1/embeddings": (501, b"Not Implemented")})
+    with pytest.raises(ModelUnsupported) as refused:
+        await adapter.embed("chat-model", ("one",), deadline=anyio.current_time() + 5)
+    assert refused.value.reason == "no_embeddings"
