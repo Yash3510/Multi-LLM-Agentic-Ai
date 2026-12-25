@@ -64,7 +64,9 @@ Then, at `0d5375ba`, the recipes of `just check`, the web ones as below:
 - `web-e2e`: 116 passed in 2.2 min (54 desktop, 54 tablet, 6 server, 2 first-run). The desktop and tablet tests run the demo build.
 - `web-lint` and `web-test`, step by step, with ESLint on all cores: ESLint, Prettier and the design lint clean; svelte-check 1588 files, 0 errors, 0 warnings; Vitest 120 files, 791 tests passed; the web tools' tests 3 files, 21 passed.
 
-The Access roles tab was looked at in light and dark. The commit that adds this entry changes only docs: the entry, the log index and the part's link to it.
+The Access roles tab was looked at in light and dark. The commits after `0d5375ba` change only docs: this entry, the log index and the part's link to it.
+
+`tools/docs_check.py --base d9956d52`, the branch below, fails on one rule: it finds two work-log entries, this one and the one the merged backend branch brings. Against the merge, which holds both branches below (`--base 5711628d`), it passes with the rules CI applies to a branch.
 
 ## Decisions
 
