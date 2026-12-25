@@ -1683,7 +1683,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - `signUp` comes from `sign_up` in `GET /api/setup`: the server takes sign-ups (`FOURCE_SIGNUP`), the organisation's switch is on and the first account exists.
 - `signUp` sends `POST /api/auth/signup` with `email`, `password` and `name` and the CSRF header, and answers the new person, `pending`, signed in, who lands on [`/waiting`](#wp-ui-06-part-2-the-waiting-page). The password goes into that body only.
 - A refusal about one field is a `FieldError` naming it, by the same table as first-run setup ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server)): `email_taken` is the email's.
-- `signup_closed` (sign-up turned off since the page asked) goes back to sign-in and withdraws the offer; `setup_needed` turns to the first-account form. Both keep the server's message showing.
+- `signup_closed` (sign-up turned off since the page asked) goes back to sign-in and withdraws the offer; `setup_needed` turns to the first-account form and marks the blank setup code. Both keep the server's message showing.
 - Switching between sign-in and sign-up by the link clears the last message, which was about the other form.
 - In dark, the link to the other form and the question before it take light inks, so both can be read.
 - A demo build doesn't change: the fake source answers `signUp: false`.

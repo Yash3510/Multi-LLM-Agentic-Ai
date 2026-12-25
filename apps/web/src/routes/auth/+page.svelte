@@ -4,7 +4,7 @@
   // offers a new account.
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { data, ServerError } from '$lib/data';
+  import { data, FieldError, ServerError } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import Logomark from '$lib/ui/components/Logomark.svelte';
   import SignInForm, { type SignInMode } from '$lib/ui/components/SignInForm.svelte';
@@ -44,11 +44,15 @@
     else if (mode === 'sign-up')
       await data.signUp(name, email, password).catch((failure: unknown) => {
         // The server's state changed since the page asked: show the form that can still work.
-        const code = failure instanceof ServerError ? failure.code : '';
-        if (code === 'setup_needed') mode = 'first-account';
-        if (code === 'signup_closed') {
+        if (!(failure instanceof ServerError)) throw failure;
+        if (failure.code === 'signup_closed') {
           mode = 'sign-in';
           canSignUp = false;
+        }
+        if (failure.code === 'setup_needed') {
+          mode = 'first-account';
+          // The blank setup code is what is missing now, so it is the field to mark.
+          throw new FieldError('code', failure.message);
         }
         throw failure;
       });

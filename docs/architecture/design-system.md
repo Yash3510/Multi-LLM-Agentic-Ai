@@ -250,7 +250,7 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 
 **The first-account form** is the sign-in card on a server with no account: the setup code first, focused, then name, email and password. The line under the heading says where the code comes from, in `gray-600`, or `gray-400` in dark. A blank code, or a refusal that names a field, marks that field; any other refusal marks the password.
 
-**The sign-up form** is the same card, reached by "Create an account" under the sign-in button, where the server takes sign-ups: name, focused, then email and password. A refusal marks its field as on the first-account form. Following the link to the other form clears the last message. In dark, the link takes the heading's colour and the question before it `gray-400`.
+**The sign-up form** is the same card, reached by "Create an account" under the sign-in button, where the server takes sign-ups: name, focused, then email and password. A refusal marks its field as on the first-account form; one that turns the card into that form, because the server has no account yet, marks the setup code. Following the link to the other form clears the last message. In dark, the link takes the heading's colour and the question before it `gray-400`.
 
 **4CE's own states:**
 
