@@ -49,7 +49,9 @@ async def bearer(app: FastAPI, settings: Settings, email: str, roles: list[Role]
     async with database.org_session(org_id) as session:
         user = await create_user(session, email=email, password=PASSWORD, roles=roles)
     secret = settings.secret_key.get_secret_value()
-    token = issue_token(user_id=user.id, org_id=org_id, secret=secret, ttl=timedelta(hours=1))
+    token = issue_token(
+        user_id=user.id, org_id=org_id, version=0, secret=secret, ttl=timedelta(hours=1)
+    )
     return {"Authorization": f"Bearer {token.token}"}
 
 

@@ -1,6 +1,7 @@
 import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -286,8 +287,8 @@ async def test_signing_out_forgets_revocations_that_have_expired(
 ) -> None:
     database, org_id = org
     user_id = (await attempt(org, "ada@example.com", PASSWORD)).user.id
-    early = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=1))
-    late = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=9))
+    early = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=1), 0)
+    late = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=9), 0)
     async with database.org_session(org_id) as session:
         await sign_out(session, early)
     clock[0] += timedelta(hours=2)
@@ -317,7 +318,7 @@ async def test_a_token_for_another_organisation_is_refused(
 ) -> None:
     database, org_id = org
     payload = (await attempt(org, "ada@example.com", PASSWORD)).token.payload
-    elsewhere = TokenPayload(payload.user_id, new_id(), payload.token_id, payload.expires_at)
+    elsewhere = replace(payload, org_id=new_id())
     async with database.org_session(org_id) as session:
         with pytest.raises(NotAuthenticated):
             await authenticate(session, elsewhere)

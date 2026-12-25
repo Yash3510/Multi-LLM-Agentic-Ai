@@ -505,7 +505,9 @@ async def test_a_token_from_before_migration_0008_meets_setup_incomplete_not_a_5
     org_id = await app.state.database.org_id(settings.org)
     assert org_id is not None
     secret = settings.secret_key.get_secret_value()
-    token = issue_token(user_id=uuid.uuid4(), org_id=org_id, secret=secret, ttl=timedelta(hours=1))
+    token = issue_token(
+        user_id=uuid.uuid4(), org_id=org_id, version=0, secret=secret, ttl=timedelta(hours=1)
+    )
     headers = {"Authorization": f"Bearer {token.token}"}
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
