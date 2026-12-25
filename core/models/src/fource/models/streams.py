@@ -1,13 +1,32 @@
 """Reading model answers as they arrive (design D33, D34): server-sent events for the
-OpenAI-compatible API."""
+OpenAI-compatible API, and one JSON object per line for Ollama's own API."""
 
+import json
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
+from typing import cast
 
 from fource.models.errors import ModelFailed
 
 MAX_LINE_BYTES = 1024 * 1024
 MAX_ANSWER_BYTES = 64 * 1024 * 1024
+
+type JsonObject = dict[str, object]
+
+
+def _refuse(constant: str) -> object:
+    raise ValueError(constant)  # NaN and Infinity are not JSON, and the ledger refuses them
+
+
+def parse_object(text: str | bytes) -> JsonObject:
+    """One JSON object, or ModelFailed: never an internal error for a body a server got wrong."""
+    try:
+        value: object = json.loads(text, parse_constant=_refuse)
+    except (ValueError, RecursionError):  # RecursionError: nested too deep to read
+        raise ModelFailed("unreadable") from None
+    if not isinstance(value, dict):
+        raise ModelFailed("unreadable")
+    return cast(JsonObject, value)
 
 
 async def lines(chunks: AsyncIterable[bytes]) -> AsyncIterator[str]:
@@ -70,3 +89,10 @@ async def sse_events(source: AsyncIterable[str]) -> AsyncIterator[Event | None]:
             error = value == "error"
     if data:
         yield Event("\n".join(data), error)
+
+
+async def ndjson_objects(source: AsyncIterable[str]) -> AsyncIterator[JsonObject]:
+    """One JSON object per line, as Ollama's own API streams; blank lines are skipped."""
+    async for line in source:
+        if line.strip():
+            yield parse_object(line)
