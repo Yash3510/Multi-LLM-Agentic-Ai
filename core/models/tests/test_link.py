@@ -8,7 +8,7 @@ import anyio
 import httpx
 import pytest
 
-from fource.models import ModelFailed, ModelUnavailable, ServerKind
+from fource.models import ModelContextExceeded, ModelFailed, ModelUnavailable, ServerKind
 from fource.models.link import Link
 
 pytestmark = pytest.mark.anyio
@@ -220,3 +220,46 @@ async def test_no_text_from_the_transport_reaches_the_error_or_the_log(
     assert (error.reason, error.__cause__, error.__suppress_context__) == ("broken", None, True)
     assert "PRIVATE-MARKER" not in str(error) + caplog.text
     assert "models.test" not in caplog.text and KEY not in caplog.text
+
+
+async def test_a_retry_that_would_pass_the_deadline_is_not_waited_for() -> None:
+    link, seen = scripted(httpx.Response(503, headers={"Retry-After": "5"}))
+    with pytest.raises(ModelUnavailable) as refused:
+        await post(link, seconds=0.02)  # the 5 s it asks for are 0.05 s at this pause
+    assert (refused.value.reason, len(seen)) == ("busy", 1)
+
+
+async def test_an_error_s_text_is_cut_and_still_classed_but_an_oversize_list_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    long = "maximum context length" + " " * 70_000  # past the 64 KiB read of an error's text
+    link, _ = scripted(httpx.Response(400, text=long))
+    with pytest.raises(ModelContextExceeded):
+        await post(link)
+    monkeypatch.setattr("fource.models.link.MAX_ANSWER_BYTES", 4)
+    link, _ = scripted(LISTED)
+    with pytest.raises(ModelFailed) as failed:
+        await link.get(f"{link.base}/models")
+    assert failed.value.reason == "too_large"
+
+
+class Cut(httpx.AsyncByteStream):
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield b"data: a"
+        raise httpx.ReadError("PRIVATE-MARKER")
+
+
+async def test_no_log_names_the_server_and_no_error_keeps_the_transport_s_as_its_cause(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)  # httpx writes each request's URL at INFO
+    link, _ = scripted(LISTED, httpx.RemoteProtocolError("PRIVATE-MARKER"))
+    await link.get(f"{link.base}/models")
+    with pytest.raises(ModelFailed) as listing:
+        await link.get(f"{link.base}/models")
+    link, _ = scripted(httpx.Response(200, stream=Cut()))
+    with pytest.raises(ModelFailed) as answering:
+        await post(link)
+    for error in (listing.value, answering.value):
+        assert (error.reason, error.__cause__, error.__suppress_context__) == ("broken", None, True)
+    assert "models.test" not in caplog.text
