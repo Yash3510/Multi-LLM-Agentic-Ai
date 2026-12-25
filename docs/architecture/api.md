@@ -184,7 +184,7 @@ What a client and an operator should know about accounts ([ADR-0048](../adr/0048
 
 ## Connecting the web app
 
-The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn`, `signOut`, `setupStatus`, `createFirstAccount`, `signUp`, `listAccess` and `setAccessRoles` from the server today, the last two for the [Access roles tab](frontend.md#wp-ui-15-part-3-access-roles-and-approval-on-the-server); People's Overview and Groups run on stand-in data. For accounts:
+The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn`, `signOut`, `setupStatus`, `createFirstAccount`, `signUp`, `listAccess` and `setAccessRoles` from the server today, the last two for the [Access roles tab](frontend.md#wp-ui-15-part-3-access-roles-and-approval-on-the-server), and the [sign-up switch](frontend.md#wp-ui-15-part-4-the-sign-up-switch) through `getAdminSettings` and `saveAdminSettings`; People's Overview and Groups run on stand-in data. For accounts:
 
 | `DataSource` call | Endpoint and what differs |
 | --- | --- |
@@ -195,7 +195,7 @@ The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to 
 | `listAccess()`, `listUsers()` | `GET /api/admin/users`, the signed-in Admin first. The server has no groups, avatar or last-activity time, and `last_signin_at` is null until the person's first sign-in. `listAccess` is connected; `listUsers` isn't yet |
 | `setAccessRoles(id, roles)` | `PATCH /api/admin/users/{id}` with `roles`: connected. It answers with the person and `ledger`, the `config.change` entry's number, or `null` when nothing was written ([the answer](#the-role-changes-answer)) |
 | `setLocked`, `addUser`, `updateUser`, `deleteUser`, `restoreUser` | no endpoint yet; a dev build refuses `setLocked` without a request |
-| none yet | `GET` and `PATCH /api/admin/settings`, the Admin's [sign-up switch](identity.md#the-sign-up-switch) |
+| `getAdminSettings('authentication')`, `saveAdminSettings('authentication', values)` | `GET` and `PATCH /api/admin/settings`, the Admin's [sign-up switch](identity.md#the-sign-up-switch): connected, for `ENABLE_SIGNUP` only. The panel's other values, and every other panel, are stand-in data |
 
 - **A person with no role is waiting:** the web's `role` is then `pending`. Such a person gets 403 `approval_pending` from everything but the session and sign-out, so the app shows its waiting page, `/waiting`.
 - **Role names** are the server's `Admin`, `Author`, `Reviewer`, `Viewer`, `Auditor`, `Pack Author`, `Pack Approver` and `Skill Approver`; the web's `AccessRole` has each in lower case with a hyphen. `is_active` false is the web's `locked`.

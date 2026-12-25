@@ -246,11 +246,13 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 | error / invalid    | `stop` border plus a message with an icon below it, wired up for assistive technology                                       |
 | read-only          | Sunken fill, a copy affordance, and a "sealed" icon on ledger, audit and released items                                     |
 
-**Errors from the server** show the server's own message: on the form that sent the request (sign-in), or as an error toast when there is no form (a failed sign-out, which leaves the person signed in).
+**Errors from the server** show the server's own message: on the form that sent the request (sign-in), or as an error toast when there is no form (a failed sign-out, which leaves the person signed in) and on an admin settings panel that can't be read or saved.
 
 **The first-account form** is the sign-in card on a server with no account: the setup code first, focused, then name, email and password. The line under the heading says where the code comes from, in `gray-600`, or `gray-400` in dark. A blank code, or a refusal that names a field, marks that field; any other refusal marks the password.
 
 **The sign-up form** is the same card, reached by "Create an account" under the sign-in button, where the server takes sign-ups: name, focused, then email and password. A refusal marks its field as on the first-account form; one that turns the card into that form, because the server has no account yet, marks the setup code. Following the link to the other form clears the last message. In dark, the link takes the heading's colour and the question before it `gray-400`.
+
+**The sign-up switch** is New Sign Ups in Settings, under Admin, Authentication. Where the server's own setting keeps sign-up off, an information row under the switch says so, as the switch can't change that.
 
 **4CE's own states:**
 
