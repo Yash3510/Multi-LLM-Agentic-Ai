@@ -28,7 +28,8 @@
   // Access roles (web-screens.md, /admin/users; WP-UI-15): who holds which of the plan's access
   // roles, in the working pack's names for them, and who can't sign in. Each change goes to the
   // data source, which writes a config.change ledger entry; the entry written, or the refusal's
-  // reason, shows above the table.
+  // reason, shows above the table. A person with no role is waiting for approval, which giving
+  // them one grants.
   import type { DataSource, UserAccess } from '$lib/data';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import { formatAgo, toIntlLocale } from '$lib/ui/format';
@@ -48,8 +49,20 @@
   let locking = $state<UserAccess>();
   let outcome = $state<{ refused: boolean; text: string }>();
 
+  const refused = (error: unknown) => {
+    outcome = { refused: true, text: error instanceof Error ? error.message : String(error) };
+  };
+
+  async function load() {
+    try {
+      people = await source.listAccess();
+    } catch (error) {
+      refused(error);
+    }
+  }
+
   $effect(() => {
-    void source.listAccess().then((all) => (people = all));
+    void load();
   });
 
   const renamed = (role: AccessRole) => working.pack?.vocabulary.roles?.[role] !== undefined;
@@ -69,7 +82,9 @@
       const entry = ledger === undefined ? '' : `: ledger entry ${ledger} (config.change)`;
       outcome = { refused: false, text: `${said(person)}${entry}.` };
     } catch (error) {
-      outcome = { refused: true, text: error instanceof Error ? error.message : String(error) };
+      // The list may be out of date (the person gone, say): read it again, then say why.
+      await load();
+      refused(error);
     }
   }
 
@@ -84,6 +99,12 @@
     const person = editing;
     if (!person) return;
     const roles = ACCESS_ROLES.map(([role]) => role).filter((role) => chosen.includes(role));
+    // The server records nothing for the roles already held, so nothing is sent.
+    if (roles.length === person.roles.length && roles.every((one) => person.roles.includes(one))) {
+      const text = `No change to ${person.name}'s access roles: nothing recorded.`;
+      outcome = { refused: false, text };
+      return;
+    }
     await change(
       () => source.setAccessRoles(person.id, roles),
       (one) => `${one.name}'s access roles are saved`,
@@ -129,7 +150,7 @@
             <th scope="row">
               <span class="who">{one.name} <span class="quiet">{one.email}</span></span>
             </th>
-            <td>{named(one.roles) || 'No roles'}</td>
+            <td>{named(one.roles) || 'Waiting for approval'}</td>
             <td>{one.groups.length ? one.groups.join(', ') : 'No groups'}</td>
             <td>
               {#if one.lastSignIn}
