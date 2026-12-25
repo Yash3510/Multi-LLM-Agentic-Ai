@@ -1774,7 +1774,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Out of scope:** the panel's other values, which stay on stand-in data; importing an admin config, which doesn't change the server's switch; a session ending while the panel is open (WP-UI-06, part 5); translating the panel.
 
-**Depends on:** WP-UI-15, part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, planned at about 330 changed lines.
+**Depends on:** WP-UI-15, part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 
