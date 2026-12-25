@@ -1790,7 +1790,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 **Inputs and outputs:**
 
 - Someone signed out on a protected address goes to `/auth?return=` with that path and query, without the base path. `/` and `/waiting` are nowhere to come back to, so both lead to plain `/auth`.
-- After signing in, signing up or first-run setup, the page opens `returnPath`'s answer. It follows only an address inside the app: another origin (however it is spelled), a path that begins `//`, the sign-in page itself, a value that doesn't parse and no value all answer `/`.
+- After signing in, signing up or first-run setup, the page opens `returnPath`'s answer. It follows only an address inside the app: another origin (however it is spelled), a path that begins `//`, the sign-in page itself (`/auth/` and `/%61uth` too), a value that doesn't parse or decode and no value all answer `/`.
 - An admin call (the Access roles tab, the sign-up switch) refused with `not_authenticated`, `approval_pending` or `forbidden` dispatches `change` and then rejects as before, so the screen still shows the server's message. The session calls never dispatch it, or the reload's own question would start another.
 - The root layout answers `change` by running its load again: an ended session goes to `/auth?return=`, a waiting account to `/waiting`, and someone no longer an Admin from an admin page to `/`.
 - Nothing watches the clock: an ended session is noticed when the person opens another screen or an admin call is refused.
