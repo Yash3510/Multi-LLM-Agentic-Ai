@@ -1,4 +1,5 @@
-// First-run setup, sign-in, the session and sign-out on the 4CE server (docs/architecture/api.md).
+// First-run setup, sign-up, sign-in, the session and sign-out on the 4CE server
+// (docs/architecture/api.md).
 // Every other DataSource call still comes from the fake replay until the server serves it
 // (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
 // signs someone in is ignored.
@@ -27,7 +28,6 @@ interface ServerUser {
 }
 
 const UNREACHABLE = "Can't reach the 4CE server. Check that it's running, then try again.";
-const NO_SIGN_UP = 'This server has no sign-up: an administrator adds people.';
 
 /** An account with no role is waiting for an Admin's approval (ADR-0048, point 6). */
 const person = (user: ServerUser): User => ({
@@ -67,7 +67,7 @@ const csrfToken = () =>
 const refusedWith = (error: unknown, ...codes: string[]) =>
   error instanceof ServerError && codes.includes(error.code);
 
-/** The refusals that are about one field of the first-run form. */
+/** The refusals that are about one field of the first-run or sign-up form. */
 const FIELDS: Record<string, string> = {
   setup_code_wrong: 'code',
   invalid_email: 'email',
@@ -86,6 +86,19 @@ function onItsField(error: unknown): unknown {
   const field =
     error.code === 'validation_failed' ? invalidField(error.message) : FIELDS[error.code];
   return field ? new FieldError(field, error.message) : error;
+}
+
+/** Makes an account, by first-run setup or sign-up, and answers its person, signed in. */
+async function makeAccount(path: string, body: Record<string, string>): Promise<User> {
+  const response = await send(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+    body: JSON.stringify(body),
+  }).catch((error: unknown) => {
+    throw onItsField(error);
+  });
+  const { user }: { user: ServerUser } = await response.json();
+  return person(user);
 }
 
 export function serverSession(): Pick<
@@ -124,22 +137,15 @@ export function serverSession(): Pick<
       }
     },
     async setupStatus() {
-      const state: { first_account: boolean } = await (await send('/api/setup')).json();
-      return { firstAccount: state.first_account };
+      const response = await send('/api/setup');
+      const state: { first_account: boolean; sign_up: boolean } = await response.json();
+      return { firstAccount: state.first_account, signUp: state.sign_up };
     },
-    async signUp() {
-      throw new Error(NO_SIGN_UP);
+    async signUp(name, email, password) {
+      return makeAccount('/api/auth/signup', { email, password, name });
     },
     async createFirstAccount(name, email, password, code) {
-      const response = await send('/api/setup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
-        body: JSON.stringify({ code, email, password, name }),
-      }).catch((error: unknown) => {
-        throw onItsField(error);
-      });
-      const { user }: { user: ServerUser } = await response.json();
-      return person(user);
+      return makeAccount('/api/setup', { code, email, password, name });
     },
   };
 }

@@ -10,7 +10,7 @@ const { goto } = await import('$app/navigation');
 
 /** Opens the page on a server with no account and sends the first-account form. */
 async function setUp() {
-  vi.spyOn(data, 'setupStatus').mockResolvedValue({ firstAccount: true });
+  vi.spyOn(data, 'setupStatus').mockResolvedValue({ firstAccount: true, signUp: false });
   const page = render(Page);
   await vi.waitFor(() => page.getByLabelText('Setup code'));
   for (const [label, value] of [

@@ -1832,7 +1832,8 @@ export function createFakeSource({
       leave();
     },
     async setupStatus() {
-      return { firstAccount: !hasAccount };
+      // The demo offers no sign-up link.
+      return { firstAccount: !hasAccount, signUp: false };
     },
     async createFirstAccount(name, email) {
       hasAccount = true;

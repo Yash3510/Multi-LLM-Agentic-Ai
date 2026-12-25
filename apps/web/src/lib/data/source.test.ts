@@ -49,7 +49,7 @@ describe('fake session', () => {
     await source.signOut();
     expect(await source.currentUser()).toBeUndefined();
     expect((await source.signUp('Ravi Iyer', 'ravi@example.org', 'y')).name).toBe('Ravi Iyer');
-    expect(await source.setupStatus()).toEqual({ firstAccount: false });
+    expect(await source.setupStatus()).toEqual({ firstAccount: false, signUp: false });
     const first = await source.createFirstAccount('Meera', 'meera@example.org', 'z', 'code');
     expect(first.role).toBe('admin');
   });
