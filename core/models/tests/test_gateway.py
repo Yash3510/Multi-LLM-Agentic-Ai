@@ -203,7 +203,7 @@ async def test_ping_gives_up_on_a_server_that_never_answers(
     gateway = Gateway(Link(BASE, transport=httpx.MockTransport(never_answers)))
     started = time.monotonic()
     assert not await gateway.ping()
-    assert time.monotonic() - started < 5  # within its limit, not the server's
+    assert time.monotonic() - started < 1  # PING_SECONDS is the limit that applied
 
 
 async def test_ping_without_a_server_says_no() -> None:
