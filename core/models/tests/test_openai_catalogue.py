@@ -32,6 +32,27 @@ ROUTER: dict[str, Route] = {
         },
     )
 }
+LMSTUDIO: dict[str, Route] = {
+    "/v1/models": (200, {"data": [{"id": "chat-model:2"}, {"id": "embed-model"}, {"id": "x"}]}),
+    "/api/v1/models": (
+        200,
+        {
+            "models": [
+                {
+                    "type": "llm",
+                    "key": "chat-model",
+                    "loaded_instances": [
+                        {"id": "chat-model", "config": {"context_length": 4096}},
+                        {"id": "chat-model:2", "config": {"context_length": 8192, "parallel": 4}},
+                    ],
+                    "max_context_length": 262144,
+                    "capabilities": {"vision": True, "reasoning": {"allowed_options": ["on"]}},
+                },
+                {"type": "embedding", "key": "embed-model", "loaded_instances": []},
+            ]
+        },
+    ),
+}
 
 
 def server(kind: ServerKind, routes: Mapping[str, Route]) -> tuple[OpenAICompatible, list[str]]:
@@ -80,6 +101,22 @@ async def test_vllm_and_a_generic_server_give_their_max_model_len() -> None:
     assert await listed("vllm", vllm) == (ModelInfo("chat-model", 4096, loaded=True),)
     other = {"/v1/models": (200, {"data": [{"id": "a", "max_model_len": 8192}, {"id": "b"}]})}
     assert await listed("generic", other) == (ModelInfo("a", 8192), ModelInfo("b"))
+
+
+async def test_lm_studio_s_own_list_gives_contexts_and_capabilities() -> None:
+    assert await listed("lmstudio", LMSTUDIO) == (
+        ModelInfo(
+            "chat-model:2",  # matched on the loaded instance's id: its context, not 4096
+            context_tokens=8192,
+            vision=True,
+            embedding=False,
+            thinking=True,
+            thinking_off=False,  # its reasoning allows only "on"
+            loaded=True,
+        ),
+        ModelInfo("embed-model", embedding=True, loaded=False),  # matched on its key
+        ModelInfo("x"),  # in neither: nothing known
+    )
 
 
 async def test_a_model_list_the_server_hasnt_got_fails() -> None:
