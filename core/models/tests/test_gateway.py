@@ -1,4 +1,5 @@
 import os
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -24,6 +25,7 @@ LLAMACPP: dict[str, Route] = {
     "/v1/models": (200, {"models": [{}], "data": [{"id": "chat-model", "owned_by": "llamacpp"}]}),
     "/props": (200, {"modalities": {"vision": False}}),
 }
+LOADING: Route = (503, {"error": {"message": "Loading model", "type": "unavailable_error"}})
 EMPTY: Route = (200, {"data": []})
 
 
@@ -169,3 +171,40 @@ async def test_open_gateway_takes_its_time_limit_from_the_settings(
     gateway = open_gateway(Settings(), transport=httpx.MockTransport(never_answers))
     with anyio.fail_after(10), pytest.raises(ModelTimeout):
         await gateway.models()
+
+
+@pytest.mark.parametrize(
+    ("route", "up"),
+    [
+        (EMPTY, True),
+        ((200, b"<html>not a model list</html>"), False),
+        (LOADING, False),  # health never waits for a load
+        ((401, b""), False),
+    ],
+)
+async def test_ping_is_one_get_of_the_model_list(route: Route, up: bool) -> None:
+    seen = list[str]()
+    gateway = Gateway(serving({"/v1/models": route}, seen))  # the kind is still unknown
+    assert await gateway.ping() is up
+    assert seen == ["/v1/models"]  # never a search for the kind
+
+
+async def test_ping_asks_ollama_for_its_own_list() -> None:
+    seen = list[str]()
+    gateway = Gateway(serving({"/api/tags": (200, {"models": []})}, seen), kind="ollama")
+    assert await gateway.ping()
+    assert seen == ["/api/tags"]
+
+
+async def test_ping_gives_up_on_a_server_that_never_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("fource.models.gateway.PING_SECONDS", 0.2)
+    gateway = Gateway(Link(BASE, transport=httpx.MockTransport(never_answers)))
+    started = time.monotonic()
+    assert not await gateway.ping()
+    assert time.monotonic() - started < 5  # within its limit, not the server's
+
+
+async def test_ping_without_a_server_says_no() -> None:
+    assert not await Gateway(None).ping()
