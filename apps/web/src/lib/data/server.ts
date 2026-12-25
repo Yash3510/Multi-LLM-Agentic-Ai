@@ -1,6 +1,8 @@
-// Sign-in, the session and sign-out on the 4CE server (docs/architecture/api.md). Every other
-// DataSource call still comes from the fake replay until the server serves it (ADR-0046). The
-// browser keeps the HttpOnly session cookie itself, so the token in the sign-in answer is ignored.
+// First-run setup, sign-in, the session and sign-out on the 4CE server (docs/architecture/api.md).
+// Every other DataSource call still comes from the fake replay until the server serves it
+// (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
+// signs someone in is ignored.
+import { FieldError } from './errors';
 import type { DataSource, User } from './types';
 
 /** What the server refused, by its error code, or `unreachable` when no 4CE answer came back. */
@@ -65,6 +67,27 @@ const csrfToken = () =>
 const refusedWith = (error: unknown, ...codes: string[]) =>
   error instanceof ServerError && codes.includes(error.code);
 
+/** The refusals that are about one field of the first-run form. */
+const FIELDS: Record<string, string> = {
+  setup_code_wrong: 'code',
+  invalid_email: 'email',
+  email_taken: 'email',
+  weak_password: 'password',
+};
+
+/** `validation_failed` starts its message with the field, or is the display name's own. */
+const invalidField = (message: string) =>
+  /^(code|name|email|password): /.exec(message)?.[1] ??
+  (message.startsWith('A display name ') ? 'name' : 'password');
+
+/** A refusal about one field, as a FieldError so the form marks it; anything else as it is. */
+function onItsField(error: unknown): unknown {
+  if (!(error instanceof ServerError)) return error;
+  const field =
+    error.code === 'validation_failed' ? invalidField(error.message) : FIELDS[error.code];
+  return field ? new FieldError(field, error.message) : error;
+}
+
 export function serverSession(): Pick<
   DataSource,
   'currentUser' | 'signIn' | 'signOut' | 'setupStatus' | 'signUp' | 'createFirstAccount'
@@ -101,13 +124,22 @@ export function serverSession(): Pick<
       }
     },
     async setupStatus() {
-      return { firstAccount: false };
+      const state: { first_account: boolean } = await (await send('/api/setup')).json();
+      return { firstAccount: state.first_account };
     },
     async signUp() {
       throw new Error(NO_SIGN_UP);
     },
-    async createFirstAccount() {
-      throw new Error(NO_SIGN_UP);
+    async createFirstAccount(name, email, password, code) {
+      const response = await send('/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+        body: JSON.stringify({ code, email, password, name }),
+      }).catch((error: unknown) => {
+        throw onItsField(error);
+      });
+      const { user }: { user: ServerUser } = await response.json();
+      return person(user);
     },
   };
 }

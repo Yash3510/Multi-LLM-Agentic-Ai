@@ -232,12 +232,7 @@ describe('first-run setup on the server', () => {
 });
 
 describe('accounts on the server', () => {
-  it('has no first-account setup and no sign-up: an administrator adds people', async () => {
-    const session = serverSession();
-    expect(await session.setupStatus()).toEqual({ firstAccount: false });
-    await expect(session.signUp('Ada', ADA.email, 'x')).rejects.toThrow(/administrator/);
-    await expect(session.createFirstAccount('Ada', ADA.email, 'x')).rejects.toThrow(
-      /administrator/,
-    );
+  it('has no sign-up yet: an administrator adds people', async () => {
+    await expect(serverSession().signUp('Ada', ADA.email, 'x')).rejects.toThrow(/administrator/);
   });
 });

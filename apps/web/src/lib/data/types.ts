@@ -994,7 +994,8 @@ export interface DataSource {
   signOut(): Promise<void>;
   /** Whether the server has no account yet, so the first sign-up creates the admin. */
   setupStatus(): Promise<{ firstAccount: boolean }>;
-  createFirstAccount(name: string, email: string, password: string): Promise<User>;
+  /** The setup code, which a server with no account prints; it goes only to the backend. */
+  createFirstAccount(name: string, email: string, password: string, code: string): Promise<User>;
   listChats(): Promise<ChatSummary[]>;
   getUserSettings(): Promise<UserSettings>;
   /** Merges the given parts into the saved settings; interface choices merge by key. */
