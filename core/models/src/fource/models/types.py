@@ -135,3 +135,56 @@ class EmbedRequest:
             raise ValueError(f"embed 1 to {MAX_EMBED_TEXTS} texts at a time")
         if not all(text.strip() for text in self.texts):
             raise ValueError("a text to embed is not empty or blank")
+
+
+FinishReason = Literal["stop", "length", "stopped", "other"]
+
+
+@dataclass(frozen=True)
+class Usage:
+    """Token counts, as the server reported them or as 4CE estimated them (`reported` False)."""
+
+    prompt_tokens: int
+    completion_tokens: int
+    reported: bool
+
+
+@dataclass(frozen=True)
+class ChatResult:
+    model: str
+    text: str = field(repr=False)
+    thinking: str = field(repr=False)
+    finish_reason: FinishReason
+    usage: Usage
+    unapplied: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class StreamChunk:
+    """One piece of a streamed answer: some answer text, or some of the model's thinking."""
+
+    text: str = field(repr=False)
+    thinking: str = field(default="", repr=False)
+
+
+@dataclass(frozen=True)
+class EmbedResult:
+    model: str
+    vectors: tuple[tuple[float, ...], ...] = field(repr=False)
+    usage: Usage
+
+
+@dataclass(frozen=True)
+class ModelInfo:
+    """A model the server serves, as the server reports it; None means it doesn't say.
+    `context_tokens` is the context a request gets now (not the trained length); `thinking_off`
+    says whether the server can switch this model's thinking off."""
+
+    id: str
+    context_tokens: int | None = None
+    embedding_length: int | None = None
+    vision: bool | None = None
+    embedding: bool | None = None
+    thinking: bool | None = None
+    thinking_off: bool | None = None
+    loaded: bool | None = None

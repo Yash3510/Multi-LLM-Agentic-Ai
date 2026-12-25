@@ -2,11 +2,30 @@
 
 from fource.models.types import (
     ChatRequest,
+    ChatResult,
     EmbedRequest,
+    EmbedResult,
+    FinishReason,
     Image,
     Message,
+    ModelInfo,
     Role,
+    StreamChunk,
+    Usage,
     looks_like_a_path,
 )
 
-__all__ = ["ChatRequest", "EmbedRequest", "Image", "Message", "Role", "looks_like_a_path"]
+__all__ = [
+    "ChatRequest",
+    "ChatResult",
+    "EmbedRequest",
+    "EmbedResult",
+    "FinishReason",
+    "Image",
+    "Message",
+    "ModelInfo",
+    "Role",
+    "StreamChunk",
+    "Usage",
+    "looks_like_a_path",
+]
