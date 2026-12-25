@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds and the search that finds a server's kind. Only that search uses the client, and nothing runs the search yet, so no call reaches a server, returns a result or ends with one of these errors.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a server's kind and the chat requests and answers of the OpenAI-compatible API. Nothing runs the search or sends a chat yet, so no call reaches a server, returns a result or ends with one of these errors.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -38,12 +38,13 @@ Leaving the answer early closes it, so the server stops writing. Each of those t
 
 ## Reading answers
 
-`streams.py` is internal to the package: what the adapters are to read every answer with.
+`streams.py` is internal to the package: what the adapters read every answer with. So far there is one adapter, the [OpenAI-compatible](#openai-compatible-chats) one, which reads server-sent events; the JSON lines and the `<think>` splitter have no reader yet.
 
 - Lines may end in LF, CRLF or CR, also split between two reads. A line over 1 MiB or a body over 64 MiB is `ModelFailed` (`too_large`).
 - Server-sent events: the data lines of one event are joined, an `event: error` is marked, and a comment line (a keep-alive) is reported apart from the events.
 - JSON lines, as Ollama's own API streams: one object per line, blank lines skipped. A line that is no JSON object, holds a `NaN`, `Infinity` or `-Infinity` literal, or is nested too deep to read is `ModelFailed` (`unreadable`).
 - Thinking written into the answer: a `<think>` block at the very start (whitespace before it allowed) is taken out, also when a tag arrives in pieces, with the blank space after it. A block never closed is all thinking, also when nothing follows the opening tag. A later `<think>` is left alone. An answer in which `</think>` comes first (the server's template opened the block) is thinking up to that tag when the whole answer is held; passed on as it comes, it stays as it is and `late_close` says so.
+- A finish reason is kept as `stop` or `length`, anything else as `other`, and a token count only when it is a whole number from 0 to 2147483647: a server's own words and odd numbers go no further.
 
 ## Reading refusals
 
@@ -64,7 +65,7 @@ A phrase is looked for anywhere in the text, so a server that quotes the request
 
 ## Server kinds
 
-`profiles.py` is internal to the package. `PROFILES` holds what differs between the servers, one row of data for each `ServerKind`, for the requests and checks that are to be built on it:
+`profiles.py` is internal to the package. `PROFILES` holds what differs between the servers, one row of data for each `ServerKind`. The OpenAI-compatible requests are built from it; Ollama's own requests and the checks are not built yet.
 
 | Kind | Top-k, min-p and the repetition penalty go as | Thinking is switched off with | Image types | Checks after an answer |
 | --- | --- | --- | --- | --- |
@@ -74,7 +75,7 @@ A phrase is looked for anywhere in the text, so a server that quotes the request
 | `lmstudio` | `top_k`, no name for min-p, `repeat_penalty` | `reasoning_effort: "none"` | PNG, JPEG | floor, shift |
 | `generic` | no names | nothing | PNG, JPEG | floor, shift |
 
-A setting with no name is not to be sent. The floor and shift checks are for the kinds whose server can cut a prompt, or shift its context, without refusing; neither check is made yet.
+A setting with no name is not sent, and the reply names it as not applied. The floor and shift checks are for the kinds whose server can cut a prompt, or shift its context, without refusing; neither check is made yet.
 
 `detect` finds the kind with GET requests only, in this order, where `<base>` is the server's URL and `<root>` the same without a trailing `/v1`:
 
@@ -84,6 +85,26 @@ A setting with no name is not to be sent. The floor and shift checks are for the
 4. Anything else is `generic`.
 
 With the kind it says whether to keep it: always, except a `generic` whose `<base>/models` listed no model. An error the client raises for one of these GETs ends the search: a refused key, no server or a server error as `ModelUnavailable`; a body over 64 MiB, one that can't be decoded or a broken connection as `ModelFailed`. Any other answer without a kind's signals, JSON or not, is no signal, and the search goes on. llama.cpp loading its model is waited out until the deadline.
+
+## OpenAI-compatible chats
+
+`openai_api.py` is internal to the package: the chat route of llama.cpp's server, vLLM, LM Studio, Bionic and any other OpenAI-compatible server. Ollama is to be called through its own API.
+
+A chat is a POST to `<base>/chat/completions` with:
+
+- `model`, `max_tokens` (never `max_completion_tokens`, which some servers ignore) and `messages`. A message with images goes as content parts, its text first and each image as a data URL, so no server is asked to fetch anything.
+- `temperature`, `top_p`, `seed` and `stop`, each only when set; top-k, min-p and the repetition penalty under the names in the table above.
+- With `allow_thinking=False`, the kind's switch, unless the model is known not to think. Where the kind has no switch, or the server says this model's thinking can't be off, nothing is sent and the reply names `thinking` as not applied.
+- `stream: true` with `stream_options.include_usage`, so every answer is read the same way.
+
+The answer is read as server-sent events up to `data: [DONE]`. Each event before it must hold one JSON object, else the answer is `ModelFailed` (`unreadable`):
+
+- The first choice's content and its thinking (`reasoning_content`, or else `reasoning`) are passed on as pieces as they arrive. Comment lines and anything after `[DONE]` carry nothing. A `<think>` block written into the content is passed on as it is.
+- An answer ends well only with a finish reason and `[DONE]`; otherwise it is `ModelFailed` (`ended`). Its ending gives the finish reason and the prompt and completion token counts, as [above](#reading-answers).
+- An `event: error`, or an event with a top-level `error`, fails the answer with what its text means as a refusal at status 200, also when `[DONE]` follows.
+- Leaving a chat early closes the request.
+
+Nothing is refused before sending: an image type the server's kind doesn't take is sent as it is.
 
 ## Tests
 
