@@ -138,6 +138,8 @@ class EmbedRequest:
 
 
 FinishReason = Literal["stop", "length", "stopped", "other"]
+# The model servers 4CE tells apart (design D29); LM Studio and Bionic serve one API, lmstudio.
+ServerKind = Literal["llamacpp", "ollama", "vllm", "lmstudio", "generic"]
 
 
 @dataclass(frozen=True)
