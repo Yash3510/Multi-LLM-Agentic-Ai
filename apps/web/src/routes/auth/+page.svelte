@@ -3,12 +3,13 @@
   // A server with no account yet shows the first-account form instead, and one that takes sign-ups
   // offers a new account.
   import { goto } from '$app/navigation';
-  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
   import { data, FieldError, ServerError } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import Logomark from '$lib/ui/components/Logomark.svelte';
   import SignInForm, { type SignInMode } from '$lib/ui/components/SignInForm.svelte';
   import { playIntro } from '$lib/ui/intro';
+  import { returnPath } from './return-path';
 
   let mode = $state<SignInMode>('sign-in');
   let canSignUp = $state(false);
@@ -59,7 +60,7 @@
     else await data.signIn(email, password);
     // The intro covers the switch into the app and lands on the sidebar logo (entry look E4).
     playIntro();
-    await goto(resolve('/'), { invalidateAll: true });
+    await goto(returnPath(page.url.searchParams.get('return')), { invalidateAll: true });
   }
 </script>
 
