@@ -1,21 +1,24 @@
-// First-run setup, sign-up, sign-in, the session and sign-out on the 4CE server
+// First-run setup, sign-up, sign-in, the session, sign-out and access roles on the 4CE server
 // (docs/architecture/api.md).
 // Every other DataSource call still comes from the fake replay until the server serves it
 // (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
 // signs someone in is ignored.
 import { FieldError } from './errors';
-import type { DataSource, User } from './types';
+import type { AccessRole, DataSource, User, UserAccess } from './types';
 
 /** What the server refused, by its error code, or `unreachable` when no 4CE answer came back. */
 export class ServerError extends Error {
   code: string;
   status: number | undefined;
+  /** The role the request needs, on `forbidden` only. */
+  role: string | undefined;
 
-  constructor(code: string, message: string, status?: number) {
+  constructor(code: string, message: string, status?: number, role?: string) {
     super(message);
     this.name = 'ServerError';
     this.code = code;
     this.status = status;
+    this.role = role;
   }
 }
 
@@ -38,13 +41,14 @@ const person = (user: ServerUser): User => ({
 });
 
 /** The server's error envelope, {"error": {"code", "message"}}, when the body is one. */
-function refusal(body: unknown): { code: string; message: string } | undefined {
+function refusal(body: unknown): { code: string; message: string; role?: string } | undefined {
   if (typeof body !== 'object' || body === null || !('error' in body)) return;
   const { error } = body;
   if (typeof error !== 'object' || error === null) return;
   const code = 'code' in error ? error.code : undefined;
   const message = 'message' in error ? error.message : undefined;
-  if (typeof code === 'string' && typeof message === 'string') return { code, message };
+  const role = 'role' in error && typeof error.role === 'string' ? error.role : undefined;
+  if (typeof code === 'string' && typeof message === 'string') return { code, message, role };
 }
 
 /** Sends one request; anything but a success is thrown as a ServerError. A failure without the
@@ -53,7 +57,7 @@ async function send(path: string, init?: RequestInit, using = fetch): Promise<Re
   const response = await using(path, init).catch(() => undefined);
   if (response?.ok) return response;
   const refused = refusal(await response?.json().catch(() => undefined));
-  if (refused) throw new ServerError(refused.code, refused.message, response?.status);
+  if (refused) throw new ServerError(refused.code, refused.message, response?.status, refused.role);
   throw new ServerError('unreachable', UNREACHABLE, response?.status);
 }
 
@@ -146,6 +150,59 @@ export function serverSession(): Pick<
     },
     async createFirstAccount(name, email, password, code) {
       return makeAccount('/api/setup', { code, email, password, name });
+    },
+  };
+}
+
+/** The server's names for the eight access roles (identity.md, users and roles). */
+const ROLES: [string, AccessRole][] = [
+  ['Admin', 'admin'],
+  ['Author', 'author'],
+  ['Reviewer', 'reviewer'],
+  ['Viewer', 'viewer'],
+  ['Auditor', 'auditor'],
+  ['Pack Author', 'pack-author'],
+  ['Pack Approver', 'pack-approver'],
+  ['Skill Approver', 'skill-approver'],
+];
+
+/** A person as an Admin sees them (PersonOut). */
+interface ServerPerson extends ServerUser {
+  is_active: boolean;
+  last_signin_at: string | null;
+}
+
+const access = (one: ServerPerson): UserAccess => ({
+  id: one.id,
+  name: one.display_name || one.email,
+  email: one.email,
+  roles: ROLES.filter(([name]) => one.roles.includes(name)).map(([, role]) => role),
+  groups: [],
+  lastSignIn: one.last_signin_at ? new Date(one.last_signin_at) : undefined,
+  // Only a deactivated account: a 15-minute lockout (locked_until) passes on its own.
+  locked: !one.is_active,
+});
+
+export function serverAccess(): Pick<DataSource, 'listAccess' | 'setAccessRoles' | 'setLocked'> {
+  return {
+    async listAccess() {
+      const people: ServerPerson[] = await (await send('/api/admin/users')).json();
+      return people.map(access);
+    },
+    async setAccessRoles(id, roles) {
+      const names = ROLES.filter(([, role]) => roles.includes(role)).map(([name]) => name);
+      const response = await send(`/api/admin/users/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+        body: JSON.stringify({ roles: names }),
+      });
+      // The person as listed, plus the entry's number: null when nothing was written.
+      const changed: ServerPerson & { ledger: number | null } = await response.json();
+      const person = access(changed);
+      return changed.ledger === null ? { person } : { person, ledger: changed.ledger };
+    },
+    async setLocked() {
+      throw new Error("Locking an account isn't on the server yet.");
     },
   };
 }
