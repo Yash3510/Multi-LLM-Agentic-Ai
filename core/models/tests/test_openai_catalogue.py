@@ -1,3 +1,4 @@
+import json
 from collections.abc import Mapping
 
 import anyio
@@ -122,3 +123,46 @@ async def test_lm_studio_s_own_list_gives_contexts_and_capabilities() -> None:
 async def test_a_model_list_the_server_hasnt_got_fails() -> None:
     with pytest.raises(ModelFailed):
         await listed("generic", {})
+
+
+async def embedded(answer: object, texts: tuple[str, ...] = ("one", "two")) -> object:
+    sent = list[bytes]()
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        sent.append(request.read())
+        body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+        return httpx.Response(200, content=body)
+
+    link = Link("http://models.test/v1", transport=httpx.MockTransport(reply))
+    adapter = OpenAICompatible(link, PROFILES["vllm"])
+    vectors = await adapter.embed("embed-model", texts, deadline=anyio.current_time() + 5)
+    assert json.loads(sent[0]) == {"model": "embed-model", "input": list(texts)}
+    return vectors
+
+
+async def test_vectors_are_matched_by_index_and_only_model_and_texts_are_sent() -> None:
+    rows = [{"index": 1, "embedding": [0.0, 1.0]}, {"index": 0, "embedding": [1, 0]}]
+    assert await embedded({"data": rows, "usage": {"prompt_tokens": 7}}) == (
+        [(1.0, 0.0), (0.0, 1.0)],
+        7,
+    )
+    zero = {"prompt_tokens": 0, "total_tokens": 0}  # LM Studio's: the gateway estimates instead
+    assert await embedded({"data": rows, "usage": zero}) == ([(1.0, 0.0), (0.0, 1.0)], 0)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"data": [{"embedding": [1.0]}, {"index": 1, "embedding": [1.0]}]},
+        {"data": [{"index": i, "embedding": [1.0]} for i in (0, 0, 1)]},  # 3 rows for 2 texts
+        {"data": [{"index": 0, "embedding": [1.0]}]},
+        {"data": [{"index": 0, "embedding": [1.0]}, {"index": 1, "embedding": ["1.0"]}]},
+        b'{"data": [{"index": 0, "embedding": [1e999]}, {"index": 1, "embedding": [1]}]}',
+        b'{"data": [{"index": 0, "embedding": [1' + b"0" * 400 + b"]}]}",
+        b'{"data": [{"index": 0, "embedding": [NaN]}, {"index": 1, "embedding": [1]}]}',
+    ],
+)
+async def test_an_embedding_answer_that_cannot_be_trusted_is_unreadable(answer: object) -> None:
+    with pytest.raises(ModelFailed) as failed:
+        await embedded(answer)
+    assert failed.value.reason == "unreadable"
