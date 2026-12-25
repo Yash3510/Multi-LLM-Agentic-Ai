@@ -4,8 +4,11 @@ and load waits that are safe before any answer arrived; and what a refusal means
 status and the server's text, which is matched and never copied (a server can quote the
 request in it). The only module in 4CE that sends a request to a model server."""
 
+import json
 import logging
 import re
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 
 import anyio
 import httpx
@@ -23,6 +26,10 @@ from fource.models.types import MAX_COUNT, ServerKind
 CONNECT_SECONDS = 5.0
 # Lists and detection: 2 s to connect and 5 s to read (design D29).
 GET_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
+RETRY_PAUSES = (0.5, 1.0)
+MAX_ERROR_BYTES = 64 * 1024
+_JSON = {"Content-Type": "application/json"}
+_log = logging.getLogger("fource.models")
 
 # httpx logs every request's URL at INFO, and httpcore the host and port at DEBUG: keep both
 # above that, whatever level the root logger is given, so no log line names the model server.
@@ -113,14 +120,28 @@ def _loading(status: int, body: bytes) -> bool:
     return status == 503 and b"loading model" in body.lower()
 
 
-async def _read(response: httpx.Response, cap: int) -> bytes:
-    """The body, refused past `cap` bytes."""
+async def _read(response: httpx.Response, cap: int, *, cut: bool = False) -> bytes:
+    """The body, at most `cap` bytes: past it, cut (an error's text) or refused (an answer)."""
     received = bytearray()
     async for chunk in response.aiter_bytes():
         received += chunk
         if len(received) > cap:
+            if cut:
+                return bytes(received[:cap])
             raise ModelFailed("too_large")
     return bytes(received)
+
+
+async def _chunks(response: httpx.Response) -> AsyncIterator[bytes]:
+    """The body as it arrives. No httpx error's text goes further: it can hold the key (a
+    header it refused) or bytes the server sent (design D22)."""
+    try:
+        async for chunk in response.aiter_bytes():
+            yield chunk
+    except httpx.DecodingError:
+        raise ModelFailed("unreadable") from None
+    except httpx.TransportError:
+        raise ModelFailed("broken") from None
 
 
 class Link:
@@ -184,6 +205,72 @@ class Link:
         if status >= 500:
             raise ModelUnavailable("unavailable")
         return status, body
+
+    async def _post(
+        self, url: str, content: bytes, *, kind: ServerKind, embed: bool
+    ) -> httpx.Response | tuple[ModelError, str | None]:
+        """One POST: the answer once its status is 200, else the error and its Retry-After."""
+        request = self._client.build_request("POST", url, content=content, headers=_JSON)
+        try:
+            response = await self._client.send(request, stream=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout):  # nothing reached the server
+            return ModelUnavailable("unreachable"), None
+        except httpx.TransportError:  # it may have reached the server: never sent again
+            raise ModelFailed("broken") from None
+        if response.status_code == 200:
+            return response
+        try:
+            text = await _read(response, MAX_ERROR_BYTES, cut=True)
+        except httpx.HTTPError:
+            raise ModelFailed("broken") from None
+        finally:
+            await response.aclose()
+        error = classify(
+            response.status_code, text.decode("utf-8", "replace"), kind=kind, embed=embed
+        )
+        return error, response.headers.get("retry-after")
+
+    @asynccontextmanager
+    async def open(
+        self,
+        url: str,
+        body: Mapping[str, object],
+        *,
+        kind: ServerKind,
+        deadline: float,
+        embed: bool = False,
+    ) -> AsyncGenerator[AsyncIterator[bytes]]:
+        """POSTs `body` and gives the answer's bytes as they arrive, once its status is 200.
+        Leaving the block closes the answer, so the server stops writing. Before any answer
+        arrived, a busy server (429, 503, llama.cpp's full context pool) or a refused
+        connection is tried twice more, and llama.cpp loading its model is waited out with a
+        GET of its list once a second, then the request is sent once more (design D20)."""
+        content = json.dumps(body, allow_nan=False, ensure_ascii=False).encode()
+        retries = 0
+        while True:
+            outcome = await self._post(url, content, kind=kind, embed=embed)
+            if isinstance(outcome, httpx.Response):
+                break
+            error, wait = outcome
+            if error.reason == "loading":
+                status, listed = 503, b"loading model"
+                while _loading(status, listed):
+                    await self._wait(deadline)
+                    status, listed = await self._get_once(f"{self.base}/models")
+                continue
+            if error.reason not in ("busy", "pool_full", "unreachable") or retries == 2:
+                raise error
+            pause = retry_after(wait)
+            pause = (RETRY_PAUSES[retries] if pause is None else pause) * self._pause
+            if anyio.current_time() + pause > deadline:
+                raise error
+            retries += 1
+            _log.info("model server %s; attempt %d of 3", error.reason, retries + 1)
+            await anyio.sleep(pause)
+        try:
+            yield _chunks(outcome)
+        finally:
+            await outcome.aclose()
 
     async def close(self) -> None:
         await self._client.aclose()
