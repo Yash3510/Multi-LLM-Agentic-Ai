@@ -5,7 +5,7 @@ from `/api/tags` and the contexts of loaded models from `/api/ps`. A model Ollam
 another host is never sent anything."""
 
 import base64
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import cast
 
@@ -22,6 +22,8 @@ from fource.models.streams import (
     lines,
     ndjson_objects,
     parse_object,
+    vector,
+    whole,
 )
 from fource.models.types import ChatRequest, ModelInfo, ServerKind
 
@@ -164,3 +166,21 @@ class OllamaNative:
                 yield Reply(unapplied, events)
             finally:
                 await events.aclose()
+
+    async def embed(
+        self, model: str, texts: Sequence[str], *, deadline: float
+    ) -> tuple[list[tuple[float, ...]], int | None]:
+        """The vectors of `texts` from `/api/embed` with `truncate: false`, which refuses an
+        over-long text; its answer has no index, so the vectors are in the texts' order, and
+        their count must match."""
+        body: JsonObject = {"model": model, "input": list(texts), "truncate": False}
+        url = f"{self._link.root}/api/embed"
+        async with self._link.open(
+            url, body, kind="ollama", deadline=deadline, embed=True
+        ) as chunks:
+            answer = parse_object(await whole(chunks))
+        vectors = answer.get("embeddings")
+        if not isinstance(vectors, list) or len(cast(list[object], vectors)) != len(texts):
+            raise ModelFailed("unreadable")
+        found = [vector(each) for each in cast(list[object], vectors)]
+        return found, count(answer.get("prompt_eval_count"))
