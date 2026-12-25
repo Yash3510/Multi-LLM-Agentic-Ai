@@ -176,6 +176,7 @@ describe('first-run setup on the server', () => {
   it('posts the code with the account, keeps neither secret and answers the admin', async () => {
     const secret = 'correct-horse-7781';
     const fetch = serve(answer(200, SIGNED_IN));
+    document.cookie = 'fource_csrf=setup-value; path=/';
     const user = await serverSession().createFirstAccount(
       ADA.display_name,
       ADA.email,
@@ -186,6 +187,7 @@ describe('first-run setup on the server', () => {
     const [url, init] = fetch.mock.calls[0];
     expect([url, init?.method]).toEqual(['/api/setup', 'POST']);
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('setup-value');
     expect(JSON.parse(String(init?.body))).toEqual({
       code: CODE,
       email: ADA.email,
