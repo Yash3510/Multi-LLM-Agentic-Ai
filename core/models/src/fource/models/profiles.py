@@ -98,7 +98,9 @@ async def detect(link: Link, *, deadline: float) -> tuple[ServerKind, bool]:
     ModelUnavailable; llama.cpp loading its model is waited out until `deadline`."""
     listed = _json(*await link.get(f"{link.base}/models", deadline=deadline))
     items = _items(listed, "data")
-    owners = {item.get("owned_by") for item in items}
+    named = [item.get("owned_by") for item in items]
+    # A server can send a list or an object here, which no set can hold.
+    owners = {owner if isinstance(owner, str) else None for owner in named}
     if owners == {"llamacpp"}:
         single = listed is not None and isinstance(listed.get("models"), list)
         if single or all("status" in item for item in items):  # an instance, or the router
