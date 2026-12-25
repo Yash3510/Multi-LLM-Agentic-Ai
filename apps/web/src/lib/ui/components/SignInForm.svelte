@@ -6,13 +6,20 @@
   // The sign-in card (entry look E1): sign in, sign up and the first-account "get started" form.
   // It hands the values to its caller and never submits to a URL; the password stays in this
   // component's state only until the caller's call returns.
+  import { FieldError } from '$lib/data';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import AuthField from './AuthField.svelte';
 
   type Props = {
     mode: SignInMode;
     product: string;
-    onsubmit: (values: { name: string; email: string; password: string }) => Promise<void> | void;
+    /** `code`, the server's setup code, is given in first-account mode only. */
+    onsubmit: (values: {
+      name: string;
+      email: string;
+      password: string;
+      code?: string;
+    }) => Promise<void> | void;
     onswitch?: (mode: SignInMode) => void;
     /** Sign-up is offered by the server. */
     canSignUp?: boolean;
@@ -20,11 +27,12 @@
 
   let { mode, product, onsubmit, onswitch, canSignUp = false }: Props = $props();
 
+  let code = $state('');
   let name = $state('');
   let email = $state('');
   let password = $state('');
   let error = $state('');
-  let invalid = $state<'name' | 'email' | 'password' | undefined>();
+  let invalid = $state<'code' | 'name' | 'email' | 'password' | undefined>();
   let caps = $state(false);
   let working = $state(false);
 
@@ -41,6 +49,7 @@
     'first-account': 'Create admin account',
   };
   const asksName = $derived(mode !== 'sign-in');
+  const asksCode = $derived(mode === 'first-account');
 
   const clear = () => {
     error = '';
@@ -51,16 +60,19 @@
     event.preventDefault();
     if (working) return;
     const missing =
-      asksName && !name.trim()
-        ? 'name'
-        : !email.trim()
-          ? 'email'
-          : !password
-            ? 'password'
-            : undefined;
+      asksCode && !code.trim()
+        ? 'code'
+        : asksName && !name.trim()
+          ? 'name'
+          : !email.trim()
+            ? 'email'
+            : !password
+              ? 'password'
+              : undefined;
     if (missing) {
       invalid = missing;
       error = {
+        code: 'Enter the setup code.',
         name: 'Enter your name.',
         email: 'Enter your email.',
         password: 'Enter your password.',
@@ -69,10 +81,17 @@
     }
     working = true;
     try {
-      await onsubmit({ name: name.trim(), email: email.trim(), password });
+      await onsubmit({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        ...(asksCode && { code: code.trim() }),
+      });
     } catch (failure) {
       error = failure instanceof Error ? failure.message : String(failure);
-      invalid = 'password';
+      // A refusal that names no field of the form marks the password, as a failed sign-in does.
+      const field = failure instanceof FieldError ? failure.field : '';
+      invalid = field === 'code' || field === 'name' || field === 'email' ? field : 'password';
     } finally {
       working = false;
       password = '';
@@ -83,16 +102,29 @@
 <div class="card">
   <h1 class="heading">{heading}</h1>
   {#if mode === 'first-account'}
-    <p class="sub">The first account becomes the admin. Your data stays on this machine.</p>
+    <p class="sub">
+      The first account becomes the admin. Your data stays on this machine. Enter the setup code the
+      server printed when it started.
+    </p>
   {/if}
   <form class="fields" novalidate onsubmit={submit}>
+    {#if asksCode}
+      <AuthField
+        label="Setup code"
+        bind:value={code}
+        autocomplete="off"
+        invalid={invalid === 'code'}
+        autofocus
+        oninput={clear}
+      />
+    {/if}
     {#if asksName}
       <AuthField
         label="Name"
         bind:value={name}
         autocomplete="name"
         invalid={invalid === 'name'}
-        autofocus
+        autofocus={!asksCode}
         oninput={clear}
       />
     {/if}
