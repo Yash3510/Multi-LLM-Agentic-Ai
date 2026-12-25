@@ -11,5 +11,5 @@ export const data: DataSource = chooseSource({
 });
 
 export { FieldError } from './errors';
-export { ServerError } from './server';
+export { ServerError, sessionEvents } from './server';
 export type * from './types';

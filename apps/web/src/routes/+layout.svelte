@@ -2,8 +2,9 @@
   import Toaster from '$lib/ui/components/Toaster.svelte';
   import '../app.css';
   import { onMount } from 'svelte';
-  import { onNavigate } from '$app/navigation';
+  import { invalidateAll, onNavigate } from '$app/navigation';
   import { page } from '$app/state';
+  import { sessionEvents } from '$lib/data';
   import AppShell from '$lib/ui/components/AppShell.svelte';
   import { removeSplash } from '$lib/ui/splash';
   import type { LayoutProps } from './$types';
@@ -11,6 +12,15 @@
   let { children, data }: LayoutProps = $props();
 
   onMount(removeSplash);
+
+  // The server refused a call because the session changed under the page: run the load again,
+  // which sends an ended session to sign-in and a waiting account to its page, and takes someone no
+  // longer an Admin off the admin pages.
+  onMount(() => {
+    const reload = () => void invalidateAll();
+    sessionEvents.addEventListener('change', reload);
+    return () => sessionEvents.removeEventListener('change', reload);
+  });
 
   // Routes crossfade where the browser has view transitions (ADR-0042). Only the page is named,
   // and only while it changes, so the sidebar stays still and nothing is restacked at rest.

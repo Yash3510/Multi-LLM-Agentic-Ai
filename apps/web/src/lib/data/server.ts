@@ -154,6 +154,20 @@ export function serverSession(): Pick<
   };
 }
 
+/** Dispatches `change` when the server refuses an admin call over the session, which then no
+ * longer is what the screens were loaded with. The root layout answers by loading it again. */
+export const sessionEvents = new EventTarget();
+
+/** `send` for an admin call. The session calls never announce: the reload asks one of them. */
+async function sendAsAdmin(path: string, init?: RequestInit): Promise<Response> {
+  return send(path, init).catch((error: unknown) => {
+    // Ended, waiting for approval again, or no longer an Admin.
+    if (refusedWith(error, 'not_authenticated', 'approval_pending', 'forbidden'))
+      sessionEvents.dispatchEvent(new Event('change'));
+    throw error;
+  });
+}
+
 /** The server's names for the eight access roles (identity.md, users and roles). */
 const ROLES: [string, AccessRole][] = [
   ['Admin', 'admin'],
@@ -186,12 +200,12 @@ const access = (one: ServerPerson): UserAccess => ({
 export function serverAccess(): Pick<DataSource, 'listAccess' | 'setAccessRoles' | 'setLocked'> {
   return {
     async listAccess() {
-      const people: ServerPerson[] = await (await send('/api/admin/users')).json();
+      const people: ServerPerson[] = await (await sendAsAdmin('/api/admin/users')).json();
       return people.map(access);
     },
     async setAccessRoles(id, roles) {
       const names = ROLES.filter(([, role]) => roles.includes(role)).map(([name]) => name);
-      const response = await send(`/api/admin/users/${encodeURIComponent(id)}`, {
+      const response = await sendAsAdmin(`/api/admin/users/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
         body: JSON.stringify({ roles: names }),
@@ -222,7 +236,7 @@ export function serverAdminSettings(
     async getAdminSettings(panel) {
       const values = await fake.getAdminSettings(panel);
       if (panel !== 'authentication') return values;
-      const settings: ServerSettings = await (await send('/api/admin/settings')).json();
+      const settings: ServerSettings = await (await sendAsAdmin('/api/admin/settings')).json();
       return {
         ...values,
         ENABLE_SIGNUP: settings.signup === 'approval',
@@ -235,7 +249,7 @@ export function serverAdminSettings(
       delete rest.SERVER_SIGNUP;
       // Saving merges, so values that don't name the switch leave it as it is.
       if (ENABLE_SIGNUP !== undefined)
-        await send('/api/admin/settings', {
+        await sendAsAdmin('/api/admin/settings', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
           body: JSON.stringify({ signup: ENABLE_SIGNUP ? 'approval' : 'off' }),
