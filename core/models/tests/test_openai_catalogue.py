@@ -1,0 +1,87 @@
+from collections.abc import Mapping
+
+import anyio
+import httpx
+import pytest
+
+from fource.models import ModelFailed, ModelInfo, ModelUnsupported, ServerKind
+from fource.models.link import Link
+from fource.models.openai_api import OpenAICompatible
+from fource.models.profiles import PROFILES
+
+pytestmark = pytest.mark.anyio
+type Route = tuple[int, object]  # a status and a JSON body (bytes are sent as they are)
+LLAMA_META = {"n_ctx": 14848, "n_ctx_train": 40960, "n_embd": 1024}
+INSTANCE: dict[str, Route] = {
+    "/v1/models": (200, {"models": [{}], "data": [{"id": "chat-model", "meta": LLAMA_META}]}),
+    "/props": (200, {"modalities": {"vision": False}, "total_slots": 4}),
+}
+ROUTER: dict[str, Route] = {
+    "/v1/models": (
+        200,
+        {
+            "data": [
+                {
+                    "id": "chat-model",
+                    "status": {"value": "loaded"},
+                    "meta": {**LLAMA_META, "n_ctx": 2048},
+                    "context_length": 40960,  # the trained length, not what a request gets
+                },
+                {"id": "embed-model", "status": {"value": "unloaded"}, "context_length": 512},
+            ]
+        },
+    )
+}
+
+
+def server(kind: ServerKind, routes: Mapping[str, Route]) -> tuple[OpenAICompatible, list[str]]:
+    """An adapter for a server answering from `routes`, and the paths it was asked for."""
+    seen = list[str]()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        status, body = routes.get(request.url.path, (404, b"File Not Found"))
+        if isinstance(body, bytes):
+            return httpx.Response(status, content=body)
+        return httpx.Response(status, json=body)
+
+    link = Link("http://models.test/v1", transport=httpx.MockTransport(answer))
+    return OpenAICompatible(link, PROFILES[kind]), seen
+
+
+async def listed(kind: ServerKind, routes: Mapping[str, Route]) -> tuple[ModelInfo, ...]:
+    adapter, _ = server(kind, routes)
+    return (await adapter.catalogue(deadline=anyio.current_time() + 5)).models
+
+
+async def test_llama_cpp_gives_the_context_a_request_gets_and_an_instance_its_vision() -> None:
+    assert await listed("llamacpp", INSTANCE) == (
+        ModelInfo(
+            "chat-model", context_tokens=14848, embedding_length=1024, vision=False, loaded=True
+        ),
+    )
+    adapter, seen = server("llamacpp", ROUTER)
+    assert (await adapter.catalogue(deadline=anyio.current_time() + 5)).models == (
+        ModelInfo("chat-model", context_tokens=2048, embedding_length=1024, loaded=True),
+        ModelInfo("embed-model", loaded=False),
+    )
+    assert seen == ["/v1/models"]  # the router's /props speaks for no one model
+
+
+async def test_a_model_named_by_its_file_path_refuses_the_whole_list() -> None:
+    path = {"/v1/models": (200, {"models": [], "data": [{"id": "/models/chat-model.gguf"}]})}
+    with pytest.raises(ModelUnsupported) as refused:
+        await listed("llamacpp", path)
+    assert refused.value.reason == "unnamed" and "/models" not in refused.value.message
+
+
+async def test_vllm_and_a_generic_server_give_their_max_model_len() -> None:
+    vllm = {"/v1/models": (200, {"data": [{"id": "chat-model", "max_model_len": 4096}]})}
+    assert await listed("vllm", vllm) == (ModelInfo("chat-model", 4096, loaded=True),)
+    other = {"/v1/models": (200, {"data": [{"id": "a", "max_model_len": 8192}, {"id": "b"}]})}
+    assert await listed("generic", other) == (ModelInfo("a", 8192), ModelInfo("b"))
+
+
+async def test_a_model_list_the_server_hasnt_got_fails() -> None:
+    with pytest.raises(ModelFailed):
+        await listed("generic", {})
