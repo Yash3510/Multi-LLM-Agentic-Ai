@@ -1,12 +1,16 @@
+import base64
+
 import anyio
 import httpx
 import pytest
 
-from fource.models import ModelInfo
+from fource.models import ChatRequest, Image, Message, ModelInfo
 from fource.models.link import Link
-from fource.models.ollama_api import OllamaNative
+from fource.models.ollama_api import OllamaNative, chat_body
 
 pytestmark = pytest.mark.anyio
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+ASK = Message(role="user", text="Say hello.")
 # The list shapes Ollama sends (facts L2.a, L2.b; api/types.go 932-955); ids are neutral.
 TAGS = {
     "models": [
@@ -89,3 +93,42 @@ async def test_the_list_holds_capabilities_and_a_loaded_model_s_context() -> Non
 )
 def test_an_id_without_a_tag_is_listed_as_latest(model: str, listed: str) -> None:
     assert ollama(httpx.MockTransport(lists)).listed_as(model) == listed
+
+
+def test_every_setting_goes_in_options_with_truncate_off() -> None:
+    request = ChatRequest(
+        model="chat-model",
+        messages=(Message(role="user", text="What colour?", images=(Image("image/png", PNG),)),),
+        max_tokens=64,
+        temperature=0.7,
+        top_p=0.9,
+        top_k=20,
+        min_p=0.05,
+        repetition_penalty=1.1,
+        seed=7,
+        stop=("\n\n",),
+        allow_thinking=False,
+    )
+    body, unapplied = chat_body(request, ModelInfo("chat-model:latest", thinking=True))
+    assert body == {
+        "model": "chat-model",
+        "messages": [
+            {"role": "user", "content": "What colour?", "images": [base64.b64encode(PNG).decode()]}
+        ],
+        "stream": True,
+        "truncate": False,
+        "options": {
+            "num_predict": 64,
+            "temperature": 0.7,
+            "top_p": 0.9,
+            "seed": 7,
+            "stop": ["\n\n"],
+            "top_k": 20,
+            "min_p": 0.05,
+            "repeat_penalty": 1.1,
+        },
+        "think": False,
+    }
+    assert unapplied == ()  # no shift, num_ctx or keep_alive: they would reload the model
+    body, _ = chat_body(request, ModelInfo("plain-model:latest", thinking=False))
+    assert "think" not in body
