@@ -1,5 +1,5 @@
 """The setup code on the console (ADR-0048, point 2): `fource-server setup-code` prints it
-alone, and `serve` prints it once before it starts, while setup is open. Both only read: the
+alone, and `serve` prints it once before it starts, while setup is open. Neither writes a row: the
 code is derived from the organisation's id and FOURCE_SECRET_KEY, and never stored."""
 
 import asyncio
