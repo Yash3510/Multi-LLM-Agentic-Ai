@@ -4,7 +4,7 @@ import anyio
 import httpx
 import pytest
 
-from fource.models import ServerKind
+from fource.models import ModelUnavailable, ServerKind
 from fource.models.link import Link
 from fource.models.profiles import detect
 
@@ -115,3 +115,45 @@ async def test_each_server_is_found_from_gets_with_the_key(
     for request in seen:
         assert request.headers["authorization"] == f"Bearer {KEY}"
         assert request.url.host == "models.test"
+
+
+async def test_an_empty_list_is_never_taken_for_llama_cpp() -> None:
+    assert await detected(OLLAMA_NOTHING_PULLED) == ("ollama", True)
+    assert await detected(LMSTUDIO_NOTHING_LOADED) == ("lmstudio", True)
+    # Nothing to go on: generic, but not kept, so the next call asks again.
+    assert await detected({"/v1/models": (200, {"data": []})}) == ("generic", False)
+
+
+async def test_a_redirect_is_never_followed() -> None:
+    moved: Route = (302, b"")
+    link, seen = fake({"/v1/models": moved})
+    assert await detect(link, deadline=anyio.current_time() + 5) == ("generic", False)
+    assert {request.url.host for request in seen} == {"models.test"}
+
+
+@pytest.mark.parametrize(
+    ("route", "reason"),
+    [((401, b""), "auth"), ((403, b""), "auth"), ((502, b"Bad Gateway"), "unavailable")],
+)
+async def test_a_refused_key_or_a_server_error_ends_detection(route: Route, reason: str) -> None:
+    with pytest.raises(ModelUnavailable) as refused:
+        await detected({"/v1/models": route})
+    assert refused.value.reason == reason
+
+
+async def test_no_server_ends_detection() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    link = Link(BASE, transport=httpx.MockTransport(refuse))
+    with pytest.raises(ModelUnavailable) as refused:
+        await detect(link, deadline=anyio.current_time() + 5)
+    assert refused.value.reason == "unreachable"
+
+
+async def test_llama_cpp_loading_its_model_is_waited_out() -> None:
+    loading: Route = (503, {"error": {"message": "Loading model", "type": "unavailable_error"}})
+    listed = LLAMACPP["/v1/models"]
+    link, seen = fake({"/v1/models": [loading, loading, listed]})
+    assert await detect(link, deadline=anyio.current_time() + 5) == ("llamacpp", True)
+    assert len(seen) == 3
