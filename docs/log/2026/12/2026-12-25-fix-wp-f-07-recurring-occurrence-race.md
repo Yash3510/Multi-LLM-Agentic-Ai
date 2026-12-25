@@ -46,6 +46,16 @@ On Windows 11 against a local PostgreSQL 18.6, on this branch at `3536a078` (`or
 - **The proposed correction (below), uncommitted, with `-k two_workers_leave_one_recurring`:** with the old assertion, the new `one-after-the-other` case failed 3 runs of 3 with the message seen twice, `['done', 'queued'] == ['done']`, and `at-once` passed. With the corrected assertion both cases passed. The corrected `at-once` case 300 times (`diag-4`): 0 failed, and in 66 rounds the late worker queued the next interval's job, which the corrected assertion accepts.
 - **The corrected test against broken code:** with `_keep_queued` changed on purpose to queue every occurrence as due now, both cases failed, each organisation's occurrence having run twice. `core/jobs` was then restored (`git diff` empty) and the test change dropped.
 
+Then `just check` at `97cc8cd4`, the commit that adds this entry, one recipe at a time, on Windows 11:
+
+- `lint`: 278 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `licences` (79 components, 114 files scanned, 5 bundled services) and `secrets` pass. `docs` passes, and so does `tools/docs_check.py --base origin/4ce-core`, the rules CI applies to a branch.
+- `test`: 808 passed, 97 deselected (the PostgreSQL, Redis and MinIO tests), in 2 min 32 s.
+- `web-e2e`: 101 passed in 1.9 min (49 desktop, 49 tablet, 3 server), with the web packages linked into this worktree.
+- `web-lint` and `web-test` were not run: in a worktree ESLint follows the linked `node_modules` and hangs. This branch changes nothing in `apps/web/` or `tools/`.
+- The PostgreSQL tests were not run again at `97cc8cd4`, which changes only docs; the runs above are on the same code.
+
+The commit after `97cc8cd4` adds only these results to this entry; at the tip, `tools/docs_check.py --base origin/4ce-core` passes.
+
 ## Decisions
 
 - **The test stays as it is, by the owner's decision.** Its last assertion looks wrong, so under AGENTS.md section 6 it went to a human rather than being changed here. On 2026-12-25 the owner decided to record the cause and the evidence only: the test and its assertion are unchanged, and the correction below is not committed.
