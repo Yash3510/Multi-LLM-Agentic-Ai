@@ -91,12 +91,11 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `setup_code_wrong` | 403 | the message, next to the code field |
 | `signup_closed` | 403 | the message: this server takes no sign-ups (`FOURCE_SIGNUP=off`) |
 | `setup_needed` | 409 | the setup screen: the server has no account yet |
-| `user_not_found` | 404 | the message, then reload the people list: the person isn't in this organisation |
 | `last_admin` | 409 | the message: make someone else an Admin first |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
-| `not_found` | 404 | the not-found screen; no such path |
+| `not_found` | 404 | the not-found screen: no such path. From a role change, the message, then reload the people list: the person isn't in this organisation |
 | `method_not_allowed` | 405 | a generic failure; a bug in the client |
 | `http_error` | other | a generic failure; any other status Starlette raises itself |
 | `storage_unavailable` | 503 | "files can't be kept or read right now", for an administrator: the file store can't be reached, refused 4CE's credentials, has no bucket (`just migrate`), or is a local folder another account can change ([file storage](storage.md#errors)) |

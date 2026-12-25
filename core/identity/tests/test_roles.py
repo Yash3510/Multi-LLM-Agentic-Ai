@@ -171,7 +171,7 @@ async def test_an_unknown_person_or_one_in_another_organisation_is_not_found(
     for user in (uuid.uuid4(), eve_id):
         with pytest.raises(UserNotFound) as missing:
             await roles_set(org, user, [Role.VIEWER], ada)
-        assert (missing.value.code, missing.value.status) == ("user_not_found", 404)
+        assert (missing.value.code, missing.value.status) == ("not_found", 404)
 
 
 async def test_an_unknown_role_is_refused(org: tuple[Database, uuid.UUID]) -> None:
