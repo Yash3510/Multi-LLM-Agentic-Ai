@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FieldError } from './errors';
 import { ServerError, serverSession } from './server';
 
 const ADA = {
@@ -160,6 +161,73 @@ describe('signing out on the server', () => {
       message: 'Reload the page and try again.',
     });
     await expect(session.signOut()).rejects.toMatchObject({ code: 'unreachable' });
+  });
+});
+
+describe('first-run setup on the server', () => {
+  const CODE = '7Q4M-0K2D-9XHT-B3VN';
+
+  it('asks whether the server still needs its first account', async () => {
+    const fetch = serve(answer(200, { first_account: true, sign_up: false }));
+    expect(await serverSession().setupStatus()).toEqual({ firstAccount: true });
+    expect(fetch.mock.calls[0][0]).toBe('/api/setup');
+  });
+
+  it('posts the code with the account, keeps neither secret and answers the admin', async () => {
+    const secret = 'correct-horse-7781';
+    const fetch = serve(answer(200, SIGNED_IN));
+    const user = await serverSession().createFirstAccount(
+      ADA.display_name,
+      ADA.email,
+      secret,
+      CODE,
+    );
+    expect(user).toMatchObject({ name: ADA.display_name, role: 'admin' });
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init?.method]).toEqual(['/api/setup', 'POST']);
+    expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      code: CODE,
+      email: ADA.email,
+      password: secret,
+      name: ADA.display_name,
+    });
+    const kept =
+      JSON.stringify(user) +
+      JSON.stringify({ ...localStorage }) +
+      JSON.stringify({ ...sessionStorage }) +
+      window.location.href;
+    expect(kept).not.toContain(secret);
+    expect(kept).not.toContain(CODE);
+  });
+
+  it.each([
+    ['setup_code_wrong', 'That setup code is wrong.', 'code'],
+    ['invalid_email', "That doesn't look like an email address.", 'email'],
+    ['email_taken', 'An account with this email already exists.', 'email'],
+    ['weak_password', 'A password needs 12 to 1024 characters.', 'password'],
+    ['validation_failed', 'code: String should have at most 64 characters', 'code'],
+    ['validation_failed', 'name: String should have at most 200 characters', 'name'],
+    ['validation_failed', 'email: String should have at most 320 characters', 'email'],
+    ['validation_failed', 'password: String should have at most 1024 characters', 'password'],
+    ['validation_failed', 'A display name is plain text of up to 200 characters.', 'name'],
+    ['validation_failed', 'request: Field required', 'password'],
+  ])('puts %s, "%s", on the %s field', async (code, message, field) => {
+    serve(refusal(422, code, message));
+    const error = await serverSession()
+      .createFirstAccount('Ada', ADA.email, 'x', CODE)
+      .catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(FieldError);
+    expect(error).toMatchObject({ field, message });
+  });
+
+  it('keeps a refusal about no field as a ServerError', async () => {
+    serve(refusal(409, 'setup_done', 'This server is already set up. Sign in instead.'));
+    const error = await serverSession()
+      .createFirstAccount('Ada', ADA.email, 'x', CODE)
+      .catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(ServerError);
+    expect(error).toMatchObject({ code: 'setup_done' });
   });
 });
 
