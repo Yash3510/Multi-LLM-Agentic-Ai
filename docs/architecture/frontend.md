@@ -1741,6 +1741,41 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** WP-UI-06, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 500 changed lines with its tests, docs and log, over the planned 400.
 
+### WP-UI-15, part 4: the sign-up switch
+
+**Built** on `wp/WP-UI-15-sign-up-switch`, with no pull request, stacked on `wp/WP-UI-15-access-on-server`. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** an Admin turns sign-up on and off with the New Sign Ups switch in Settings, under Admin, Authentication, and it is the server's switch ([ADR-0048](../adr/0048-managing-accounts.md), point 5).
+
+**Interface:**
+
+- `serverAdminSettings(fake)` in `server.ts` gives `getAdminSettings` and `saveAdminSettings` over the fake source's two; a dev build takes both from it.
+- The Authentication panel says so when the server's own setting keeps sign-up off: "Sign-up is off on this server (FOURCE_SIGNUP=off), whatever this switch says."
+- An admin settings panel that can't be read or saved shows the server's message as an error toast.
+
+**Inputs and outputs:**
+
+- Reading the `authentication` panel sends `GET /api/admin/settings` and answers the stand-in values with `ENABLE_SIGNUP` (`signup` is `approval`) and `SERVER_SIGNUP` (`server_signup`) laid over them.
+- Saving it sends `PATCH /api/admin/settings` with `signup`, `approval` or `off`, and the CSRF header, then keeps the panel's other values in the fake source, without `ENABLE_SIGNUP` or `SERVER_SIGNUP`. A refused change keeps nothing. Values that don't name the switch leave it as it is.
+- Every other panel goes straight to the fake source, with no request.
+- A demo build keeps the fake source, which never sets `SERVER_SIGNUP`, so it shows no note.
+- The panel's Default User Role stays stand-in: on the server a new sign-up always waits for approval, whatever it says.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the panel merges `signup` and `server_signup`; another panel makes no request; a save sends the switch with the CSRF header and keeps the rest; a refused save keeps nothing); `source.test.ts` (a dev build reads the switch from the server); `admin-panel.test.ts` (the note follows `SERVER_SIGNUP`; a refused read and save toast).
+- Playwright (`e2e/first-run.spec.ts`, against a real server): the first Admin turns New Sign Ups off and the sign-in page stops offering an account; on again, it offers one.
+
+**Ledger:** nothing new; the server records a changed switch. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/` (`admin-panels.ts`, `components/AdminPanel.svelte` and its test) and `apps/web/e2e/first-run.spec.ts`.
+
+**Docs:** this page, the web data contract, the design system, api.md, `apps/web/README.md`, `state.md` and a work-log entry.
+
+**Out of scope:** the panel's other values, which stay on stand-in data; importing an admin config, which doesn't change the server's switch; a session ending while the panel is open (WP-UI-06, part 5); translating the panel.
+
+**Depends on:** WP-UI-15, part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, planned at about 330 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
