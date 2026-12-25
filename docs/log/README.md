@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [apps/web: the sign-up switch](2026/12/2026-12-26-wp-wp-ui-15-sign-up-switch.md) | WP-UI-15 (part 4) |
 | 2026-12-25 | [apps/web: access roles and approval on the server](2026/12/2026-12-25-wp-wp-ui-15-access-on-server.md) | WP-UI-15 (part 3) |
 | 2026-12-25 | [apps/web: sign-up on the server](2026/12/2026-12-25-wp-wp-ui-06-sign-up.md) | WP-UI-06 (part 4) |
 | 2026-12-25 | [apps/web: first-run setup on the server](2026/12/2026-12-25-wp-wp-ui-06-first-run.md) | WP-UI-06 (part 3) |
