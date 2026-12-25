@@ -1,5 +1,7 @@
+import logging
 import socket
 import threading
+from collections.abc import AsyncIterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import anyio
@@ -174,3 +176,47 @@ async def test_a_model_still_loading_at_the_deadline_is_unavailable() -> None:
     with pytest.raises(ModelUnavailable) as refused:
         await post(link, seconds=0.05)
     assert refused.value.reason == "loading"
+
+
+class Endless(httpx.AsyncByteStream):
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while True:
+            yield b"data: more\n\n"
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+async def test_leaving_early_closes_the_answer_so_the_server_stops_writing() -> None:
+    stream = Endless()
+    link, _ = scripted(httpx.Response(200, stream=stream))
+    deadline = anyio.current_time() + 5
+    async with link.open(f"{BASE}/chat/completions", BODY, kind="vllm", deadline=deadline) as body:
+        async for _ in body:
+            break
+    assert stream.closed
+
+
+async def test_a_body_that_cannot_be_decoded_is_unreadable() -> None:
+    gzip = {"Content-Encoding": "gzip"}
+    link, _ = scripted(httpx.Response(200, headers=gzip, stream=httpx.ByteStream(b"plain")))
+    with pytest.raises(ModelFailed) as failed:
+        await post(link)
+    assert failed.value.reason == "unreadable"
+
+
+async def test_no_text_from_the_transport_reaches_the_error_or_the_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    broken = httpx.RemoteProtocolError("illegal status line: b'PRIVATE-MARKER not http'")
+    link, _ = scripted(broken)
+    with pytest.raises(ModelFailed) as failed:
+        await post(link)
+    error = failed.value
+    assert (error.reason, error.__cause__, error.__suppress_context__) == ("broken", None, True)
+    assert "PRIVATE-MARKER" not in str(error) + caplog.text
+    assert "models.test" not in caplog.text and KEY not in caplog.text
