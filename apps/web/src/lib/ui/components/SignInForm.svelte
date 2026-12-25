@@ -230,6 +230,10 @@
     line-height: 1.625;
   }
 
+  :global([data-theme='dark']) .sub {
+    color: var(--color-gray-400);
+  }
+
   .fields {
     display: flex;
     flex-direction: column;
