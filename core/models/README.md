@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server and the readers of its answers and refusals. Nothing uses that client yet, so no call reaches a server, returns a result or ends with one of these errors.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds and the search that finds a server's kind. Only that search uses the client, and nothing runs the search yet, so no call reaches a server, returns a result or ends with one of these errors.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -61,6 +61,29 @@ Leaving the answer early closes it, so the server stops writing. Each of those t
 | Anything else | `ModelFailed` (`error_event` at status 200, else `failed`) |
 
 A phrase is looked for anywhere in the text, so a server that quotes the request in its refusal can have it classed by the quoted words: a bad request quoting "does not exist" reads as `not_served`. The server's text is matched and never copied into the error. From a context refusal only the token counts are kept, each when the text gives it in at most 10 digits and no more than 2147483647. A `Retry-After` is read as seconds only when it is one digit from 0 to 5.
+
+## Server kinds
+
+`profiles.py` is internal to the package. `PROFILES` holds what differs between the servers, one row of data for each `ServerKind`, for the requests and checks that are to be built on it:
+
+| Kind | Top-k, min-p and the repetition penalty go as | Thinking is switched off with | Image types | Checks after an answer |
+| --- | --- | --- | --- | --- |
+| `llamacpp` | `top_k`, `min_p`, `repeat_penalty` | `chat_template_kwargs.enable_thinking: false` and `reasoning_effort: "none"` | PNG, JPEG, WebP, GIF | shift |
+| `ollama` | `top_k`, `min_p`, `repeat_penalty` | `think: false` | PNG, JPEG, WebP | shift |
+| `vllm` | `top_k`, `min_p`, `repetition_penalty` | the same two as `llamacpp` | PNG, JPEG | none |
+| `lmstudio` | `top_k`, no name for min-p, `repeat_penalty` | `reasoning_effort: "none"` | PNG, JPEG | floor, shift |
+| `generic` | no names | nothing | PNG, JPEG | floor, shift |
+
+A setting with no name is not to be sent. The floor and shift checks are for the kinds whose server can cut a prompt, or shift its context, without refusing; neither check is made yet.
+
+`detect` finds the kind with GET requests only, in this order, where `<base>` is the server's URL and `<root>` the same without a trailing `/v1`:
+
+1. `<base>/models`: a list of at least one model, every one owned by `llamacpp`, with a top-level `models` array or a `status` on every model, is `llamacpp`. Every one owned by `vllm` with `max_model_len`, and a `version` from `<root>/version`, is `vllm`.
+2. A `version` from `<root>/api/version` and exactly `Ollama is running` from `<root>/` is `ollama`.
+3. `<root>/api/v1/models` listing models that all carry `key` and `loaded_instances` is `lmstudio`.
+4. Anything else is `generic`.
+
+With the kind it says whether to keep it: always, except a `generic` whose `<base>/models` listed no model. An error the client raises for one of these GETs ends the search: a refused key, no server or a server error as `ModelUnavailable`, an answer that can't be read as `ModelFailed`. llama.cpp loading its model is waited out until the deadline.
 
 ## Tests
 
