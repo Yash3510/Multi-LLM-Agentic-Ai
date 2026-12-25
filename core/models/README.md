@@ -27,7 +27,7 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 - Lines may end in LF, CRLF or CR, also split between two reads. A line over 1 MiB or a body over 64 MiB is `ModelFailed` (`too_large`).
 - Server-sent events: the data lines of one event are joined, an `event: error` is marked, and a comment line (a keep-alive) is reported apart from the events.
-- JSON lines, as Ollama's own API streams: one object per line, blank lines skipped. A line that is no JSON object, holds NaN or Infinity, or is nested too deep to read is `ModelFailed` (`unreadable`).
+- JSON lines, as Ollama's own API streams: one object per line, blank lines skipped. A line that is no JSON object, holds a `NaN`, `Infinity` or `-Infinity` literal, or is nested too deep to read is `ModelFailed` (`unreadable`).
 - Thinking written into the answer: a `<think>` block at the very start (whitespace before it allowed) is taken out, also when a tag arrives in pieces, with the blank space after it. A block never closed is all thinking, except that an answer of nothing but the opening tag stays as text. A later `<think>` is left alone. An answer in which `</think>` comes first (the server's template opened the block) is thinking up to that tag when the whole answer is held; passed on as it comes, it stays as it is and `late_close` says so.
 
 ## Tests
