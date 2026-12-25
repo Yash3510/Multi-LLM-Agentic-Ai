@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-19
+updated: 2026-12-25
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,19 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-25 | [Accounts, part 1: the setup code on the console](2026/12/2026-12-25-wp-wp-id-02-setup-console-adr.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: taking over a waiting account](2026/12/2026-12-25-wp-wp-id-02-takeover.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the sign-up switch](2026/12/2026-12-25-wp-wp-id-02-signup-switch.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: approving from the command line](2026/12/2026-12-25-wp-wp-id-02-approve-user.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: role changes](2026/12/2026-12-25-wp-wp-id-02-set-roles.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the people list](2026/12/2026-12-25-wp-wp-id-02-people-list.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the role guard](2026/12/2026-12-25-wp-wp-id-02-role-guard.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: the setup endpoint](2026/12/2026-12-24-wp-wp-id-02-setup-endpoint.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: the sign-up endpoint](2026/12/2026-12-24-wp-wp-id-02-signup-endpoint.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: sign-up with approval](2026/12/2026-12-24-wp-wp-id-02-signup.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: setting up a fresh server](2026/12/2026-12-24-wp-wp-id-02-setup.md) | WP-ID-02 (part 1) |
+| 2026-12-23 | [Accounts, part 1: the setup code and the organisation lock](2026/12/2026-12-23-wp-wp-id-02-setup-code-and-lock.md) | WP-ID-02 (part 1) |
+| 2026-12-23 | [Accounts, part 1: the last sign-in time](2026/12/2026-12-23-wp-wp-id-02-last-signin.md) | WP-ID-02 (part 1) |
 | 2026-12-19 | [apps/web: the workspace loses its knowledge](2026/12/2026-12-19-wp-wp-ui-09-remove-workspace-knowledge.md) | WP-UI-09 (part 5) |
 | 2026-12-19 | [apps/web: uploads into a collection](2026/12/2026-12-19-wp-wp-ui-09-uploads.md) | WP-UI-09 (part 4) |
 | 2026-12-19 | [apps/web: a collection's page](2026/12/2026-12-19-wp-wp-ui-09-collection-page.md) | WP-UI-09 (part 3) |

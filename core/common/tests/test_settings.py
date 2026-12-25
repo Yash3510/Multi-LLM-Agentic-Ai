@@ -110,6 +110,16 @@ def test_the_sign_in_limit_is_a_positive_number_of_attempts_a_minute(
         Settings()
 
 
+def test_sign_up_waits_for_approval_unless_it_is_off(env: pytest.MonkeyPatch) -> None:
+    assert Settings().signup == "approval"
+    env.setenv("FOURCE_SIGNUP", "off")
+    assert Settings().signup == "off"
+    for refused in ("open", "OFF", ""):
+        env.setenv("FOURCE_SIGNUP", refused)
+        with pytest.raises(ValidationError):
+            Settings()
+
+
 def test_storage_defaults(env: pytest.MonkeyPatch) -> None:
     settings = Settings()
     assert (settings.storage, settings.storage_max_file_mb) == ("local", 512)

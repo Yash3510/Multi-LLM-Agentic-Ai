@@ -2,7 +2,8 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
-    """What a person may do (master plan §7.3). Packs map their own role names onto these."""
+    """What a person may do (master plan §7.3, Skill Approver from §7.27). Packs map their own
+    role names onto these."""
 
     ADMIN = "Admin"
     AUTHOR = "Author"
@@ -11,3 +12,4 @@ class Role(StrEnum):
     AUDITOR = "Auditor"
     PACK_AUTHOR = "Pack Author"
     PACK_APPROVER = "Pack Approver"
+    SKILL_APPROVER = "Skill Approver"

@@ -35,6 +35,7 @@ LOCK_DURATION = timedelta(minutes=15)
 _WRONG = "The email or password is wrong."
 _LOCKED = "Too many failed sign-ins. Try again in 15 minutes."
 _SIGN_IN_AGAIN = "Sign in again."
+_TAKEN = "A user with that email already exists."
 _UNKNOWN_EMAIL_CONTEXT = b"4ce-ledger-unknown-email-v1"
 _CLIENT_ADDRESS_CONTEXT = b"4ce-ledger-client-address-v1"
 
@@ -58,17 +59,18 @@ def unknown_email_digest(email: str, secret: str) -> str:
     from the secret for this one purpose, so the token-signing secret is never used directly.
     Rotating `FOURCE_SECRET_KEY` means digests written earlier can no longer be confirmed.
     """
-    return _keyed_digest(normalise_email(email), secret, _UNKNOWN_EMAIL_CONTEXT)
+    return keyed_digest(normalise_email(email), secret, _UNKNOWN_EMAIL_CONTEXT)
 
 
 def client_address_digest(address: str, secret: str) -> str:
-    """The keyed hash the ledger keeps of a throttled client address (ADR-0026): an address is
-    personal data and the ledger can never be erased. Derived like unknown_email_digest, with
-    a key of its own, so the two kinds of digest can never be matched with each other."""
-    return _keyed_digest(address, secret, _CLIENT_ADDRESS_CONTEXT)
+    """The keyed hash the ledger keeps of a client address: in a throttled sign-in's entry
+    (ADR-0026), and in a refused setup's or sign-up's (ADR-0048). An address is personal data
+    and the ledger can never be erased. Derived like unknown_email_digest, with a key of its
+    own, so the two kinds of digest can never be matched with each other."""
+    return keyed_digest(address, secret, _CLIENT_ADDRESS_CONTEXT)
 
 
-def _keyed_digest(text: str, secret: str, context: bytes) -> str:
+def keyed_digest(text: str, secret: str, context: bytes) -> str:
     key = hmac.new(secret.encode("utf-8"), context, hashlib.sha256).digest()
     return hmac.new(key, text.encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()
 
@@ -85,6 +87,26 @@ def _storable(text: str) -> bool:
     return True
 
 
+async def user_by_email(session: AsyncSession, email: str) -> User | None:
+    """The user of the session's organisation with this email, matched as sign-in matches
+    it (trimmed, lower-cased); None for text no stored email can be."""
+    address = normalise_email(email)
+    if not _storable(address):
+        return None
+    return await session.scalar(select(User).where(User.email == address))
+
+
+def check_display_name(display_name: str) -> None:
+    if len(display_name) > DISPLAY_NAME_LENGTH or not _storable(display_name):
+        raise InvalidDisplayName(
+            f"A display name is plain text of up to {DISPLAY_NAME_LENGTH} characters."
+        )
+
+
+async def _email_taken(session: AsyncSession, address: str) -> bool:
+    return await session.scalar(select(User.id).where(User.email == address)) is not None
+
+
 async def create_user(
     session: AsyncSession,
     *,
@@ -92,18 +114,22 @@ async def create_user(
     password: str,
     roles: Iterable[Role | str],
     display_name: str = "",
+    actor: str | None = SYSTEM,
+    via: str | None = None,
 ) -> User:
+    """Adds a user and writes identity.user.create. `actor` is who the entry names: `system`
+    by default, or None for the new user themselves (setup and sign-up). `via`, when given, is
+    kept as the ref `via`. An email another insert took after the check (two sign-ups at once)
+    rolls the session back and raises EmailTaken, so call it in a session that holds nothing
+    else that must survive."""
     address = normalise_email(email)
     local, _, domain = address.partition("@")
     if not local or "." not in domain or len(address) > EMAIL_LENGTH or not _storable(address):
         raise InvalidEmail("That doesn't look like an email address.")
-    if len(display_name) > DISPLAY_NAME_LENGTH or not _storable(display_name):
-        raise InvalidDisplayName(
-            f"A display name is plain text of up to {DISPLAY_NAME_LENGTH} characters."
-        )
+    check_display_name(display_name)
     granted = [Role(role).value for role in roles]
-    if await session.scalar(select(User.id).where(User.email == address)) is not None:
-        raise EmailTaken("A user with that email already exists.")
+    if await _email_taken(session, address):
+        raise EmailTaken(_TAKEN)
     user = User(
         email=address,
         display_name=display_name,
@@ -114,10 +140,26 @@ async def create_user(
         locked_until=None,
     )
     session.add(user)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        if not await _email_taken(session, address):
+            raise  # some other clash, not the email
+        raise EmailTaken(_TAKEN) from None
     refs = {"user": str(user.id), "roles": ",".join(granted)}
-    await append(session, EntryType.USER_CREATE, actor=SYSTEM, refs=refs)
+    if via is not None:
+        refs["via"] = via
+    who = user_actor(user.id) if actor is None else actor
+    await append(session, EntryType.USER_CREATE, actor=who, refs=refs)
     return user
+
+
+async def list_users(session: AsyncSession) -> list[User]:
+    """Everyone in the session's organisation, active or not, by email. Sorted here rather
+    than by the database, so SQLite and PostgreSQL give the same order whatever their
+    collation."""
+    return sorted(await session.scalars(select(User)), key=lambda user: user.email)
 
 
 async def _count_failure(session: AsyncSession, user: User, current: datetime) -> bool:
@@ -193,8 +235,23 @@ async def sign_in(
     user.failed_signins = 0
     user.locked_until = None
     if needs_rehash(user.password_hash):
-        user.password_hash = rehash(password)
-    token = issue_token(user_id=user.id, org_id=user.org_id, secret=secret, ttl=ttl)
+        # Written only while the stored hash is still the one just checked, so a takeover that
+        # changed the password meanwhile is not undone (ADR-0048, point 11).
+        newer = update(User).where(User.id == user.id, User.password_hash == user.password_hash)
+        await session.execute(newer.values(password_hash=rehash(password)))
+    return await start_session(session, user, secret=secret, ttl=ttl)
+
+
+async def start_session(
+    session: AsyncSession, user: User, *, secret: str, ttl: timedelta
+) -> SignedIn:
+    """Signs a user in without checking a password: the end of every sign-in, and how setup
+    and sign-up sign in the person who just made their account. Issues the token, sets
+    `last_signin_at` and writes identity.signin.success."""
+    token = issue_token(
+        user_id=user.id, org_id=user.org_id, version=user.token_version, secret=secret, ttl=ttl
+    )
+    user.last_signin_at = now()
     refs = {"user": str(user.id), "token": str(token.payload.token_id)}
     await append(session, EntryType.SIGNIN_SUCCESS, actor=user_actor(user.id), refs=refs)
     return SignedIn(user=user, token=token)
@@ -219,11 +276,14 @@ async def _is_revoked(session: AsyncSession, token_id: uuid.UUID) -> bool:
 
 
 async def authenticate(session: AsyncSession, payload: TokenPayload) -> User:
-    """The active user a valid, unrevoked token belongs to; otherwise NotAuthenticated."""
+    """The active user a valid, unrevoked token of the user's current token version belongs to;
+    otherwise NotAuthenticated."""
     if await _is_revoked(session, payload.token_id):
         raise NotAuthenticated(_SIGN_IN_AGAIN)
     user = await session.get(User, payload.user_id)
     if user is None or not user.is_active or user.org_id != payload.org_id:
+        raise NotAuthenticated(_SIGN_IN_AGAIN)
+    if user.token_version != payload.version:  # issued before the account's sessions were ended
         raise NotAuthenticated(_SIGN_IN_AGAIN)
     return user
 
