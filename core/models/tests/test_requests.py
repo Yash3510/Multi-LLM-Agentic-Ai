@@ -50,6 +50,7 @@ def test_a_request_within_every_limit_is_kept() -> None:
         {"temperature": -0.1},
         {"temperature": 2.1},
         {"temperature": float("nan")},
+        {"temperature": True},
         {"top_p": 0.0},
         {"top_p": 1.1},
         {"top_k": 0},

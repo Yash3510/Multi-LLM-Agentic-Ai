@@ -23,6 +23,11 @@ def test_a_message_has_a_known_role_and_some_content(
         Message(cast(Role, role), text, images)
 
 
+def test_a_user_message_may_be_images_alone() -> None:
+    image = Image("image/png", PNG)
+    assert Message("user", "", (image,)).images == (image,)
+
+
 @pytest.mark.parametrize(
     ("media_type", "data"),
     [
