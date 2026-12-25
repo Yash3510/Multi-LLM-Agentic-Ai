@@ -1196,6 +1196,73 @@ async def test_the_app_role_cannot_reach_another_organisations_settings(
         connection.rollback()
 
 
+async def switched_while_locked(
+    postgres: tuple[str, str], org: uuid.UUID, client: httpx.AsyncClient, statement: str
+) -> tuple[httpx.Response, int, list[str]]:
+    """Ada, an Admin, turns sign-up off while another transaction holds the organisation lock
+    and runs `statement`; once her change is seen waiting, that transaction commits. Gives
+    back her answer, the rows of settings and the actors of every config.change."""
+    database = Database(postgres[1])
+
+    async def a_lock_waits() -> bool:
+        async with database.session() as session:
+            waiting = text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+            return (await session.execute(waiting)).scalar_one() > 0
+
+    try:
+        async with database.org_session(org) as session:
+            await create_user(
+                session, email="ada@example.com", password=PASSWORD, roles=[Role.ADMIN]
+            )
+        body = {"email": "ada@example.com", "password": PASSWORD}
+        assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        async with database.org_session(org) as holder:
+            await lock_org(holder)
+            await holder.execute(text(statement), {"id": new_id(), "org": org})
+            racing = asyncio.create_task(
+                client.patch("/api/admin/settings", json={"signup": "off"}, headers=headers)
+            )
+            async with asyncio.timeout(10):
+                while not racing.done() and not await a_lock_waits():
+                    await asyncio.sleep(0.05)
+        answer = await racing
+        async with database.org_session(org) as session:
+            rows = (await session.execute(text("SELECT count(*) FROM org_settings"))).scalar_one()
+            changes = [
+                entry.actor
+                async for entry in read_entries(session)
+                if entry.type == EntryType.CONFIG_CHANGE
+            ]
+    finally:
+        await database.dispose()
+    return answer, rows, changes
+
+
+async def test_a_switch_change_waits_for_one_made_meanwhile_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    """The other transaction turns sign-up off first, so Ada's change finds it off already and
+    records nothing: one row of settings, and no second write racing the first."""
+    statement = (
+        "INSERT INTO org_settings (id, org_id, created_at, signup) VALUES (:id, :org, now(), 'off')"
+    )
+    answer, rows, changes = await switched_while_locked(postgres, users[0], pg_client, statement)
+    assert (answer.status_code, answer.json()["signup"]) == (200, "off")
+    assert (rows, changes) == (1, [])
+
+
+async def test_an_admin_who_loses_the_role_meanwhile_cannot_change_the_switch_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    """The other transaction makes Ada a Viewer, so once her change has the lock she is no
+    longer an Admin, and it is refused."""
+    statement = "UPDATE users SET roles = '[\"Viewer\"]' WHERE email = 'ada@example.com'"
+    answer, rows, changes = await switched_while_locked(postgres, users[0], pg_client, statement)
+    assert (answer.status_code, answer.json()["error"]["code"]) == (403, "forbidden")
+    assert (rows, changes) == (0, [])
+
+
 def test_the_last_sign_in_time_leaves_the_users_table_as_it_was(postgres: tuple[str, str]) -> None:
     owner, _ = postgres
     upgrade(owner)
