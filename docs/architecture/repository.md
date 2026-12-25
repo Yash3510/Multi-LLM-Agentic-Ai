@@ -214,6 +214,7 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | `just secrets` | gitleaks over the branch's whole history |
 | `just dev` | Bring the database up to date and run the server with live reload (SQLite unless `.env` says PostgreSQL). Behind a proxy, run `fource-server serve --forwarded-allow-ips <proxy address>` instead ([API](api.md#running-it)); the proxy must set `X-Forwarded-For`, and the list is never `*`, `0.0.0.0/0` or `::/0` |
 | `just migrate` | Bring the database schema up to date |
+| `just setup-code` | Print the setup code a browser needs to make the first account, while the server has none |
 | `just create-user <email> --role <role>` | Add a user; asks for the password |
 | `just approve-user <email> --role <role>` | Set an account's roles: approve a sign-up, or change anyone's. `just` passes arguments on unquoted, so a role of two words needs a second pair of quotes here and in `create-user`: `--role "'Skill Approver'"` |
 | `just worker` | Run queued jobs; `--once` for the due ones |

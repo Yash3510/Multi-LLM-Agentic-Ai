@@ -102,6 +102,10 @@ create-user *args:
 approve-user *args:
     uv run fource-server approve-user {{args}}
 
+# The setup code a browser enters to make the first account, while the server has none
+setup-code:
+    uv run fource-server setup-code
+
 # The evidence ledger: just ledger keygen | checkpoint | verify (docs/architecture/ledger.md)
 ledger *args:
     uv run fource-server ledger {{args}}
