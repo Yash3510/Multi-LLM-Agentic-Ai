@@ -60,12 +60,18 @@
   }
   let notice = $state('');
 
+  // Reading and saving can reach a server, which says why it refused.
+  const refused = (error: unknown) => {
+    toast(error instanceof Error ? error.message : String(error), 'error');
+  };
+
   $effect(() => {
     const current = panel;
     values = undefined;
     void source
       .getAdminSettings(current.id)
-      .then((stored) => (values = { ...panelDefaults(current), ...stored }));
+      .then((stored) => (values = { ...panelDefaults(current), ...stored }))
+      .catch(refused);
   });
 
   const options = (item: Item) => [...(item.options ?? []), ...(choices[item.key ?? ''] ?? [])];
@@ -77,7 +83,12 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     if (!values) return;
-    await source.saveAdminSettings(panel.id, $state.snapshot(values));
+    try {
+      await source.saveAdminSettings(panel.id, $state.snapshot(values));
+    } catch (error) {
+      refused(error);
+      return;
+    }
     toast('Settings saved successfully!');
   }
 </script>

@@ -245,6 +245,12 @@ export const PANELS = {
             start: '',
           },
           sw('ENABLE_SIGNUP', 'New Sign Ups', 'Allow new users to create accounts.'),
+          {
+            kind: 'info',
+            label: 'Sign-up is off on this server (FOURCE_SIGNUP=off), whatever this switch says.',
+            // Only the server says so (server.ts): a demo build has no server setting.
+            showIf: (values) => values.SERVER_SIGNUP === 'off',
+          },
           sw(
             'ENABLE_API_KEYS',
             'API Keys',
