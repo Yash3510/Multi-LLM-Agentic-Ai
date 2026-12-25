@@ -33,8 +33,8 @@ once in your clone, then `git lfs pull`.
 
 ## Builds and the 4CE server
 
-Sign-in, the session and sign-out come from the 4CE server; every other screen is still stand-in
-data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)).
+First-run setup, sign-up, sign-in, the session and sign-out come from the 4CE server; every other
+screen is still stand-in data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)).
 
 - **`npm run dev`** sends `/api` to `http://127.0.0.1:8000`, where `just dev` runs the server.
   Add a user once with `just create-user you@example.com --role Admin`. `API_TARGET` names

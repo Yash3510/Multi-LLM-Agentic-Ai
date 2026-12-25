@@ -67,7 +67,7 @@ apps/web/
 
 ## Running the backend locally
 
-Sign-in, the session and sign-out come from the server in a dev build, so `npm run dev` needs it running:
+First-run setup, sign-up, sign-in, the session and sign-out come from the server in a dev build, so `npm run dev` needs it running:
 
 ```
 just setup                                     # once: Python, packages, git hooks, a .env with fresh secrets
@@ -80,7 +80,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### The browser tests' servers
 
-`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, waiting-page and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
+`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
 
 The second server is test set-up only, with no app code, added on `wp/WP-UI-06-first-run-e2e` for Pranay (R3) to review.
 
@@ -111,7 +111,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - `currentUser()` sends `GET /api/auth/session`: the person on 200, `undefined` on 401 or when no 4CE answer comes back.
 - `signOut()` sends `POST /api/auth/signout` with `X-CSRF-Token` set to the `fource_csrf` cookie's current value. 204 and 401 both mean signed out.
 - An error answer, `{"error": {"code", "message"}}`, becomes a `ServerError` that carries the server's message. Anything else (no answer, or a status without that envelope, such as the dev proxy's 500 while the server is down) becomes `unreachable`: "Can't reach the 4CE server. Check that it's running, then try again."
-- `setupStatus()` answers `{ firstAccount: false }`; `signUp` and `createFirstAccount` refuse, because accounts are made with `fource-server create-user` ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server) connects first-run setup).
+- `setupStatus()` answers `{ firstAccount: false }`; `signUp` and `createFirstAccount` refuse, because accounts are made with `fource-server create-user` ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server) connects first-run setup, [part 4](#wp-ui-06-part-4-sign-up-on-the-server) sign-up).
 - When sign-out fails, the shell shows the message as an error toast and stays where it is.
 
 **Acceptance tests:**
@@ -1644,7 +1644,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Inputs and outputs:**
 
-- `setupStatus()` sends `GET /api/setup` and answers `{ firstAccount }` from its `first_account`.
+- `setupStatus()` sends `GET /api/setup` and answers `{ firstAccount }` from its `first_account` ([part 4](#wp-ui-06-part-4-sign-up-on-the-server) adds `signUp`).
 - `createFirstAccount` sends `POST /api/setup` with `code`, `email`, `password` and `name`, and answers the person, an Admin, signed in. The code and the password go into that body only.
 - A refusal about one field is a `FieldError` naming it: `setup_code_wrong` is the code's; `invalid_email` and `email_taken` the email's; `weak_password` the password's. `validation_failed` goes to the field its message starts with (`code: `, `name: `, `email: ` or `password: `), the display name's own message to the name, and anything else to the password. Every other refusal stays a `ServerError`.
 - A blank code says "Enter the setup code." and nothing is sent.
@@ -1685,6 +1685,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - A refusal about one field is a `FieldError` naming it, by the same table as first-run setup ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server)): `email_taken` is the email's.
 - `signup_closed` (sign-up turned off since the page asked) goes back to sign-in and withdraws the offer; `setup_needed` turns to the first-account form. Both keep the server's message showing.
 - Switching between sign-in and sign-up by the link clears the last message, which was about the other form.
+- In dark, the link to the other form and the question before it take light inks, so both can be read.
 - A demo build doesn't change: the fake source answers `signUp: false`.
 
 **Acceptance tests:**
@@ -1694,13 +1695,13 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Ledger:** nothing new; the server records the account and a refused sign-up. **Neutrality:** no sector terms.
 
-**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `fake.ts` and tests), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test), `apps/web/e2e/sign-up.spec.ts` and `apps/web/playwright.config.ts`.
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `fake.ts` and tests; the comments in `source.ts` and `index.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test), `apps/web/e2e/sign-up.spec.ts` and `apps/web/playwright.config.ts`.
 
 **Docs:** this page, the web data contract, web-screens.md, the design system, api.md and a work-log entry.
 
 **Out of scope:** approving an account in the web app (WP-UI-15, part 3); the Admin's sign-up switch (WP-UI-15, part 4); the return path and session expiry (part 5); translating the sign-in card.
 
-**Depends on:** part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 320 changed lines.
+**Depends on:** part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 450 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 

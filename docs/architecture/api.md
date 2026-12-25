@@ -165,14 +165,14 @@ What a client and an operator should know about accounts ([ADR-0048](../adr/0048
 
 ## Connecting the web app
 
-The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn`, `signOut`, `setupStatus` and `createFirstAccount` from the server today; `signUp` refuses there, and the users screens, with the access roles of [WP-UI-15](frontend.md#wp-ui-15-part-1-users-and-their-access-roles), run on stand-in data. For accounts:
+The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn`, `signOut`, `setupStatus`, `createFirstAccount` and `signUp` from the server today; the users screens, with the access roles of [WP-UI-15](frontend.md#wp-ui-15-part-1-users-and-their-access-roles), run on stand-in data. For accounts:
 
 | `DataSource` call | Endpoint and what differs |
 | --- | --- |
 | `currentUser`, `signIn`, `signOut` | `GET /api/auth/session`, `POST /api/auth/signin` and `POST /api/auth/signout`: connected |
-| `setupStatus()` | `GET /api/setup`: `first_account`, connected. Its `sign_up` says whether to show the sign-up link, which the call doesn't carry yet |
+| `setupStatus()` | `GET /api/setup`: `first_account`, and `sign_up`, which says whether to show the sign-up link: connected |
 | `createFirstAccount(name, email, password, code)` | `POST /api/setup`, with the [setup code](identity.md#the-setup-code) the first-run form asks for: connected |
-| `signUp(name, email, password)` | `POST /api/auth/signup` |
+| `signUp(name, email, password)` | `POST /api/auth/signup`: connected |
 | `listUsers()`, `listAccess()` | `GET /api/admin/users`, the signed-in Admin first. The server has no groups, avatar or last-activity time, and `last_signin_at` is null until the person's first sign-in |
 | `setAccessRoles(id, roles)` | `PATCH /api/admin/users/{id}` with `roles`. It answers with the person, not the number of the ledger entry |
 | `setLocked`, `addUser`, `updateUser`, `deleteUser`, `restoreUser` | no endpoint yet |
