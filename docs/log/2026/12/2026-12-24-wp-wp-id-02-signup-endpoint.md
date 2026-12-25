@@ -3,7 +3,7 @@ title: "Accounts, part 1: the sign-up endpoint"
 type: log
 status: implemented
 owner: R1
-updated: 2026-12-24
+updated: 2026-12-25
 date: 2026-12-24
 branch: wp/WP-ID-02-signup-endpoint
 pr: null
@@ -21,7 +21,7 @@ tags: [4ce, log, identity, security]
 - **Refusals:** 403 `signup_closed`; 409 `setup_needed` and `email_taken`; 422 `weak_password`, `invalid_email` and `validation_failed`; 429 `rate_limited`; 503 `rate_limit_unavailable` and `setup_incomplete`. The contract declares 403, 409, 422, 429 and 503 for the route.
 - **One path for both forms:** sign-in and sign-up run through `run_sign_in`: the attempt counted against the client address, the form's action in an organisation session, then the cookies and the answer. So a database that isn't set up, or not migrated as far as this version needs, answers both with 503 `setup_incomplete`.
 - **One budget per client address:** a sign-up counts against `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` together with the sign-ins from that address (key `signin:<address>`), so switching forms buys no more tries. The attempt that goes over is recorded as `identity.signin.throttled`, as before.
-- **Wording:** each form refuses in its own words when the limit is spent or can't be checked ([ADR-0048](../../../adr/0048-managing-accounts.md), point 10). Sign-in keeps its two messages, which the web app shows; sign-up says "Too many attempts from this address. Try again in a minute." and "Signing up is paused: the server can't check its rate limit. Try again in a minute."
+- **Wording:** over the limit, sign-in, setup (in the next branch) and sign-up all say "Too many attempts from this address. Try again in a minute.", the one wording the owner chose on 2026-12-25; until then sign-in kept its own message. When the limit can't be checked, each form says what is paused ([ADR-0048](../../../adr/0048-managing-accounts.md), point 10): sign-up says "Signing up is paused: the server can't check its rate limit. Try again in a minute."
 
 ## Why
 
@@ -52,9 +52,13 @@ Then `just check` at `66eb9e58`, one recipe at a time, on Windows 11:
 - `web-e2e`: 101 passed in 1.8 min: 49 desktop, 49 tablet, and the `server` project's 3 against this branch's server.
 - `web-lint` and `web-test` ran once for this stack, in the main checkout at `0d542b27`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files; 742 passed in 119 files, and the tools' 21 in 3. This branch changes nothing in `apps/web/` or `tools/`.
 
+After the review (2026-12-25), two changes. A refused sign-up is now tested to keep the keyed hash of its client's address (`eda34164`), which no test checked: the test passed as written, and with the route passing "unknown" for the address it failed. Sign-in now says the over-the-limit message that setup and sign-up say (`cc259124`): the test, changed first, failed, and then `test_api.py` gave 81 passed. The `Refusals` docstring, which names the three forms' wording, is corrected on branch 6 (`bea8f66d`), which last changed it.
+
+`just check` at `cc259124`, one recipe at a time: every step passed (`lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences`, `secrets`, `test` and `web-e2e`); `test` gives 872 passed, 100 deselected (the PostgreSQL, Redis and MinIO tests), and `web-e2e` 101 passed. `web-lint` and `web-test` are as above.
+
 ## Decisions
 
-- [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds the endpoint of point 5, and point 10 for sign-up: one budget per client address with sign-in, and its own words for the two refusals. November's build gave every form one wording, which changed the sign-in messages the web app shows; the review of that build asked to keep them, and point 10 records that.
+- [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds the endpoint of point 5, and point 10 for sign-up: one budget per client address with sign-in, and its own words for the two refusals. November's build gave every form one wording, which changed the sign-in messages the web app shows; the review of that build asked to keep them. Point 10 had proposed that setup and sign-up word their own; on 2026-12-25 the owner chose one wording for all three over the limit, which sign-in now says (`cc259124`).
 - Sign-up shares sign-in's budget rather than having its own, so the per-address limit is one number of tries whichever form is used. Behind a proxy that isn't named, every client shares one count, and a flood of sign-ups blocks everyone's sign-in for a minute, as a flood of sign-ins already does ([live state](../../../architecture/live.md)).
 
 ## Docs updated
@@ -66,6 +70,7 @@ Then `just check` at `66eb9e58`, one recipe at a time, on Windows 11:
 No issues are open for these: as with the earlier entries, they wait for the owner's word.
 
 - The web app doesn't call the endpoint yet; `apps/web` is the web stream's. Its sign-up should post `{"email", "password", "name"}` and show the message of 403 `signup_closed`.
+- The web app's test of its server client (`apps/web/src/lib/data/server.test.ts`), which mocks the server, still quotes sign-in's old over-the-limit message; changing it is the frontend owner's.
 - `GET /api/setup`, which tells the web app whether to offer sign-up, comes with the setup endpoint in the next branch.
 - An Admin can't turn sign-up off from the app yet: `wp/WP-ID-02-signup-switch`, after the people list.
 - Sign-up reveals that an email has an account (`email_taken`), as a lockout does; the budget bounds how fast each address can probe, not how many addresses probe.
