@@ -1807,7 +1807,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Docs:** this page, the web data contract, web-screens.md, api.md, an amendment to [ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md) and a work-log entry.
 
-**Out of scope:** the session banner before a session expires; the no-access and error pages of WP-UI-06; a return path through the verification page's "Sign in" link; a settings dialog left open when its person stops being an Admin, which closes only when they leave the app's screens.
+**Out of scope:** the session banner before a session expires; the no-access and error pages of WP-UI-06; a return path through the verification page's "Sign in" link; closing a settings dialog that is open on an admin panel when its person stops being an Admin on a screen they may still use.
 
 **Depends on:** WP-UI-15, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
 
