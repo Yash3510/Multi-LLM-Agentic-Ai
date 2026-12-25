@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the readers of a server's answer and of its refusals. Nothing in it connects to a server or calls a model yet, so no call returns a result or ends with one of these errors.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server and the readers of its answers and refusals. Nothing uses that client yet, so no call reaches a server, returns a result or ends with one of these errors.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -22,6 +22,20 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 
 A model id is 1 to 200 printable characters with no space at either end. Every check raises `ValueError` with a fixed message. The reprs of requests, messages, images and results leave out text, thinking, images, stop strings and vectors, so one printed into a log carries no content.
 
+## The client
+
+`link.py` is internal to the package and the only module that sends a request to a model server: every list, probe and call is to go through it. It reads no proxy, certificate or credential setting from the environment, follows no redirect, asks for answers uncompressed and sends the key, when one is set, as `Authorization: Bearer`. It has 5 s to connect and no read limit of its own on a request. Importing it keeps the `httpx` and `httpcore` loggers at WARNING, below which they write the server's URL, host and port. An error it raises for a failed connection or an unreadable body carries no HTTP library error as its cause, since that can quote the key or the server's bytes.
+
+A list or a probe is one GET with 2 s to connect. Made for a call, which has a deadline, each wait for the server's data lasts at most what was left of the call's time when the GET was sent; without a deadline, as health is to ask, at most 5 s. 401 or 403 is `ModelUnavailable` (`auth`), no connection or a time-out `unreachable`, any other 5xx `unavailable`; llama.cpp saying its model is loading is asked again once a second until the deadline, and without one is `loading` at once. Any other answer is given back with its status. A body over 64 MiB is `ModelFailed` (`too_large`), one that can't be decoded `unreadable`, a broken connection `broken`.
+
+A request is a POST of JSON, and its answer is given as it arrives once its status is 200. Only what is safe to send again is sent again, and only before any answer:
+
+- A refused or timed-out connection, a busy server (429, 503) and llama.cpp's full context pool are tried twice more, after 0.5 s and 1 s, or after the `Retry-After` the answer gives. A pause that would pass the deadline is not taken: the last error is raised instead.
+- While llama.cpp says its model is loading, its list is asked for once a second, then the request is sent once more. Still loading at the deadline is `ModelUnavailable` (`loading`), and a list request that fails ends the call with its own error.
+- Any other refusal is classed as below, from the first 64 KiB of its text, and not sent again. A connection that breaks after the request left is `ModelFailed` (`broken`), also while the answer arrives; an answer that can't be decoded is `unreadable`.
+
+Leaving the answer early closes it, so the server stops writing. Each of those two further tries writes one INFO line to `fource.models` with the reason and the attempt's number.
+
 ## Reading answers
 
 `streams.py` is internal to the package: what the adapters are to read every answer with.
@@ -33,7 +47,7 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 ## Reading refusals
 
-`link.py` is internal to the package: what a server's refusal means, from its status, its text (in any case of letters) and its kind. Status 200 stands for an error inside an answer that had begun. The first line that fits decides:
+`link.py` also says what a server's refusal means, from its status, its text (in any case of letters) and its kind. Status 200 stands for an error inside an answer that had begun. The first line that fits decides:
 
 | The refusal | The error (`reason`) |
 | --- | --- |
@@ -54,4 +68,4 @@ A phrase is looked for anywhere in the text, so a server that quotes the request
 uv run pytest core/models
 ```
 
-No test calls a real model.
+No test calls a real model; the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
