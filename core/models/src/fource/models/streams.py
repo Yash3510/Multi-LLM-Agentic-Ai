@@ -1,5 +1,6 @@
 """Reading model answers as they arrive (design D33, D34): server-sent events for the
-OpenAI-compatible API, and one JSON object per line for Ollama's own API."""
+OpenAI-compatible API, one JSON object per line for Ollama's own API, and the model's thinking
+taken out of an answer that carries it inline."""
 
 import json
 from collections.abc import AsyncIterable, AsyncIterator
@@ -96,3 +97,82 @@ async def ndjson_objects(source: AsyncIterable[str]) -> AsyncIterator[JsonObject
     async for line in source:
         if line.strip():
             yield parse_object(line)
+
+
+OPEN, CLOSE = "<think>", "</think>"
+
+
+class ThinkSplitter:
+    """Takes the model's thinking out of answer text that carries it inline: a <think> block at
+    the very start (whitespace before it allowed), also when a tag is split across pieces; an
+    unclosed block is all thinking; a <think> later in the answer is left alone. With `hold`,
+    the answer is kept until `finish`, and one in which </think> comes before any <think> (a
+    template that opened the block itself) is thinking up to that tag. Without `hold` such an
+    answer is passed on as it comes, and `late_close` tells of it."""
+
+    def __init__(self, *, hold: bool = False) -> None:
+        self._hold = hold
+        self._state = "start"  # start, inside, after, answer
+        self._buffer = ""
+        self._tail = ""  # the answer's last characters, where a tag may have begun
+        self._held: list[str] = []
+        self._opened = False  # the answer began with a block of thinking
+        self._decided = False  # a tag in the answer settled whether a late close counts
+        self.late_close = False
+
+    def feed(self, content: str) -> tuple[str, str]:
+        """The (text, thinking) this piece releases now."""
+        self._buffer += content
+        if self._state == "start":
+            lead = self._buffer.lstrip()
+            if OPEN.startswith(lead):
+                return "", ""  # all whitespace so far, or the opening tag still arriving
+            if not lead.startswith(OPEN):
+                self._state = "answer"
+            else:
+                self._state, self._opened, self._buffer = "inside", True, lead[len(OPEN) :]
+        if self._state == "inside":
+            end = self._buffer.find(CLOSE)
+            if end < 0:
+                keep = len(CLOSE) - 1  # the closing tag may be split across pieces
+                thinking, self._buffer = self._buffer[:-keep], self._buffer[-keep:]
+                return "", thinking
+            thinking, self._buffer = self._buffer[:end], self._buffer[end + len(CLOSE) :]
+            self._state = "after"
+            text, more = self.feed("")
+            return text, thinking + more
+        if self._state == "after":
+            self._buffer = self._buffer.lstrip()
+            if not self._buffer:
+                return "", ""
+            self._state = "answer"
+        text, self._buffer = self._buffer, ""
+        return self._answer(text), ""
+
+    def _answer(self, text: str) -> str:
+        window = self._tail + text
+        self._tail = window[-(len(CLOSE) - 1) :]
+        if not (self._opened or self._decided):
+            close, opening = window.find(CLOSE), window.find(OPEN)
+            if close >= 0 and (opening < 0 or close < opening):
+                self.late_close = self._decided = True
+            elif opening >= 0:
+                self._decided = True  # a later <think> is left alone
+        if self._hold:
+            self._held.append(text)
+            return ""
+        return text
+
+    def finish(self) -> tuple[str, str]:
+        """The (text, thinking) left at the end of the answer."""
+        rest, self._buffer = self._buffer, ""
+        if self._state == "inside":
+            return "", rest  # an unclosed block is all thinking
+        text = self._answer(rest) if rest.strip() else ""
+        if not self._hold:
+            return text, ""
+        whole = "".join(self._held)
+        if self.late_close:
+            end = whole.find(CLOSE)
+            return whole[end + len(CLOSE) :].lstrip(), whole[:end]
+        return whole, ""
