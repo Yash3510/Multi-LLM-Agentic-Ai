@@ -1630,6 +1630,42 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** part 1 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 340 changed lines.
 
+### WP-UI-06, part 3: first-run setup on the server
+
+**Built** on `wp/WP-UI-06-first-run`, with no pull request, stacked on `wp/WP-UI-06-first-run-e2e` (the empty server its browser tests need). The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: first-run setup is how the first person gets to sign in. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** on a server with no account, the person holding its setup code makes the first account, an Admin, from the browser ([ADR-0048](../adr/0048-managing-accounts.md), point 1).
+
+**Interface:**
+
+- `createFirstAccount(name, email, password, code)`: the code is last, so the fake's two-argument version still fits.
+- The sign-in card's first-account form asks for the setup code first, then the name, email and password, and says to enter the code the server printed when it started.
+
+**Inputs and outputs:**
+
+- `setupStatus()` sends `GET /api/setup` and answers `{ firstAccount }` from its `first_account`.
+- `createFirstAccount` sends `POST /api/setup` with `code`, `email`, `password` and `name`, and answers the person, an Admin, signed in. The code and the password go into that body only.
+- A refusal about one field is a `FieldError` naming it: `setup_code_wrong` is the code's; `invalid_email` and `email_taken` the email's; `weak_password` the password's. `validation_failed` goes to the field its message starts with (`code: `, `name: `, `email: ` or `password: `), the display name's own message to the name, and anything else to the password. Every other refusal stays a `ServerError`.
+- A blank code says "Enter the setup code." and nothing is sent.
+- `setup_done` (someone else set the server up first) switches the page to sign-in, with the server's message still shown.
+- When the server can't be asked whether it has an account, the page stays on sign-in, where submitting says why.
+- A demo build doesn't change: the fake source has its account already.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the state is mapped; setup posts the four fields and keeps neither secret; each refusal's field; `setup_done` is a `ServerError`); `sign-in.test.ts` (the code field shows only in first-account mode, a blank one is named, the code is handed on, a `FieldError` marks its field); `auth-page.test.ts` (an unreachable server, `setup_done`).
+- Playwright (`e2e/first-run.spec.ts`, on the empty server): a wrong code says so; the right one opens the app with the Admin Panel; signed out again, `/auth` shows sign-in.
+
+**Ledger:** nothing new; the server records the account and a wrong code. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts` and its test, `source.test.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test) and `apps/web/e2e/first-run.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md and a work-log entry.
+
+**Out of scope:** sign-up (part 4); the return path and session expiry (part 5); translating the sign-in card, whose words are English in every language.
+
+**Depends on:** part 2, the first-run test set-up and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 390 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
