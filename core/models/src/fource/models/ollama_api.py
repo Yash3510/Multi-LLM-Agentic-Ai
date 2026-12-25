@@ -5,12 +5,24 @@ from `/api/tags` and the contexts of loaded models from `/api/ps`. A model Ollam
 another host is never sent anything."""
 
 import base64
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from typing import cast
 
 from fource.models.errors import ModelFailed
-from fource.models.link import Link
+from fource.models.link import Link, classify
 from fource.models.profiles import PROFILES, Catalogue, settings, thinking_off
-from fource.models.streams import JsonObject, count, parse_object
+from fource.models.streams import (
+    Ending,
+    JsonObject,
+    Piece,
+    Reply,
+    count,
+    finish_reason,
+    lines,
+    ndjson_objects,
+    parse_object,
+)
 from fource.models.types import ChatRequest, ModelInfo, ServerKind
 
 _PROFILE = PROFILES["ollama"]
@@ -66,6 +78,26 @@ def chat_body(request: ChatRequest, info: ModelInfo) -> tuple[JsonObject, tuple[
     return body, unapplied + (("thinking",) if stuck else ())
 
 
+async def read_lines(chunks: AsyncIterator[bytes]) -> AsyncGenerator[Piece | Ending]:
+    """The pieces of an `/api/chat` answer, then its Ending. It succeeded only when a line said
+    `done: true`; a line with an `error` fails it, as a crashed runner leaves one (design D34)."""
+    async for line in ndjson_objects(lines(chunks)):
+        if "error" in line:
+            raise classify(200, str(line.get("error")), kind="ollama")
+        message = line.get("message")
+        message = cast(JsonObject, message) if isinstance(message, dict) else {}
+        text, thinking = message.get("content"), message.get("thinking")
+        text = text if isinstance(text, str) else ""
+        thinking = thinking if isinstance(thinking, str) else ""
+        if text or thinking:
+            yield Piece(text, thinking)
+        if line.get("done") is True:
+            prompt, answer = line.get("prompt_eval_count"), line.get("eval_count")
+            yield Ending(finish_reason(line.get("done_reason")), count(prompt), count(answer))
+            return
+    raise ModelFailed("ended")
+
+
 class OllamaNative:
     """The Ollama server behind `link`, over its own API at `link.root`."""
 
@@ -119,3 +151,16 @@ class OllamaNative:
                 )
             )
         return Catalogue(tuple(models), frozenset(away))
+
+    @asynccontextmanager
+    async def chat(
+        self, request: ChatRequest, info: ModelInfo, *, deadline: float
+    ) -> AsyncGenerator[Reply]:
+        body, unapplied = chat_body(request, info)
+        url = f"{self._link.root}/api/chat"
+        async with self._link.open(url, body, kind="ollama", deadline=deadline) as chunks:
+            events = read_lines(chunks)
+            try:
+                yield Reply(unapplied, events)
+            finally:
+                await events.aclose()
