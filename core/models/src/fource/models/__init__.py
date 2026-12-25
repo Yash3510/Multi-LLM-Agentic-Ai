@@ -9,6 +9,7 @@ from fource.models.errors import (
     ModelUnsupported,
     Reason,
 )
+from fource.models.gateway import Gateway, ModelServer
 from fource.models.types import (
     ChatRequest,
     ChatResult,
@@ -31,12 +32,14 @@ __all__ = [
     "EmbedRequest",
     "EmbedResult",
     "FinishReason",
+    "Gateway",
     "Image",
     "Message",
     "ModelContextExceeded",
     "ModelError",
     "ModelFailed",
     "ModelInfo",
+    "ModelServer",
     "ModelTimeout",
     "ModelUnavailable",
     "ModelUnsupported",
