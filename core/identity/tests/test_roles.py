@@ -119,6 +119,17 @@ async def test_the_roles_a_person_already_holds_write_no_entry(
     assert len(await entries(org)) == before
 
 
+async def test_roles_stored_out_of_order_or_twice_are_held_all_the_same(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    ada = await id_of(org, "ada@example.com")
+    bo = await add(org, "bo@example.com", [Role.VIEWER, Role.ADMIN, Role.VIEWER])  # as typed
+    before = len(await entries(org))
+    held = await roles_set(org, bo, [Role.ADMIN, Role.VIEWER], ada)
+    assert held.roles == ["Viewer", "Admin", "Viewer"]  # nothing changed
+    assert len(await entries(org)) == before
+
+
 async def test_the_last_active_admin_keeps_the_admin_role(org: tuple[Database, uuid.UUID]) -> None:
     ada = await id_of(org, "ada@example.com")
     await add(org, "old@example.com", [Role.ADMIN], active=False)  # an inactive one is not counted
@@ -183,7 +194,7 @@ async def test_an_unknown_person_or_one_in_another_organisation_is_not_found(
     for user in (uuid.uuid4(), eve_id):
         with pytest.raises(UserNotFound) as missing:
             await roles_set(org, user, [Role.VIEWER], ada)
-        assert (missing.value.code, missing.value.status) == ("user_not_found", 404)
+        assert (missing.value.code, missing.value.status) == ("not_found", 404)
 
 
 async def test_an_unknown_role_is_refused(org: tuple[Database, uuid.UUID]) -> None:

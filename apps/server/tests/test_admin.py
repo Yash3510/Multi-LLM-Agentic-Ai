@@ -173,8 +173,12 @@ async def test_an_admin_sets_someones_roles_and_the_change_is_recorded(
 
 
 async def test_without_the_admin_role_roles_cant_be_changed(
-    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    async def not_reached(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the guard refuses before the route runs")
+
+    monkeypatch.setattr("fource.server.routes.admin.set_roles", not_reached)
     await sign_in(client, "ada")
     bo = await id_of(app, settings, "bo")
     before = await entry_count(app, settings)
@@ -218,7 +222,7 @@ async def test_an_unknown_person_an_unknown_role_or_a_malformed_id_is_refused(
     ]
     codes = [(answer.status_code, answer.json()["error"]["code"]) for answer in answers]
     assert codes == [
-        (404, "user_not_found"),
+        (404, "not_found"),
         (422, "validation_failed"),
         (422, "validation_failed"),
     ]
@@ -237,7 +241,7 @@ async def test_another_organisations_person_is_not_found(
         eve_id = str(eve.id)
     await sign_in(client, "zoe")
     response = await set_roles_of(client, eve_id, ["Admin"])
-    assert (response.status_code, response.json()["error"]["code"]) == (404, "user_not_found")
+    assert (response.status_code, response.json()["error"]["code"]) == (404, "not_found")
     async with database.org_session(other.id) as session:
         assert (await person(session, "eve@example.com")).roles == []
 

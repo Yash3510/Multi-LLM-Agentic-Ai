@@ -73,5 +73,5 @@ class LastAdmin(FourceError):
 
 
 class UserNotFound(FourceError):
-    code = "user_not_found"
+    code = "not_found"
     status = 404
