@@ -1,12 +1,14 @@
-// A throwaway 4CE server for the sign-in tests, started the repo's own way: `uv run fource-server
-// migrate`, then `serve`, as `just dev` does. Usage: node e2e/server.ts PORT, with the accounts as
-// JSON in E2E_ACCOUNTS. It runs in a new temporary folder on a fresh SQLite database with a random
-// secret, and drops the caller's FOURCE_* variables, so no developer .env or database is touched.
+// A throwaway 4CE server for the sign-in and first-run tests, started the repo's own way: `uv run
+// fource-server migrate`, then `serve`, as `just dev` does. Usage: node e2e/server.ts PORT, with the
+// accounts as JSON in E2E_ACCOUNTS. With E2E_SETUP_CODE_FILE set, it also writes the setup code
+// there, so give that only to a server with no account: the command refuses once there is one. It
+// runs in a new temporary folder on a fresh SQLite database with a random secret, and drops the
+// caller's FOURCE_* variables, so no developer .env or database is touched.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 // The accounts are added in Python, as apps/server/tests/test_smoke.py does, because
 // `fource-server create-user` reads its password from the console, which a test can't type into.
@@ -38,16 +40,31 @@ const env = {
   ),
   FOURCE_SECRET_KEY: randomBytes(32).toString('hex'),
   FOURCE_DATABASE_URL: `sqlite+aiosqlite:///${join(folder, 'e2e.db').replaceAll('\\', '/')}`,
+  // Every test comes from the same address, which sign-in, setup and sign-up count together.
+  FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE: '600',
 };
 const uv = ['run', '--project', resolve(import.meta.dirname, '../../..')];
 
-for (const step of [
-  ['fource-server', 'migrate'],
-  ['python', '-c', ADD_ACCOUNTS],
-]) {
-  const { status } = spawnSync('uv', [...uv, ...step], { cwd: folder, env, stdio: 'inherit' });
-  if (status !== 0) process.exit(status ?? 1);
+// Runs one command to its end, stopping here if it fails. A piped stdout is returned, not shown.
+function run(step: string[], stdout: 'inherit' | 'pipe' = 'inherit') {
+  const done = spawnSync('uv', [...uv, ...step], {
+    cwd: folder,
+    env,
+    stdio: ['inherit', stdout, 'inherit'],
+    encoding: 'utf8',
+  });
+  if (done.status !== 0) process.exit(done.status ?? 1);
+  return done.stdout;
 }
+
+run(['fource-server', 'migrate']);
+const codeFile = process.env.E2E_SETUP_CODE_FILE;
+if (codeFile) {
+  // The code goes to the file only: never to the test run's output.
+  mkdirSync(dirname(codeFile), { recursive: true });
+  writeFileSync(codeFile, run(['fource-server', 'setup-code'], 'pipe'));
+}
+run(['python', '-c', ADD_ACCOUNTS]);
 
 const server = spawn('uv', [...uv, 'fource-server', 'serve', '--port', port], {
   cwd: folder,
