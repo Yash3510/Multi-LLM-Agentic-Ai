@@ -71,7 +71,7 @@ PostgreSQL, Redis, MinIO, Prometheus and Grafana run as unmodified separate serv
 | [`apps/server`](api.md) | The API, the `fource-server` command, migrations | built |
 | [`apps/web`](frontend.md) | The web UI; Pack Studio later | built: sign-in, the session and sign-out on the server, every other screen on stand-in data ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), proposed) |
 | `core/domain` | Subjects, cases, evidence, observations, assessments | _planned_ |
-| [`core/identity`](identity.md) | Users, passwords, tokens, lockout, first-run setup, sign-up, the role guard, the people list and role changes; the rest of managing accounts next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout, setup, sign-up, the role guard, the people list, role changes) |
+| [`core/identity`](identity.md) | Users, passwords, tokens, lockout, first-run setup, sign-up, the role guard, the people list, role changes and taking over a waiting account; the rest of managing accounts next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout, setup, sign-up, the role guard, the people list, role changes, takeover) |
 | `core/policy` | Policy store, evaluator, decisions, risk tiers | _planned_ |
 | `core/models` | Model gateway, adapters, registry, hardware profiles | _planned_ |
 | `core/knowledge` | Collections, ingest, PDF interface, Deep Cache, retrieval | _planned_ |

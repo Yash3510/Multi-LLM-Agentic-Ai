@@ -24,7 +24,7 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 
 ## Passwords
 
-- **argon2id** with the library's current parameters (`argon2-cffi`). A hash is re-made at sign-in when the parameters have moved on.
+- **argon2id** with the library's current parameters (`argon2-cffi`). A hash is re-made at sign-in when the parameters have moved on, and written only while the stored hash is still the one sign-in checked, so a sign-in racing a [takeover](#taking-over-a-waiting-account) can't put the old password back.
 - **Length: 12 to 1024 characters** when a password is set (`weak_password`, 422). Sign-in accepts 1 to 1024 characters in the request; a longer one is a `validation_failed`.
 - No other composition rules.
 
@@ -38,12 +38,13 @@ Who a person is and how they prove it: users, passwords, lockout, signed tokens 
 ## Tokens
 
 - **HS256 JWT,** signed with `FOURCE_SECRET_KEY`. Verification accepts HS256 only.
-- **Fields, all required:** `sub` (user id), `org` (organisation id), `jti` (token id), `iat`, `exp`. A token with a missing or non-text id is refused.
+- **Fields, all required:** `sub` (user id), `org` (organisation id), `jti` (token id), `iat`, `exp` and `ver` (the user's token version, a whole number). A token with a missing or non-text id, or a missing or mistyped version, is refused.
+- **Token version:** each user has `token_version`, 0 until it is raised (migration `0010`). A token carries the version it was issued at, and `authenticate` refuses one that differs from the user's, as it refuses a revoked one, so raising the version ends every session of the account at once. A [takeover](#taking-over-a-waiting-account) raises it. A token from before `0010` carries none, so everyone signs in again once after that upgrade.
 - **Lifetime:** `FOURCE_TOKEN_TTL_MINUTES`, 480 (8 hours) by default.
 - **Revocation:** signing out stores the `jti` until the token's expiry; an expired record is deleted at the next sign-out. A revoked token is `not_authenticated`. The service function `sign_out` is idempotent (revoking an already revoked token does nothing), but over HTTP a second sign-out carries a revoked token and answers 401 `not_authenticated` ([API](api.md#endpoints)).
 - **Any failure to read a token** (expired, forged, other key, wrong algorithm, bad fields) is `not_authenticated` (401, "Sign in again.").
 - Rotating `FOURCE_SECRET_KEY` signs everyone out.
-- **Not done yet:** tokens are not invalidated when a password changes (future work; there is no password-change feature yet).
+- **Not done yet:** there is no password-change or reset feature; the only thing that changes a password and ends the account's sessions is a [takeover](#taking-over-a-waiting-account).
 
 ## Browsers: cookies and CSRF
 
@@ -51,7 +52,7 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Creating users
 
-`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line: `fource-server create-user <email> --role Admin [--name …]`, which asks for the password twice ([API](api.md#running-it)). People can also ask for an account themselves ([signing up](#signing-up)).
+`create_user(session, email=, password=, roles=, display_name=, actor=, via=)` validates, hashes and adds the user in the session's organisation. `actor` is who its ledger entry names: `system` (the default, the command line) or, with `None`, the new user themselves; `via`, when given, is kept as the ref `via`. The email is checked before the insert, and two inserts of one email at once are caught by the unique constraint: the one that loses rolls its session back and raises `email_taken` too. `start_session(session, user, secret=, ttl=)` signs in a user who has just made their account, without checking a password: it issues the token, sets `last_signin_at` and writes `identity.signin.success`, as every sign-in ends. From the command line, `fource-server create-user <email> --role Admin [--name …]` asks for the password twice and calls `add_user`, which holds the [organisation lock](database.md#organisation-sessions) as setup does, so a command-line first account and a browser setup take turns ([API](api.md#running-it)). People can also ask for an account themselves ([signing up](#signing-up)).
 
 ## The setup code
 
@@ -68,13 +69,20 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 - **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. The organisation's own [switch](#the-sign-up-switch) must be on too. `POST /api/auth/signup` calls it ([API](api.md#endpoints)). Until an Admin gives it a role, of the signed-in endpoints the account can only read its own session and sign out: every other one answers `approval_pending` ([API](api.md#roles-and-the-guard)).
 - **Refused, in this order:** sign-up off, by the server or the organisation's switch (`signup_closed`, 403); setup still open (`setup_needed`, 409), so sign-up never makes the first account; the email taken (`email_taken`, 409, also when two sign-ups with one email race past the check). Each writes `identity.signup.refused`, committed before the error is raised. A weak password or an invalid email records nothing.
-- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, two ledger entries and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`, or have an Admin turn sign-up off.
+- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving, and the operator can give a waiting account to the person its email belongs to ([taking over a waiting account](#taking-over-a-waiting-account)). Waiting accounts have no cap: each is a row, two ledger entries and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`, or have an Admin turn sign-up off.
 
 ## The sign-up switch
 
 - **Each organisation has its own,** kept in `org_settings`: one row, made the first time an Admin changes a setting (migration `0009`, [database](database.md#migrations)). `org_signup(session)` reads it: `approval` until an Admin turns it `off`. Sign-up needs it and `FOURCE_SIGNUP` both to be `approval`, so the server's `off` always wins ([ADR-0048](../adr/0048-managing-accounts.md), point 5).
 - **`set_signup(session, value, *, by)`** sets it for the Admin `by`, under the [organisation lock](database.md#organisation-sessions). Once the lock is held, `by` is read again and must still be an active Admin (`forbidden`, 403), and the switch is read afresh, so of two changes at once the second waits and then sees the first's. `GET` and `PATCH /api/admin/settings` call these ([API](api.md#endpoints)).
 - **Recorded as `config.change`** ([below](#ledger)), unless the switch already has that value, which writes nothing.
+
+## Taking over a waiting account
+
+- **When someone signed up under a colleague's email,** the server's operator gives that account to the person the email belongs to: `fource-server create-user <email> --role … [--name …] --replace-waiting` ([API](api.md#running-it)). No endpoint does this.
+- **`add_user(session, email=, password=, roles=, display_name=, replace_waiting=)`** is what `create-user` calls. It takes the [organisation lock](database.md#organisation-sessions) first, so an approval made a moment earlier is seen. Without `replace_waiting`, or for an email nobody has, it adds the user as `create_user` does. It returns the user and whether it was taken over.
+- **A waiting account (no role), however it came to have none, is taken over:** it gets the new password, the roles given (each once, in the eight's order) and the name given, or none; its lockout is cleared and it is able to sign in; and its token version is raised, so every session it had ends at once. It keeps its id, and `identity.user.replace` is written.
+- **An account with a role is never taken over** (`email_taken`: "That account already has a role, so it is never replaced."). A weak password or a name that is too long changes nothing.
 
 ## Changing roles
 
@@ -90,6 +98,7 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 | Action | Type | Actor | Refs and hashes |
 | --- | --- | --- | --- |
 | a user is created | `identity.user.create` | `system`, or `user:<new id>` when the new user made their own account | `user`, `roles`; `via` when the caller names one (`setup` for the first admin, `signup` for a sign-up, whose `roles` is empty) |
+| a waiting account is taken over (`create-user --replace-waiting`) | `identity.user.replace` | `system` | `user`, `roles` (the new ones, comma-joined), `via` = `command` |
 | a wrong setup code | `identity.setup.refused` | `anonymous` | no refs; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a refused sign-up | `identity.signup.refused` | `anonymous` | `reason`: `signup_closed`, `setup_needed` or `email_taken`; `user` when the email belongs to an account; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a person's roles change | `config.change` | `user:<id>` of the Admin who changed them, or `system` from the command line (`fource-server approve-user`) | `user`, `field` (`roles`) and `value`: the new roles in the eight's order, separated by commas, empty for none |
@@ -105,4 +114,4 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. [ADR-0048](../adr/0048-managing-accounts.md) (proposed): managing accounts: the setup code, setup, sign-up, the role guard, Skill Approver, the people list and role changes. Where the rows live: [database](database.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md): signed tokens instead of server-side sessions, cookies, CSRF and revocation. [ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md): every action writes a ledger entry, and an unknown email is kept only as a keyed hash. [ADR-0026](../adr/0026-redis-for-live-state.md): the sign-in rate limit and its throttled entry. [ADR-0048](../adr/0048-managing-accounts.md) (proposed): managing accounts: the setup code, setup, sign-up, the role guard, Skill Approver, the people list, role changes and taking over a waiting account. Where the rows live: [database](database.md).
