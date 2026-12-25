@@ -396,6 +396,10 @@
     text-align: center;
   }
 
+  :global([data-theme='dark']) .switch {
+    color: var(--color-gray-400);
+  }
+
   .link {
     color: var(--color-gray-900);
     text-decoration: underline;
@@ -406,6 +410,14 @@
 
   .link:hover {
     text-decoration-color: currentColor;
+  }
+
+  :global([data-theme='dark']) .link {
+    color: var(--color-gray-50);
+  }
+
+  :global([data-theme='dark']) .link:not(:hover) {
+    text-decoration-color: var(--color-gray-600);
   }
 
   @keyframes lap {
