@@ -5,7 +5,7 @@ import { createFakeSource } from '$lib/data/fake';
 import { working } from '$lib/ui/working-pack.svelte';
 import AccessList from './AccessList.svelte';
 
-const list = () => render(AccessList, { props: { source: createFakeSource({ pace: 0 }) } });
+const list = (source = createFakeSource({ pace: 0 })) => render(AccessList, { props: { source } });
 const pack: Pack = {
   id: 'core',
   title: 'Core',
@@ -57,6 +57,19 @@ describe('the access roles list', () => {
     );
     expect(getByRole('row', { name: /^4CE Administrator/ }).textContent).toContain(
       'Admin, Reviewer',
+    );
+  });
+
+  it('names no ledger entry when the source gives none', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const admin = (await source.listAccess()).find((one) => one.id === 'u-admin')!;
+    vi.spyOn(source, 'setAccessRoles').mockResolvedValue({ person: admin });
+    const { findByRole, getByRole } = list(source);
+    await fireEvent.click(await findByRole('button', { name: 'Edit roles for 4CE Administrator' }));
+    await fireEvent.click(await findByRole('checkbox', { name: 'Reviewer' }));
+    await fireEvent.click(getByRole('button', { name: 'Save roles' }));
+    expect((await findByRole('status')).textContent).toBe(
+      "4CE Administrator's access roles are saved.",
     );
   });
 

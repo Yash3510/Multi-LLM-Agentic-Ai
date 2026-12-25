@@ -59,16 +59,15 @@
       .join(', ');
 
   async function change(
-    run: () => Promise<{ person: UserAccess; ledger: number }>,
+    run: () => Promise<{ person: UserAccess; ledger?: number }>,
     said: (person: UserAccess) => string,
   ) {
     try {
       const { person, ledger } = await run();
       people = people.map((one) => (one.id === person.id ? person : one));
-      outcome = {
-        refused: false,
-        text: `${said(person)}: ledger entry ${ledger} (config.change).`,
-      };
+      // Without a number nothing was written, so no entry is claimed.
+      const entry = ledger === undefined ? '' : `: ledger entry ${ledger} (config.change)`;
+      outcome = { refused: false, text: `${said(person)}${entry}.` };
     } catch (error) {
       outcome = { refused: true, text: error instanceof Error ? error.message : String(error) };
     }

@@ -1045,10 +1045,10 @@ export interface DataSource {
   /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */
   listAccess(): Promise<UserAccess[]>;
   /**
-   * Sets a person's access roles, giving them back with the `config.change` ledger entry written.
-   * Taking Admin from the last unlocked Admin is refused, saying why.
+   * Sets a person's access roles, giving them back with the `config.change` ledger entry written,
+   * or none when nothing was. Taking Admin from the last unlocked Admin is refused, saying why.
    */
-  setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger: number }>;
+  setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger?: number }>;
   /** Locks or unlocks a person, as setAccessRoles does; locking the last unlocked Admin is refused. */
   setLocked(id: string, locked: boolean): Promise<{ person: UserAccess; ledger: number }>;
   /**
