@@ -231,7 +231,10 @@ async def sign_in(
     user.failed_signins = 0
     user.locked_until = None
     if needs_rehash(user.password_hash):
-        user.password_hash = rehash(password)
+        # Written only while the stored hash is still the one just checked, so a takeover that
+        # changed the password meanwhile is not undone (ADR-0048, point 11).
+        newer = update(User).where(User.id == user.id, User.password_hash == user.password_hash)
+        await session.execute(newer.values(password_hash=rehash(password)))
     return await start_session(session, user, secret=secret, ttl=ttl)
 
 

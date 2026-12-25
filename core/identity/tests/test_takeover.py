@@ -1,9 +1,13 @@
+import sqlite3
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import closing
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from argon2 import PasswordHasher
+from sqlalchemy import update
 
 from fource.db import Base, Database, Org
 from fource.identity import (
@@ -13,6 +17,7 @@ from fource.identity import (
     User,
     authenticate,
     create_user,
+    hash_password,
     sign_in,
 )
 
@@ -65,3 +70,26 @@ async def test_a_token_carries_its_users_version_and_a_later_one_ends_it(
             await authenticate(session, before.token.payload)
         assert (await authenticate(session, after.token.payload)).email == "grace@example.com"
     assert refused.value.message == "Sign in again."  # as a signed-out token answers
+
+
+async def test_a_sign_ins_rehash_never_puts_a_changed_password_back(
+    org: tuple[Database, uuid.UUID], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The password changes after sign-in has checked the old one and before it writes the newer
+    hash of it, as a takeover's can."""
+    database, org_id = org
+    weak = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(PASSWORD)
+    async with database.org_session(org_id) as session:
+        await session.execute(update(User).values(password_hash=weak))
+    changed = hash_password("the real person's own password")
+
+    def changed_meanwhile(stored: str) -> bool:
+        with closing(sqlite3.connect(tmp_path / "takeover.db")) as other, other:
+            other.execute("UPDATE users SET password_hash = ?", (changed,))
+        return True
+
+    monkeypatch.setattr("fource.identity.service.needs_rehash", changed_meanwhile)
+    await attempt(org)
+    with closing(sqlite3.connect(tmp_path / "takeover.db")) as other:
+        stored = {row[0] for row in other.execute("SELECT password_hash FROM users")}
+    assert stored == {changed}
