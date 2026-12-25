@@ -95,7 +95,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 ### WP-UI-06, part 1: sign-in, session and sign-out against the server
 
-**Built** ([log](../log/2026/11/2026-11-17-wp-wp-ui-06-sign-in.md)). The first part of [WP-UI-06](web-screens.md#proposed-work-packages), in the master plan's §12 template. The rest of WP-UI-06 (session expiry with the return path, no-access and error pages) needs WP-ID-02 and WP-UI-05, and is written up when it starts.
+**Built** ([log](../log/2026/11/2026-11-17-wp-wp-ui-06-sign-in.md)). The first part of [WP-UI-06](web-screens.md#proposed-work-packages), in the master plan's §12 template. The rest of WP-UI-06 (session expiry with the return path, no-access and error pages) needs WP-ID-02 and WP-UI-05, and is written up when it starts; [part 5](#wp-ui-06-part-5-the-session-ending-with-the-return-path) is the session ending.
 
 **Goal:** a person signs in against a real 4CE server, stays signed in across reloads until the token expires, and signs out. Every other screen stays on its stand-in data.
 
@@ -1775,6 +1775,41 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 **Out of scope:** the panel's other values, which stay on stand-in data; importing an admin config, which doesn't change the server's switch; a session ending while the panel is open (WP-UI-06, part 5); translating the panel.
 
 **Depends on:** WP-UI-15, part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
+
+### WP-UI-06, part 5: the session ending, with the return path
+
+**Built** on `wp/WP-UI-06-session-end`, with no pull request, stacked on `wp/WP-UI-15-sign-up-switch`. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** a person whose session has ended (expired, signed out elsewhere, or a sign-in from before the server began ending old sessions) signs in again and lands back where they were. A screen whose person has changed under it (now waiting, or no longer an Admin) moves them off it.
+
+**Interface:**
+
+- `returnPath(value)` in `src/routes/auth/return-path.ts`: the address to open after signing in, from the sign-in address's `return` query.
+- `sessionEvents`, exported from `$lib/data`: an `EventTarget` that dispatches `change` when the server refuses an admin call over the session.
+
+**Inputs and outputs:**
+
+- Someone signed out on a protected address goes to `/auth?return=` with that path and query, without the base path. `/` and `/waiting` are nowhere to come back to, so both lead to plain `/auth`.
+- After signing in, signing up or first-run setup, the page opens `returnPath`'s answer. It follows only an address inside the app: another origin (however it is spelled), a path that begins `//`, the sign-in page itself, a value that doesn't parse and no value all answer `/`.
+- An admin call (the Access roles tab, the sign-up switch) refused with `not_authenticated`, `approval_pending` or `forbidden` dispatches `change` and then rejects as before, so the screen still shows the server's message. The session calls never dispatch it, or the reload's own question would start another.
+- The root layout answers `change` by running its load again: an ended session goes to `/auth?return=`, a waiting account to `/waiting`, and someone no longer an Admin from an admin page to `/`.
+- Nothing watches the clock: an ended session is noticed when the person opens another screen or an admin call is refused.
+- A demo build doesn't change but for the return path: the fake source never dispatches `change`.
+
+**Acceptance tests:**
+
+- Vitest: `return-path.test.ts` (an in-app path is kept; each way out of the app, and the sign-in page, answer `/`); `layout.test.ts` (where a signed-out visit is sent); `auth-page.test.ts` (signing in opens the return path); `server.test.ts` (which refusals dispatch `change`, and that the session calls' don't).
+- Playwright, against a real server: `e2e/sign-in.spec.ts` (signed out on `/ledger`, signing in returns there); `e2e/session-end.spec.ts` (signed out in another tab, saving a role goes to sign-in, and signing in returns to the tab).
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts` and its test, `index.ts`), `apps/web/src/routes/` (`+layout.ts`, `+layout.svelte`, `layout.test.ts`, `auth/`), `apps/web/e2e/` (`sign-in.spec.ts`, `session-end.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, api.md, an amendment to [ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md) and a work-log entry.
+
+**Out of scope:** the session banner before a session expires; the no-access and error pages of WP-UI-06; a return path through the verification page's "Sign in" link; a settings dialog left open when its person stops being an Admin, which closes only when they leave the app's screens.
+
+**Depends on:** WP-UI-15, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 
