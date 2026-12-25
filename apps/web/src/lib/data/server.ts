@@ -1,5 +1,5 @@
-// First-run setup, sign-up, sign-in, the session, sign-out and access roles on the 4CE server
-// (docs/architecture/api.md).
+// First-run setup, sign-up, sign-in, the session, sign-out, access roles and the sign-up switch on
+// the 4CE server (docs/architecture/api.md).
 // Every other DataSource call still comes from the fake replay until the server serves it
 // (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
 // signs someone in is ignored.
@@ -203,6 +203,45 @@ export function serverAccess(): Pick<DataSource, 'listAccess' | 'setAccessRoles'
     },
     async setLocked() {
       throw new Error("Locking an account isn't on the server yet.");
+    },
+  };
+}
+
+/** The organisation's sign-up switch and the server's FOURCE_SIGNUP, whose `off` wins (SettingsOut). */
+interface ServerSettings {
+  signup: 'approval' | 'off';
+  server_signup: 'approval' | 'off';
+}
+
+/** Only the Authentication panel's sign-up switch is the server's; the rest of every panel is the
+ * fake's. */
+export function serverAdminSettings(
+  fake: Pick<DataSource, 'getAdminSettings' | 'saveAdminSettings'>,
+): Pick<DataSource, 'getAdminSettings' | 'saveAdminSettings'> {
+  return {
+    async getAdminSettings(panel) {
+      const values = await fake.getAdminSettings(panel);
+      if (panel !== 'authentication') return values;
+      const settings: ServerSettings = await (await send('/api/admin/settings')).json();
+      return {
+        ...values,
+        ENABLE_SIGNUP: settings.signup === 'approval',
+        SERVER_SIGNUP: settings.server_signup,
+      };
+    },
+    async saveAdminSettings(panel, values) {
+      if (panel !== 'authentication') return fake.saveAdminSettings(panel, values);
+      const { ENABLE_SIGNUP, ...rest } = values;
+      delete rest.SERVER_SIGNUP;
+      // Saving merges, so values that don't name the switch leave it as it is.
+      if (ENABLE_SIGNUP !== undefined)
+        await send('/api/admin/settings', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+          body: JSON.stringify({ signup: ENABLE_SIGNUP ? 'approval' : 'off' }),
+        });
+      // After the server's answer, so a refused change keeps nothing.
+      await fake.saveAdminSettings(panel, rest);
     },
   };
 }

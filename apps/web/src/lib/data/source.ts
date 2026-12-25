@@ -1,10 +1,10 @@
 // Which data source the app runs on (ADR-0046). A demo build (VITE_4CE_DEMO=1) is the fake replay
 // throughout and needs no server. A dev build takes first-run setup, sign-up, sign-in, the session,
-// sign-out and access roles from the 4CE server and everything else from the fake replay, until the
-// server serves each screen. A production build must never show stand-in data, so it refuses to start
-// until then.
+// sign-out, access roles and the sign-up switch from the 4CE server and everything else from the fake
+// replay, until the server serves each screen. A production build must never show stand-in data, so
+// it refuses to start until then.
 import { createFakeSource } from './fake';
-import { serverAccess, serverSession } from './server';
+import { serverAccess, serverAdminSettings, serverSession } from './server';
 import type { DataSource } from './types';
 
 export function chooseSource({
@@ -19,5 +19,6 @@ export function chooseSource({
     throw new Error(
       'The fake data source is for dev and demo builds only; build with VITE_4CE_DEMO=1 for a demo, or connect the 4CE API.',
     );
-  return { ...createFakeSource(), ...serverSession(), ...serverAccess() };
+  const fake = createFakeSource();
+  return { ...fake, ...serverSession(), ...serverAccess(), ...serverAdminSettings(fake) };
 }
