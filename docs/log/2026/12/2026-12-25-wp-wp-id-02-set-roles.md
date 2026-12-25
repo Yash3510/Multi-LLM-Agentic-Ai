@@ -17,8 +17,8 @@ tags: [4ce, log, identity, security]
 
 ## What changed
 
-- **`set_roles(session, user_id, roles, *, by)`** (`core/identity`) sets a person's roles: any of the eight, each kept once in the eight's order, or none ([ADR-0048](../../../adr/0048-managing-accounts.md), point 9). It takes the organisation lock first, so role changes take turns. Then it reads the acting Admin again, who must still be an active Admin (`Forbidden`, 403), reads the person afresh (`UserNotFound`, 404, for anyone outside the organisation), and refuses a change that would leave no active Admin (`LastAdmin`, 409); a deactivated Admin doesn't count.
-- Each change writes **`config.change`**, a new entry type in `core/ledger`: the acting Admin as actor, and the refs `user`, `field` (`roles`) and `value`, the new roles in the eight's order separated by commas, empty for none. The roles a person already holds write nothing.
+- **`set_roles(session, user_id, roles, *, by)`** (`core/identity`) sets a person's roles: any of the eight, each kept once in the eight's order, or none ([ADR-0048](../../../adr/0048-managing-accounts.md), point 9). It takes the organisation lock first, so role changes take turns. Then it reads the acting Admin again, who must still be an active Admin (`Forbidden`, 403), reads the person afresh (`UserNotFound`, 404 `not_found`, for anyone outside the organisation), and refuses a change that would leave no active Admin (`LastAdmin`, 409); a deactivated Admin doesn't count.
+- Each change writes **`config.change`**, a new entry type in `core/ledger`: the acting Admin as actor, and the refs `user`, `field` (`roles`) and `value`, the new roles in the eight's order separated by commas, empty for none. The roles a person already holds write nothing, in whatever order they are stored.
 - **`PATCH /api/admin/users/{id}`** (`apps/server`, `routes/admin.py`) takes `{"roles": [...]}`, for Admins, and answers with the person as the people list shows them. A role that isn't one of the eight, or an id that isn't a UUID, is 422 `validation_failed`. The contract declares its 401, 403, 404, 409, 422 and 503 answers in the error envelope.
 - **`Forbidden`** moves from the server's errors to `core/identity`, so a role change refuses in the guard's words; the guard raises the same class.
 
@@ -57,13 +57,26 @@ Then `just check` at `30b2c6e9`, one recipe at a time, on Windows 11:
 - `web-e2e`: 101 passed in 2.5 min (49 desktop, 49 tablet, 3 server), on the first run.
 - `web-lint` and `web-test` ran once for this stack, in the main checkout at `0d542b27`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files; 742 passed in 119 files, and the tools' 21 in 3. This branch changes nothing in `apps/web/` or `tools/`.
 
-The commit after `30b2c6e9` changes only docs: this entry, the state page and the log index. At the tip, `lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass again, and so does `tools/docs_check.py --base 45917f90`, the branch below, with the rules CI applies to a branch.
+The commit that followed `30b2c6e9` before the review changes only docs: this entry, the state page and the log index. At the tip, `lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass again, and so does `tools/docs_check.py --base 45917f90`, the branch below, with the rules CI applies to a branch.
+
+After the review, three fixes:
+
+- `f176aa75`: a role change for someone not in the organisation is 404 `not_found`, as the approved design has it; the branch had answered `user_not_found`. The three tests that expect the code failed first (3 failed, 21 passed); with the fix, the roles, admin and API tests gave 106 passed. The API page's error table has one row for `not_found`, for an unknown path and a role change alike. The API page's role-change details and the identity page's refusals name the code on lines that later branches change, so they are left to those branches.
+- `fff677d7`: roles stored out of order or twice are held all the same. `create_user` keeps roles as typed, so saving an account's own roles could write a `config.change` entry for no change; they are now compared as sets. The new test failed first (1 failed, 9 passed); with the fix, the roles and admin tests gave 25 passed.
+- `8a1a22ac`: the refusal test now pins that the guard refuses a non-Admin's role change before the route runs, as `set_roles` refuses with the same 403. It passed as written (1 passed); with the route on `Approved` instead of `Admin`, it failed (1 failed, 14 passed).
+
+Then `just check` at `8a1a22ac`, one recipe at a time, on Windows 11:
+
+- `lint`: 298 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass.
+- `test`: 915 passed, 102 deselected in 178 s; the PostgreSQL, Redis and MinIO tests are deselected, and `pytest -m postgres` was not part of this run.
+- `web-e2e`: 101 passed in 1.8 min (49 desktop, 49 tablet, 3 server).
+- `web-lint` and `web-test` were not run in this worktree; their run for this stack is the one above, at `0d542b27`.
 
 ## Decisions
 
 - [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds point 9's role change from the people list. `fource-server approve-user`, which point 9 puts through the same function, comes in a later branch of this stack.
 - **`Forbidden` moves to `core/identity`.** The role guard's entry kept it in the server because only the server's dependencies raised it. `set_roles` now raises it too, when the acting Admin is no longer an active Admin once the lock is held, and that answer should read as the guard's: 403, naming the role.
-- **Not found, rather than forbidden, for another organisation's person:** `user_not_found` (404) for any id that isn't a person in the organisation, so the answer says nothing about other organisations.
+- **Not found, rather than forbidden, for another organisation's person:** `not_found` (404) for any id that isn't a person in the organisation, so the answer says nothing about other organisations. The approved accounts design gives this call that code, and its build plan gives `UserNotFound` it.
 - **No change, no entry:** the roles a person already holds write no `config.change`, as nothing changed.
 - **`value` is the new roles joined by commas** (no role's name holds one), in the eight's order, empty for none: refs hold short strings.
 - **An empty list is a choice:** the Admin picks among the eight each time (point 9), none included, which leaves the account waiting for approval, as a new sign-up is.
@@ -71,7 +84,7 @@ The commit after `30b2c6e9` changes only docs: this entry, the state page and th
 
 ## Docs updated
 
-`docs/architecture/api.md` (the route's row and details; `user_not_found` and `last_admin`), `identity.md` (a section on changing roles; the `config.change` row; the decisions line), `ledger.md` (`config.change` among the accounts types, ADR-0048 point 13), `overview.md` (identity's row), `core/identity/README.md` (`set_roles`; the errors), `docs/state.md`, `docs/log/README.md` (this entry's row).
+`docs/architecture/api.md` (the route's row and details; `not_found` and `last_admin`), `identity.md` (a section on changing roles; the `config.change` row; the decisions line), `ledger.md` (`config.change` among the accounts types, ADR-0048 point 13), `overview.md` (identity's row), `core/identity/README.md` (`set_roles`; the errors), `docs/state.md`, `docs/log/README.md` (this entry's row).
 
 Line 6 of `identity.md` and `ledger.md`, their `updated:` date, is left as it is: the fixes on branches 2 and 4 changed it, so changing it here too would conflict when the stack lands. With branch 4 merged, `ledger.md` reads 2026-12-24, though `config.change` is listed from this branch on.
 
@@ -80,5 +93,6 @@ Line 6 of `identity.md` and `ledger.md`, their `updated:` date, is left as it is
 No issues are open for these: as with the earlier entries, they wait for the owner's word.
 
 - One person at a time, and the answer is the person, without the ledger entry it wrote.
+- `create-user` keeps roles as typed, in their order and with any repeats, until a role change rewrites them in the eight's order.
 - `fource-server approve-user`, the Admin's sign-up switch, taking over a waiting account and the setup code on the console come in later branches of this stack. The switch waits on where the setting is kept, which is the owner's decision, so this branch, after it in the plan, came first.
 - The web app's Access roles tab still reads its stand-in data. Its `setAccessRoles(id, roles)` ([web data contract](../../../architecture/web-data-contract.md)) can now call this route with `{"roles": [...]}`. The answer is the person as the people list shows them, not the stand-in's ledger entry, and the last Admin is refused with 409 `last_admin`; `setLocked` has no route yet. `apps/web` and its pages are the web stream's.
