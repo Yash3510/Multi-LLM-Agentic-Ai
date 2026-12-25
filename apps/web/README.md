@@ -21,7 +21,7 @@ Node 24 and npm. Run from this folder, or use the matching `just` recipe from th
 | `npm run format`        | Rewrite files in Prettier style                                              |
 | `npm run lint:design`   | Design lint: palette classes, arbitrary values, stray hex, blur and glass    |
 | `npm test`              | Unit and component tests (Vitest, jsdom), plus the repo tools' tests         |
-| `npm run e2e`           | Playwright: the demo build on 4310, and sign-in against a real server        |
+| `npm run e2e`           | Playwright: the demo build on 4310, and tests against real servers           |
 | `npm run e2e:snapshots` | Playwright: the pitch demo's screens against their reference images, on 4313 |
 | `npm run icons`         | Generate the icon components                                                 |
 | `npm run i18n`          | Compile the messages with Paraglide                                          |
@@ -43,8 +43,9 @@ data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time
 - **A production build** without it refuses to start in the browser until every screen is on
   the server.
 - **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in tests on the dev
-  server against a throwaway server (`e2e/server.ts`, ports 4311 and 4312), so it needs the
-  Python environment from `just setup`.
+  server against a throwaway server (`e2e/server.ts`, ports 4311 and 4312). The first-run tests get
+  a second one with no account (ports 4314 and 4315). Both need the Python environment from
+  `just setup`.
 - **`npm run e2e:snapshots`** compares the pitch demo's screens in light, dark, reduced motion,
   Hindi and print with their reference images, on a demo build of its own; it stays out of
   `just check`, and the images are macOS's. After a change meant to show, add
