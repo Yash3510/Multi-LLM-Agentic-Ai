@@ -24,7 +24,14 @@ describe('the return path', () => {
     // The app's own origin, but a path that would be read as another host when opened.
     '/.//x.test',
     'http://[',
+    // The sign-in page, in each spelling the router opens it by.
     '/auth?return=/',
+    '/auth/',
+    '/auth/?return=/auth/',
+    '/%61uth',
+    fromQuery('%2F%2561uth%2F'),
+    // An escape that doesn't decode.
+    '/%',
     null,
   ])('goes home instead of to %j', (value) => {
     expect(returnPath(value)).toBe('/');
