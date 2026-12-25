@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FieldError } from '$lib/data/errors';
 import SignInForm from './SignInForm.svelte';
 
 const fill = async (field: HTMLElement, value: string) =>
@@ -113,5 +114,55 @@ describe('SignInForm', () => {
     expect(getByRole('heading', { name: 'Get started with 4CE' })).toBeTruthy();
     expect(getByLabelText('Name')).toBeTruthy();
     expect(getByRole('button', { name: 'Create admin account' })).toBeTruthy();
+  });
+
+  it('asks for the setup code in first-account mode only, and names it when blank', async () => {
+    const onsubmit = vi.fn();
+    const props = { mode: 'sign-up' as const, product: '4CE', onsubmit };
+    const { getByRole, getByLabelText, queryByLabelText, rerender } = render(SignInForm, { props });
+    expect(queryByLabelText('Setup code')).toBeNull();
+    await rerender({ ...props, mode: 'first-account' });
+    await fill(getByLabelText('Name'), 'Ada Lovelace');
+    await fill(getByLabelText('Email'), 'ada@example.com');
+    await fill(getByLabelText('Password'), 'secret-123');
+    await fill(getByLabelText('Setup code'), '  ');
+    await fireEvent.click(getByRole('button', { name: 'Create admin account' }));
+    expect(getByRole('alert').textContent).toContain('Enter the setup code.');
+    expect(getByLabelText('Setup code').getAttribute('aria-invalid')).toBe('true');
+    expect(onsubmit).not.toHaveBeenCalled();
+  });
+
+  it('hands the setup code on with the first account', async () => {
+    const onsubmit = vi.fn().mockResolvedValue(undefined);
+    const { getByRole, getByLabelText } = render(SignInForm, {
+      props: { mode: 'first-account', product: '4CE', onsubmit },
+    });
+    await fill(getByLabelText('Setup code'), ' 7Q4M-0K2D-9XHT-B3VN ');
+    await fill(getByLabelText('Name'), 'Ada Lovelace');
+    await fill(getByLabelText('Email'), 'ada@example.com');
+    await fill(getByLabelText('Password'), 'secret-123');
+    await fireEvent.click(getByRole('button', { name: 'Create admin account' }));
+    expect(onsubmit).toHaveBeenCalledWith({
+      code: '7Q4M-0K2D-9XHT-B3VN',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      password: 'secret-123',
+    });
+  });
+
+  it.each([
+    ['code', 'Setup code'],
+    ['email', 'Email'],
+    ['nothing on the form', 'Password'],
+  ])('marks the field a refusal is about (%s)', async (field, label) => {
+    const onsubmit = vi.fn().mockRejectedValue(new FieldError(field, 'Refused.'));
+    const { getByRole, getByLabelText } = render(SignInForm, {
+      props: { mode: 'first-account', product: '4CE', onsubmit },
+    });
+    for (const name of ['Setup code', 'Name', 'Email', 'Password'])
+      await fill(getByLabelText(name), 'ada@example.com');
+    await fireEvent.click(getByRole('button', { name: 'Create admin account' }));
+    await vi.waitFor(() => getByRole('alert'));
+    expect(getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
   });
 });
