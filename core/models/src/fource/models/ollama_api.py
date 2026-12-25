@@ -1,0 +1,92 @@
+"""Ollama's own API (design D30): `/api/chat` and `/api/embed` with `truncate: false`, so an
+over-long input is refused before it is processed instead of cut silently, as its
+OpenAI-compatible routes do; the settings in `options`, where all of them apply; the model list
+from `/api/tags` and the contexts of loaded models from `/api/ps`. A model Ollama would run on
+another host is never sent anything."""
+
+from typing import cast
+
+from fource.models.errors import ModelFailed
+from fource.models.link import Link
+from fource.models.profiles import Catalogue
+from fource.models.streams import JsonObject, count, parse_object
+from fource.models.types import ModelInfo, ServerKind
+
+
+def _objects(found: JsonObject, key: str) -> list[JsonObject]:
+    items = found.get(key)
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        raise ModelFailed("unreadable")
+    return [cast(JsonObject, item) for item in cast(list[object], items) if isinstance(item, dict)]
+
+
+def _strings(value: object) -> list[object]:
+    return cast(list[object], value) if isinstance(value, list) else []
+
+
+def remote(row: JsonObject) -> bool:
+    """Whether Ollama would send this model's requests to another host: a model pulled from a
+    remote one (`remote_host`, `remote_model`), or a cloud name (`:cloud` or a `-cloud` tag),
+    which it proxies to its cloud service (design D30)."""
+    if row.get("remote_host") or row.get("remote_model"):
+        return True
+    _, colon, tag = str(row.get("name")).rpartition(":")
+    tag = tag.strip().lower()
+    return bool(colon) and (tag == "cloud" or ("/" not in tag and tag.endswith("-cloud")))
+
+
+class OllamaNative:
+    """The Ollama server behind `link`, over its own API at `link.root`."""
+
+    kind: ServerKind = "ollama"
+
+    def __init__(self, link: Link) -> None:
+        self._link = link
+
+    def listed_as(self, model: str) -> str:
+        """The id under which Ollama lists `model`: with `:latest` when it names no tag, as
+        Ollama serves it (a tag follows the last `:` after the last `/`)."""
+        name = model.rsplit("/", 1)[-1]
+        return model if ":" in name else f"{model}:latest"
+
+    async def _get(self, path: str, deadline: float) -> JsonObject:
+        status, body = await self._link.get(f"{self._link.root}{path}", deadline=deadline)
+        if status != 200:
+            raise ModelFailed("failed")
+        return parse_object(body)
+
+    async def catalogue(self, *, deadline: float) -> Catalogue:
+        """The models `/api/tags` lists, with their capabilities, and the context of each loaded
+        one from `/api/ps` (its trained length is never what a request gets, design D31). A
+        model Ollama would send elsewhere is kept apart, to be refused."""
+        rows = _objects(await self._get("/api/tags", deadline), "models")
+        loaded = {
+            row.get("name"): count(row.get("context_length"))
+            for row in _objects(await self._get("/api/ps", deadline), "models")
+        }
+        models: list[ModelInfo] = []
+        away: set[str] = set()
+        for row in rows:
+            name = row.get("name")
+            if not isinstance(name, str):
+                continue
+            if remote(row):
+                away.add(name)
+                continue
+            caps = _strings(row.get("capabilities"))
+            details = row.get("details")
+            details = cast(JsonObject, details) if isinstance(details, dict) else {}
+            models.append(
+                ModelInfo(
+                    name,
+                    context_tokens=loaded.get(name),
+                    embedding_length=count(details.get("embedding_length")),
+                    vision="vision" in caps,
+                    embedding="embedding" in caps,
+                    thinking="thinking" in caps,
+                    loaded=name in loaded,
+                )
+            )
+        return Catalogue(tuple(models), frozenset(away))
