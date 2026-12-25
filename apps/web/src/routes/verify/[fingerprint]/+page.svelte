@@ -2,8 +2,8 @@
   // The verification page (web-screens.md, /verify/[fingerprint]; WP-UI-11, parts 1 and 2): whether
   // a released text is in the ledger, unchanged, and when and by whom it was released. A check that
   // couldn't run is never shown as valid. It opens from its address, which the receipt's and the
-  // audit sheet's QR codes carry. Anyone may open it; signed out, it stands outside the app shell
-  // without the run, subject or approver.
+  // audit sheet's QR codes carry. Anyone may open it; signed out or waiting for approval, it stands
+  // outside the app shell without the run, subject or approver.
   import { m } from '$lib/i18n/generated/messages.js';
   import { getLocale } from '$lib/i18n/generated/runtime.js';
   import Link from '$lib/ui/components/Link.svelte';
@@ -76,7 +76,7 @@
         >
       </div>
       {#if found?.entry}
-        <!-- The ledger needs signing in, so someone signed out gets the entry's number only. -->
+        <!-- The ledger needs an approved account, so anyone else gets the entry's number only. -->
         {#if approved}
           <p><Link href={`/ledger?at=${found.entry}`}>Ledger entry {found.entry}</Link></p>
         {:else}
@@ -137,7 +137,7 @@
     min-block-size: 0;
   }
 
-  /* Signed out, the mark and the page's name stand in for the app shell's top bar. */
+  /* Without the app shell, the mark and the page's name stand in for its top bar. */
   .bar {
     display: flex;
     align-items: center;
