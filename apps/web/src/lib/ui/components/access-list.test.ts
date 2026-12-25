@@ -119,6 +119,22 @@ describe('the access roles list', () => {
     expect(queryByRole('row', { name: /^4CE Administrator/ })).toBeNull();
   });
 
+  it('keeps the reason for a refused change when the list cannot be read again', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const everyone = await source.listAccess();
+    const read = vi
+      .spyOn(source, 'listAccess')
+      .mockResolvedValueOnce(everyone)
+      .mockRejectedValue(new Error('This needs the Admin role.'));
+    vi.spyOn(source, 'setAccessRoles').mockRejectedValue(new Error('No such person.'));
+    const { findByRole, getByRole } = list(source);
+    await fireEvent.click(await findByRole('button', { name: 'Edit roles for 4CE Administrator' }));
+    await fireEvent.click(await findByRole('checkbox', { name: 'Reviewer' }));
+    await fireEvent.click(getByRole('button', { name: 'Save roles' }));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect((await findByRole('alert')).textContent).toBe('No such person.');
+  });
+
   it('asks before locking, locks, and shows a refusal for the last unlocked Admin', async () => {
     const { findByRole, getByRole } = list();
     await fireEvent.click(await findByRole('button', { name: 'Lock 4CE Administrator' }));
