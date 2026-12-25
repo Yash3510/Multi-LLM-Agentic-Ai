@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-25 | [Accounts, part 1: taking over a waiting account](2026/12/2026-12-25-wp-wp-id-02-takeover.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: the sign-up switch](2026/12/2026-12-25-wp-wp-id-02-signup-switch.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: approving from the command line](2026/12/2026-12-25-wp-wp-id-02-approve-user.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: role changes](2026/12/2026-12-25-wp-wp-id-02-set-roles.md) | WP-ID-02 (part 1) |
