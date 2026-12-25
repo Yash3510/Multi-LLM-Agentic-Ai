@@ -106,3 +106,11 @@ def test_what_the_first_tag_settled_holds_in_later_pieces() -> None:
     assert split(pieces, hold=True) == ("Use <think> and </think> as tags.", "", False)
     pieces = ["<think>a</think>Use ", "</think> here"]
     assert split(pieces, hold=True) == ("Use </think> here", "a", False)
+
+
+@pytest.mark.parametrize("pieces", [["<think>"], ["  <thi", "nk>"]])
+@pytest.mark.parametrize("hold", [False, True])
+def test_an_answer_cut_right_after_the_opening_tag_is_all_thinking(
+    pieces: list[str], hold: bool
+) -> None:
+    assert split(pieces, hold=hold) == ("", "", False)
