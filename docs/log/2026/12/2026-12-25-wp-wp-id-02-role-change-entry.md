@@ -42,7 +42,7 @@ The tests of the number were written before the code, with the selection `just t
 - Broken on purpose, each then restored: with `entry.seq - 1` returned, the number's test failed in the package and in the API (2 failed, 25 passed); with 1 returned for unchanged roles, both unchanged tests failed (2 failed, 25 passed).
 - The PostgreSQL test was added after the code (`862deb02`), so it was run against broken code: with `entry.seq + 1` returned it failed with `assert (200, 5) == (200, 4)`.
 
-A review before pushing read all 87 changed lines of the branch as it then stood and found four small things. Two are fixed: the package's README didn't say what `set_roles` now returns (`3f617629`), and no PostgreSQL test checked the number of a change that succeeds (`862deb02`). The other two come from the review fixes on the set-roles branch, which this branch doesn't have; both are under known limits.
+A review before pushing read all 87 changed lines of the branch as it then stood and found four small things. Two are fixed: the package's README didn't say what `set_roles` now returns (`3f617629`), and no PostgreSQL test checked the number of a change that succeeds (`862deb02`). The other two came from the review fixes on the set-roles branch, which this branch didn't have; the merge below settles both.
 
 Then, at `3f617629`, on Windows 11, one recipe at a time:
 
@@ -51,7 +51,16 @@ Then, at `3f617629`, on Windows 11, one recipe at a time:
 - `pytest -m postgres`, what `just test-postgres` runs: 58 passed, 1046 deselected in 56 s against a local PostgreSQL 18.6, with the local plugin that sets asyncio's selector event loop, which psycopg's async mode needs on Windows.
 - `web-e2e`: 101 passed in 2.2 min (49 desktop, 49 tablet, 3 server).
 - `web-lint` and `web-test` were not run: this branch changes nothing in `apps/web/` or `tools/`.
-- The stack as it would land, simulated with `git merge-tree`: the thirteen branches below merge in order on `4ce-core` with no conflict, and this one then conflicts in `accounts.py` (below).
+- The stack as it would land, simulated with `git merge-tree`: the thirteen branches below merge in order on `4ce-core` with no conflict, and this one then conflicted in `accounts.py`, so it couldn't land yet.
+
+**The merge.** The role changes' review fix (`fff677d7`, on that branch's tip `ee1dbe5c`, which this branch's base doesn't have) changed the comparison in `set_roles` on the line above the `return` changed here. `4aaf3413` merges `ee1dbe5c` in, as the sign-up switch took in the approval fixes, and keeps both edits: `set(granted) == set(user.roles)` and `return user, None`. It also brings that branch's 404 `not_found`, which `api.md` already gives. Then, at `4aaf3413`:
+
+- `core/identity` and `apps/server`, the `just test` selection: 406 passed, 58 deselected. pyright 0 errors; ruff clean.
+- `lint`: 312 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass.
+- `test`: 994 passed, 111 deselected in 215 s.
+- `pytest -m postgres`: 58 passed, 1047 deselected in 63 s.
+- `web-e2e`: the first run had 100 passed and 1 failed. `icons.spec.ts` on `/ui` (desktop) timed out after 30 s in `waitForLoadState('networkidle')`, with the page already drawn. This branch changes nothing in `apps/web/`, and the same test passed at `3f617629`. The rerun gave 101 passed in 2.0 min.
+- The stack as it would land: all fourteen branches merge in order on `4ce-core` with no conflict.
 
 ## Decisions
 
@@ -67,7 +76,6 @@ Then, at `3f617629`, on Windows 11, one recipe at a time:
 
 No issues are open for these: as with the earlier entries, they wait for the owner's word.
 
-- **This branch doesn't land in order as it stands.** The set-roles branch's review fix (`fff677d7`) changed the comparison in `set_roles` on the line above the `return` changed here. The resolution is to keep `set(granted) == set(user.roles)` and to `return user, None`. A trial merge of `ee1dbe5c`, the set-roles tip, into this branch with that resolution let all fourteen branches land in order; no test has run on that merged code.
-- `api.md` says an unknown person is `not_found`. This branch's code still answers `user_not_found`; the set-roles branch's fix (`f176aa75`) makes the page true.
+- `icons.spec.ts`'s `/ui` test can time out while it waits for the network to go quiet (above). This happened once here, and the web app is unchanged by this branch.
 - The web app doesn't read `ledger` yet: its Access roles tab still shows stand-in data.
 - `PATCH /api/admin/settings` records `config.change` too and answers without its number.
