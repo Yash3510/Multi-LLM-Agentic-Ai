@@ -11,20 +11,24 @@ from sqlalchemy import update
 
 from fource.db import Base, Database, Org
 from fource.identity import (
+    InvalidCredentials,
     NotAuthenticated,
     Role,
     SignedIn,
     User,
+    add_user,
     authenticate,
     create_user,
     hash_password,
     sign_in,
 )
+from fource.ledger import Entry, EntryType, read_entries
 
 pytestmark = pytest.mark.anyio
 SECRET = "s" * 40
 PASSWORD = "correct horse battery"
 TTL = timedelta(hours=8)
+THEIRS = "the real person's own password"
 
 
 @pytest.fixture
@@ -93,3 +97,47 @@ async def test_a_sign_ins_rehash_never_puts_a_changed_password_back(
     with closing(sqlite3.connect(tmp_path / "takeover.db")) as other:
         stored = {row[0] for row in other.execute("SELECT password_hash FROM users")}
     assert stored == {changed}
+
+
+async def take_over(
+    org: tuple[Database, uuid.UUID],
+    email: str = "grace@example.com",
+    *,
+    password: str = THEIRS,
+    roles: list[str] | None = None,
+    display_name: str = "",
+    replace_waiting: bool = True,
+) -> tuple[User, bool]:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        return await add_user(
+            session,
+            email=email,
+            password=password,
+            roles=[Role.AUTHOR] if roles is None else roles,
+            display_name=display_name,
+            replace_waiting=replace_waiting,
+        )
+
+
+async def entries(org: tuple[Database, uuid.UUID]) -> list[Entry]:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        return [entry async for entry in read_entries(session)]
+
+
+async def test_a_waiting_account_is_taken_over_for_the_person_its_email_belongs_to(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    impostor = (await attempt(org)).user
+    user, taken_over = await take_over(
+        org, " Grace@Example.com", roles=["Reviewer", "Author", "Reviewer"], display_name="G. H."
+    )
+    assert taken_over and user.id == impostor.id
+    assert (user.roles, user.display_name) == (["Author", "Reviewer"], "G. H.")
+    with pytest.raises(InvalidCredentials):
+        await attempt(org)  # the password it was signed up with
+    assert (await attempt(org, password=THEIRS)).user.id == user.id
+    (replaced,) = [entry for entry in await entries(org) if entry.type == EntryType.USER_REPLACE]
+    refs = {"user": str(user.id), "roles": "Author,Reviewer", "via": "command"}
+    assert (replaced.actor, replaced.refs) == ("system", refs)

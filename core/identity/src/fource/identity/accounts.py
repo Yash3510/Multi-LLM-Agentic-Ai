@@ -16,9 +16,11 @@ from fource.identity.errors import (
 )
 from fource.identity.first_run import setup_open
 from fource.identity.models import OrgSettings, Signup, User
+from fource.identity.passwords import hash_password
 from fource.identity.roles import Role
 from fource.identity.service import (
     SignedIn,
+    check_display_name,
     client_address_digest,
     create_user,
     start_session,
@@ -147,3 +149,43 @@ async def set_signup(session: AsyncSession, value: Signup, *, by: uuid.UUID) -> 
     refs = {"field": "signup", "value": value}
     await append(session, EntryType.CONFIG_CHANGE, actor=user_actor(by), refs=refs)
     return value
+
+
+async def add_user(
+    session: AsyncSession,
+    *,
+    email: str,
+    password: str,
+    roles: Iterable[Role | str],
+    display_name: str = "",
+    replace_waiting: bool = False,
+) -> tuple[User, bool]:
+    """What `fource-server create-user` does, under the organisation lock, so it takes turns with
+    setup and role changes (ADR-0048, points 4 and 11): it adds the user as create_user does.
+    With `replace_waiting`, an email whose account is still waiting (no role) is taken over
+    instead, for the person the email belongs to: the new password, the roles (once each, in the
+    eight's order), the name given or none, the lockout cleared and able to sign in. Raising the
+    token version ends every session it had, and identity.user.replace is written. An account
+    with a role is never taken over (EmailTaken). Returns the user and whether it was taken
+    over."""
+    await lock_org(session)
+    user = await user_by_email(session, email) if replace_waiting else None
+    if user is None:
+        created = await create_user(
+            session, email=email, password=password, roles=roles, display_name=display_name
+        )
+        return created, False
+    if user.roles:
+        raise EmailTaken("That account already has a role, so it is never replaced.")
+    check_display_name(display_name)
+    wanted = {Role(role) for role in roles}  # ValueError for a role that doesn't exist
+    user.password_hash = hash_password(password)
+    user.display_name = display_name
+    user.roles = [role.value for role in Role if role in wanted]
+    user.is_active = True
+    user.failed_signins = 0
+    user.locked_until = None
+    user.token_version += 1
+    refs = {"user": str(user.id), "roles": ",".join(user.roles), "via": "command"}
+    await append(session, EntryType.USER_REPLACE, actor=SYSTEM, refs=refs)
+    return user, True

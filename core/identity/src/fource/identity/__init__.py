@@ -1,6 +1,6 @@
 """Users, passwords, sign-in tokens, lockout and roles."""
 
-from fource.identity.accounts import org_signup, set_roles, set_signup, sign_up
+from fource.identity.accounts import add_user, org_signup, set_roles, set_signup, sign_up
 from fource.identity.errors import (
     AccountLocked,
     EmailTaken,
@@ -71,6 +71,7 @@ __all__ = [
     "User",
     "UserNotFound",
     "WeakPassword",
+    "add_user",
     "authenticate",
     "client_address_digest",
     "create_user",

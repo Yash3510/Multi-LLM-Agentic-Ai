@@ -96,6 +96,13 @@ async def user_by_email(session: AsyncSession, email: str) -> User | None:
     return await session.scalar(select(User).where(User.email == address))
 
 
+def check_display_name(display_name: str) -> None:
+    if len(display_name) > DISPLAY_NAME_LENGTH or not _storable(display_name):
+        raise InvalidDisplayName(
+            f"A display name is plain text of up to {DISPLAY_NAME_LENGTH} characters."
+        )
+
+
 async def _email_taken(session: AsyncSession, address: str) -> bool:
     return await session.scalar(select(User.id).where(User.email == address)) is not None
 
@@ -119,10 +126,7 @@ async def create_user(
     local, _, domain = address.partition("@")
     if not local or "." not in domain or len(address) > EMAIL_LENGTH or not _storable(address):
         raise InvalidEmail("That doesn't look like an email address.")
-    if len(display_name) > DISPLAY_NAME_LENGTH or not _storable(display_name):
-        raise InvalidDisplayName(
-            f"A display name is plain text of up to {DISPLAY_NAME_LENGTH} characters."
-        )
+    check_display_name(display_name)
     granted = [Role(role).value for role in roles]
     if await _email_taken(session, address):
         raise EmailTaken(_TAKEN)
