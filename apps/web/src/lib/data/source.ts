@@ -1,7 +1,8 @@
 // Which data source the app runs on (ADR-0046). A demo build (VITE_4CE_DEMO=1) is the fake replay
-// throughout and needs no server. A dev build takes sign-in, the session and sign-out from the
-// 4CE server and everything else from the fake replay, until the server serves each screen. A
-// production build must never show stand-in data, so it refuses to start until then.
+// throughout and needs no server. A dev build takes first-run setup, sign-in, the session and
+// sign-out from the 4CE server and everything else from the fake replay, until the server serves
+// each screen. A production build must never show stand-in data, so it refuses to start until
+// then.
 import { createFakeSource } from './fake';
 import { serverSession } from './server';
 import type { DataSource } from './types';
