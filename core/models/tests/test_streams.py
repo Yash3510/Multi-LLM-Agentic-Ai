@@ -99,3 +99,10 @@ def test_a_block_the_template_opened_is_taken_out_only_when_held() -> None:
     assert split(pieces, hold=True) == ("It is 4.", "Let me see.", True)
     assert split(pieces) == ("Let me see.</think>\n\nIt is 4.", "", True)
     assert split(["It is 4."], hold=True) == ("It is 4.", "", False)
+
+
+def test_what_the_first_tag_settled_holds_in_later_pieces() -> None:
+    pieces = ["Use <think> and ", "</think> as tags."]
+    assert split(pieces, hold=True) == ("Use <think> and </think> as tags.", "", False)
+    pieces = ["<think>a</think>Use ", "</think> here"]
+    assert split(pieces, hold=True) == ("Use </think> here", "a", False)
