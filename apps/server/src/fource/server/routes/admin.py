@@ -9,7 +9,7 @@ from fource.common import now
 from fource.identity import Role, Signup, User, list_users, org_signup, set_roles, set_signup
 from fource.server.deps import Auth, database_of, requires, settings_of
 from fource.server.errors import declared
-from fource.server.routes.auth import UserOut
+from fource.server.routes.auth import UserOut, migrated
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 Admin = Annotated[Auth, Depends(requires(Role.ADMIN))]
@@ -81,14 +81,16 @@ class SettingsIn(BaseModel):
 async def org_settings_route(auth: Admin, request: Request) -> SettingsOut:
     """The organisation's settings (ADR-0048, point 5): sign-up is offered only while its switch
     and the server's are both `approval`."""
-    async with database_of(request).org_session(auth.payload.org_id) as session:
-        signup = await org_signup(session)
+    with migrated():  # the settings table comes with 0009; the guard reads only users
+        async with database_of(request).org_session(auth.payload.org_id) as session:
+            signup = await org_signup(session)
     return SettingsOut(signup=signup, server_signup=settings_of(request).signup)
 
 
 @router.patch("/settings", response_model=SettingsOut, responses=declared(401, 403, 422, 503))
 async def set_org_settings_route(body: SettingsIn, auth: Admin, request: Request) -> SettingsOut:
     """Turns the organisation's sign-up on or off, recorded as config.change."""
-    async with database_of(request).org_session(auth.payload.org_id) as session:
-        signup = await set_signup(session, body.signup, by=auth.user.id)
+    with migrated():
+        async with database_of(request).org_session(auth.payload.org_id) as session:
+            signup = await set_signup(session, body.signup, by=auth.user.id)
     return SettingsOut(signup=signup, server_signup=settings_of(request).signup)

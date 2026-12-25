@@ -1,9 +1,11 @@
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import FastAPI
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings
@@ -11,6 +13,7 @@ from fource.db import Database
 from fource.identity import Role, create_user
 from fource.ledger import Entry, read_entries
 from fource.server.main import create_app
+from fource.server.migrate import upgrade
 
 pytestmark = pytest.mark.anyio
 PASSWORD = "correct horse battery"
@@ -172,3 +175,30 @@ async def test_the_contract_declares_the_switchs_refusals(app: FastAPI) -> None:
         for status in statuses:
             schema = paths[method]["responses"][status]["content"]["application/json"]["schema"]
             assert schema["$ref"] == "#/components/schemas/ErrorOut"
+
+
+@pytest.fixture
+def at_0008(tmp_path: Path) -> str:
+    """An install that pulled the sign-up switch without migrating: no settings table yet.
+    Sync, as migrations run their own event loop."""
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'at-0008.db').as_posix()}"
+    upgrade(url, "0008")
+    return url
+
+
+async def test_before_migration_0009_the_switch_setup_and_sign_up_say_so(
+    at_0008: str, settings: Settings
+) -> None:
+    """The guard reads only users, whose columns 0008 completes, so an Admin's token gets
+    through to a table that isn't there yet: every call that reads the switch says so."""
+    app = await app_with(settings.model_copy(update={"database_url": SecretStr(at_0008)}))
+    try:
+        async with client_of(app) as client:
+            await sign_in(client, "zoe")
+            answers = [await client.get(SETTINGS), await switch(client, {"signup": "off"})]
+        async with client_of(app) as visitor:
+            answers += [await visitor.get("/api/setup"), await sign_up(visitor)]
+    finally:
+        await app.state.database.dispose()
+    for response in answers:
+        assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
