@@ -215,3 +215,34 @@ async def test_an_over_long_prompt_is_refused_with_its_counts() -> None:
     with pytest.raises(ModelContextExceeded) as refused:
         await read(httpx.Response(400, json={"error": too_long}))
     assert (refused.value.prompt_tokens, refused.value.context_tokens) == (5252, 512)
+
+
+async def embedded(answer: httpx.Response) -> tuple[list[tuple[float, ...]], int | None]:
+    sent = list[bytes]()
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        sent.append(request.read())
+        return answer
+
+    texts = ("one", "two")
+    found = await ollama(httpx.MockTransport(reply)).embed(
+        "embed-model", texts, deadline=anyio.current_time() + 5
+    )
+    assert json.loads(sent[0]) == {
+        "model": "embed-model",
+        "input": ["one", "two"],
+        "truncate": False,
+    }
+    return found
+
+
+async def test_embeddings_come_in_order_without_an_index() -> None:
+    # /api/embed's answer (facts L2.g): the vectors in the order of the texts, no index.
+    answer = {"model": "embed-model", "embeddings": [[1, 0], [0.0, 1.0]], "prompt_eval_count": 4}
+    assert await embedded(httpx.Response(200, json=answer)) == ([(1.0, 0.0), (0.0, 1.0)], 4)
+    with pytest.raises(ModelFailed) as short:
+        await embedded(httpx.Response(200, json={**answer, "embeddings": [[1.0, 0.0]]}))
+    assert short.value.reason == "unreadable"
+    over = httpx.Response(413, json={"error": "the input length exceeds the context length"})
+    with pytest.raises(ModelContextExceeded):
+        await embedded(over)
