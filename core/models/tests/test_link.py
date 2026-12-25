@@ -6,7 +6,7 @@ import anyio
 import httpx
 import pytest
 
-from fource.models import ModelUnavailable
+from fource.models import ModelFailed, ModelUnavailable, ServerKind
 from fource.models.link import Link
 
 pytestmark = pytest.mark.anyio
@@ -106,3 +106,71 @@ async def test_the_environment_cannot_put_a_proxy_in_the_way(
         proxy.close()
         server.shutdown()
         server.server_close()
+
+
+BODY = {"model": "chat-model", "messages": [{"role": "user", "content": "a private prompt"}]}
+POOL_FULL = httpx.Response(500, json={"error": {"message": "Context size has been exceeded."}})
+
+
+async def post(link: Link, *, kind: ServerKind = "llamacpp", seconds: float = 5) -> bytes:
+    url, deadline = f"{link.base}/chat/completions", anyio.current_time() + seconds
+    async with link.open(url, BODY, kind=kind, deadline=deadline) as body:
+        return b"".join([chunk async for chunk in body])
+
+
+async def test_a_post_carries_the_key_and_its_body_as_json() -> None:
+    link, seen = scripted(httpx.Response(200, text="answer"))
+    assert await post(link) == b"answer"
+    assert (seen[0].method, str(seen[0].url)) == ("POST", f"{BASE}/chat/completions")
+    assert seen[0].headers["authorization"] == f"Bearer {KEY}"
+    assert seen[0].headers["accept-encoding"] == "identity"
+    assert seen[0].headers["content-type"] == "application/json"
+    assert seen[0].read().startswith(b'{"model": "chat-model"')
+
+
+@pytest.mark.parametrize(
+    "first", [httpx.Response(503, text="server busy"), httpx.Response(429), POOL_FULL]
+)
+async def test_a_busy_answer_or_a_refused_connection_is_tried_again_twice(first: Reply) -> None:
+    for retried in (first, httpx.ConnectError("refused")):
+        link, seen = scripted(retried, retried, httpx.Response(200, text="answer"))
+        assert await post(link) == b"answer"
+        link, seen = scripted(retried, retried, retried)
+        with pytest.raises(ModelUnavailable) as refused:
+            await post(link)
+        assert len(seen) == 3 and refused.value.reason in {"busy", "pool_full", "unreachable"}
+
+
+async def test_a_retry_after_that_is_not_one_digit_up_to_5_is_ignored() -> None:
+    odd = httpx.Response(503, headers=[(b"Retry-After", b"\xb2")])  # read as "²", a digit
+    link, seen = scripted(odd, httpx.Response(200, text="answer"))
+    assert await post(link) == b"answer"
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        httpx.Response(500, json={"error": {"message": "tools need the jinja flag"}}),
+        httpx.Response(302, headers={"Location": "http://elsewhere.test/v1/chat/completions"}),
+        httpx.RemoteProtocolError("cut"),
+    ],
+)
+async def test_any_other_refusal_or_a_broken_request_is_never_sent_again(reply: Reply) -> None:
+    link, seen = scripted(reply)
+    with pytest.raises(ModelFailed):
+        await post(link)
+    assert len(seen) == 1  # one try only; a redirect is not followed
+
+
+async def test_a_loading_model_is_waited_out_with_a_cheap_get_then_sent_once_more() -> None:
+    link, seen = scripted(LOADING, LOADING, LOADING, LISTED, httpx.Response(200, text="answer"))
+    assert await post(link) == b"answer"
+    assert [request.method for request in seen] == ["POST", "GET", "GET", "GET", "POST"]
+
+
+async def test_a_model_still_loading_at_the_deadline_is_unavailable() -> None:
+    link, _ = scripted(*[LOADING] * 100)
+    with pytest.raises(ModelUnavailable) as refused:
+        await post(link, seconds=0.05)
+    assert refused.value.reason == "loading"
