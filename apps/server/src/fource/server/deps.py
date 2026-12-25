@@ -71,9 +71,9 @@ class Auth:
 
 
 async def signed_in(request: Request) -> Auth:
-    """The signed-in user, checked against the database on every request (ADR-0038). A token
-    outlives an upgrade, so a database not migrated since answers setup_incomplete, as sign-in
-    does; an unreachable database stays a plain 500."""
+    """The signed-in user, checked against the database on every request (ADR-0038). A database
+    not migrated as far as this version needs answers setup_incomplete, as sign-in does; an
+    unreachable database stays a plain 500."""
     token = token_of(request)
     payload = read_token(token, settings_of(request).secret_key.get_secret_value())
     try:

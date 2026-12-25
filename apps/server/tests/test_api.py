@@ -496,11 +496,11 @@ async def test_signing_in_to_a_database_migrated_only_to_0007_says_so(
     assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
 
 
-async def test_a_token_from_before_migration_0008_meets_setup_incomplete_not_a_500(
+async def test_a_signed_in_call_before_migration_0008_meets_setup_incomplete_not_a_500(
     behind: str, settings: Settings
 ) -> None:
-    """A token issued before the upgrade stays valid after it, so the session and sign-out
-    calls reach a database without last_signin_at until `just migrate`."""
+    """A token can outlive the database it was issued against, one restored from an older copy
+    say, so the session and sign-out calls can read a user without last_signin_at."""
     app = create_app(settings.model_copy(update={"database_url": SecretStr(behind)}))
     org_id = await app.state.database.org_id(settings.org)
     assert org_id is not None
