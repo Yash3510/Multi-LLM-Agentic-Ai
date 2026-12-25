@@ -14,6 +14,8 @@ LLAMA_BATCH = (
     '{"error":{"code":500,"message":"input (531 tokens) is too large to process. increase the '
     'physical batch size (current batch size: 512)","type":"server_error"}}'
 )
+# The counts as JSON fields only, with no prose that gives them again.
+LLAMA_FIELDS = '{"error":{"type":"exceed_context_size_error","n_prompt_tokens":2702,"n_ctx":2048}}'
 LLAMA_EMBED_CONTEXT = "input (3036 tokens) is larger than the max context size (2048 tokens)"
 LLAMA_LOADING = '{"error":{"message":"Loading model","type":"unavailable_error"}}'
 OLLAMA_CONTEXT = (
@@ -63,6 +65,7 @@ CODES = {
         ("llamacpp", 401, "Invalid API Key", "auth"),
         ("ollama", 400, OLLAMA_CONTEXT, "context"),
         ("ollama", 413, '{"error":"the input length exceeds the context length"}', "context"),
+        ("ollama", 413, "", "context"),  # by its status alone, with no text to go by
         ("ollama", 503, '{"error":"server busy, please try again."}', "busy"),
         ("ollama", 404, '{"error":"model \'chat-x\' not found"}', "not_served"),
         ("ollama", 400, '{"error":"\\"embed-x\\" does not support chat"}', "no_chat"),
@@ -95,6 +98,7 @@ def test_a_refusal_is_classed_by_its_status_and_text_never_copied(
     [
         ("llamacpp", LLAMA_CONTEXT, (2702, 2048)),
         ("llamacpp", LLAMA_BATCH, (531, None)),
+        ("llamacpp", LLAMA_FIELDS, (2702, 2048)),
         ("llamacpp", LLAMA_EMBED_CONTEXT, (3036, 2048)),
         ("ollama", OLLAMA_CONTEXT, (5252, 512)),
         ("vllm", VLLM_CONTEXT, (5000, 4096)),
