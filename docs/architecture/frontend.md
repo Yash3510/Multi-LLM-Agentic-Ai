@@ -1739,7 +1739,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Out of scope:** People's Overview and Groups, which stay on stand-in data; locking, adding, editing and deleting a person, which have no endpoint; giving the stand-in person a role in a dev build, so Pack Studio's role checks there stay as the fake starts them; a session ending while the tab is open (WP-UI-06, part 5); translating the Access roles tab, whose words are English in every language. "Waiting for approval" and the message for an unchanged save are literals in `AccessList.svelte` like the rest of the tab, not entries in `messages/{en,hi}.json`; translating the whole tab, these included, is still to do.
 
-**Depends on:** WP-UI-06, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+**Depends on:** WP-UI-06, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 500 changed lines with its tests, docs and log, over the planned 400.
 
 ## When `apps/web` lands on `4ce-core`
 
