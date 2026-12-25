@@ -27,7 +27,7 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `GET /api/auth/session` | signed in | `{"id", "email", "display_name", "roles", "org"}` |
 | `POST /api/auth/signout` | signed in, plus the CSRF header | ends the sign-in and clears the cookies |
 | `GET /api/admin/users` | Admin | everyone in the organisation, the signed-in Admin first, then by email |
-| `PATCH /api/admin/users/{id}` | Admin, plus the CSRF header | sends `{"roles"}`; sets that person's roles and answers with the person, as the list shows them |
+| `PATCH /api/admin/users/{id}` | Admin, plus the CSRF header | sends `{"roles"}`; sets that person's roles and answers with the person, as the list shows them, and `ledger`, the number of the entry that recorded it |
 | `GET /api/admin/settings` | Admin | `{"signup", "server_signup"}`: the organisation's sign-up switch and the server's `FOURCE_SIGNUP` |
 | `PATCH /api/admin/settings` | Admin, plus the CSRF header | sends `{"signup"}`; turns the organisation's sign-up on or off and answers as `GET` does |
 | `GET /api/openapi.json` | nothing | the full contract |
@@ -42,8 +42,27 @@ Details the table leaves out:
 - **One budget per client address.** Sign-in, setup and sign-up are counted together against `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`, so switching forms buys no more tries.
 - **Sign-out** answers `204` with no body. A second sign-out with the same token answers 401 `not_authenticated`, like any call with a revoked token (`test_signing_out_by_bearer_needs_no_csrf_and_revokes` pins this for the session call, `test_a_second_sign_out_with_the_same_credentials_is_not_authenticated` for sign-out).
 - **The people list** (`GET /api/admin/users`, [Admins only](#roles-and-the-guard)) gives everyone in the organisation, waiting and deactivated accounts too: each person's `id`, `email`, `display_name`, `roles` and `org`, as the session gives them, then `is_active`, `locked_until` (only while a lockout lasts: one that has run out stays stored until the next sign-in clears it, and shows as null), `last_signin_at` ([identity](identity.md#users-and-roles)) and `created_at`. The signed-in Admin comes first, then everyone else by email, sorted in Python so SQLite and PostgreSQL give the same order. Reading it writes no ledger entry ([ADR-0048](../adr/0048-managing-accounts.md), point 8).
-- **Role changes** (`PATCH /api/admin/users/{id}`, Admins only) take `roles`: any of the eight ([identity](identity.md#users-and-roles)), or none. Each is kept once, in the eight's order, and the answer is the person as the people list shows them. The change applies from that person's next request; with no role left, the account waits for approval again, as a new sign-up does. It is recorded as `config.change` unless the person already holds exactly those roles ([identity](identity.md#changing-roles)). Refusals, each changing nothing: 403 `forbidden` (the caller isn't an Admin, checked again once the organisation lock is held, so an Admin whose role was taken a moment before is refused too), 404 `not_found` (no such person in this organisation), 409 `last_admin` (no active Admin would be left), 422 `validation_failed` (a role that isn't one of the eight, or an id that isn't a UUID). Two Admins taking each other's Admin role at once take turns, and the second gets `forbidden`, so an Admin is always left ([ADR-0048](../adr/0048-managing-accounts.md), point 9).
+- **Role changes** (`PATCH /api/admin/users/{id}`, Admins only) take `roles`: any of the eight ([identity](identity.md#users-and-roles)), or none. Each is kept once, in the eight's order, and the answer is the person as the people list shows them, plus `ledger` ([below](#the-role-changes-answer)). The change applies from that person's next request; with no role left, the account waits for approval again, as a new sign-up does. It is recorded as `config.change` unless the person already holds exactly those roles ([identity](identity.md#changing-roles)). Refusals, each changing nothing: 403 `forbidden` (the caller isn't an Admin, checked again once the organisation lock is held, so an Admin whose role was taken a moment before is refused too), 404 `not_found` (no such person in this organisation), 409 `last_admin` (no active Admin would be left), 422 `validation_failed` (a role that isn't one of the eight, or an id that isn't a UUID). Two Admins taking each other's Admin role at once take turns, and the second gets `forbidden`, so an Admin is always left ([ADR-0048](../adr/0048-managing-accounts.md), point 9).
 - **The sign-up switch** (`GET` and `PATCH /api/admin/settings`, Admins only): `signup` is the organisation's own switch, `approval` until an Admin turns it `off`, and `server_signup` is `FOURCE_SIGNUP`, which the app can't change. Sign-up is open only while both are `approval`, so the server's `off` always wins ([ADR-0048](../adr/0048-managing-accounts.md), point 5). `PATCH` takes `signup` and answers as `GET` does. A change is recorded as `config.change`; setting the value it already has records nothing, and reading it records nothing ([identity](identity.md#the-sign-up-switch)). Refusals, each changing nothing: 403 `forbidden` (the caller isn't an Admin, checked again once the organisation lock is held, so an Admin whose role was taken a moment before is refused too) and 422 `validation_failed` (any other value, or none). Of two changes at once, the second waits for the first.
+
+### The role change's answer
+
+`ledger` is the number of the `config.change` entry the change wrote, the `seq` the [ledger](ledger.md) shows for it, or `null` when the person already held exactly the roles sent, so nothing was written. The field is always there.
+
+```json
+{
+  "id": "01a2ad78-3292-74ae-a677-7369c733eb0b",
+  "email": "grace@example.com",
+  "display_name": "Grace",
+  "roles": ["Reviewer", "Viewer"],
+  "org": "default",
+  "is_active": true,
+  "locked_until": null,
+  "last_signin_at": null,
+  "created_at": "2026-12-25T13:51:05.362516Z",
+  "ledger": 5
+}
+```
 
 ## Roles and the guard
 
@@ -175,7 +194,7 @@ The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to 
 | `createFirstAccount(name, email, password)` | `POST /api/setup`, which also needs the [setup code](identity.md#the-setup-code). The call takes no code, so it needs a `code` parameter and the first-run form a field for it |
 | `signUp(name, email, password)` | `POST /api/auth/signup` |
 | `listUsers()`, `listAccess()` | `GET /api/admin/users`, the signed-in Admin first. The server has no groups, avatar or last-activity time, and `last_signin_at` is null until the person's first sign-in |
-| `setAccessRoles(id, roles)` | `PATCH /api/admin/users/{id}` with `roles`. It answers with the person, not the number of the ledger entry |
+| `setAccessRoles(id, roles)` | `PATCH /api/admin/users/{id}` with `roles`. It answers with the person and `ledger`, the `config.change` entry's number, or `null` when nothing was written ([the answer](#the-role-changes-answer)) |
 | `setLocked`, `addUser`, `updateUser`, `deleteUser`, `restoreUser` | no endpoint yet |
 | none yet | `GET` and `PATCH /api/admin/settings`, the Admin's [sign-up switch](identity.md#the-sign-up-switch) |
 
