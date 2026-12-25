@@ -86,7 +86,7 @@ class Refusals(NamedTuple):
 
 
 SIGN_IN_REFUSALS = Refusals(
-    "Too many sign-in attempts from this address. Try again in a minute.",
+    "Too many attempts from this address. Try again in a minute.",
     "Signing in is paused: the server can't check its rate limit. Try again in a minute.",
 )
 SIGN_UP_REFUSALS = Refusals(

@@ -642,8 +642,8 @@ async def test_sign_ins_over_the_limit_get_429_and_one_ledger_entry(settings: Se
     for response in refused:
         assert (response.status_code, response.json()["error"]["code"]) == (429, "rate_limited")
         assert 1 <= int(response.headers["Retry-After"]) <= 60
-    too_many = "Too many sign-in attempts from this address. Try again in a minute."
-    assert refused[0].json()["error"]["message"] == too_many  # sign-in keeps its words
+    too_many = "Too many attempts from this address. Try again in a minute."
+    assert refused[0].json()["error"]["message"] == too_many  # as setup and sign-up say
     failure = EntryType.SIGNIN_FAILURE
     assert await entry_types(app, settings) == [
         EntryType.USER_CREATE,
