@@ -66,9 +66,15 @@ The server puts the token in an HttpOnly cookie and a second, readable cookie fo
 
 ## Signing up
 
-- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. `POST /api/auth/signup` calls it ([API](api.md#endpoints)). Until an Admin gives it a role, the account can only read its own session and sign out: every other endpoint answers `approval_pending` ([API](api.md#roles-and-the-guard)).
-- **Refused, in this order:** sign-up off (`signup_closed`, 403); setup still open (`setup_needed`, 409), so sign-up never makes the first account; the email taken (`email_taken`, 409, also when two sign-ups with one email race past the check). Each writes `identity.signup.refused`, committed before the error is raised. A weak password or an invalid email records nothing.
-- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, two ledger entries and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`.
+- **`sign_up(session, email=, password=, display_name=, secret=, ttl=, address=, allowed=)`** makes an account with no role, waiting for an admin to approve it, and signs its owner in as `start_session` does. `allowed` says whether the server takes sign-ups: `FOURCE_SIGNUP` is `approval` (the default) or `off`. The organisation's own [switch](#the-sign-up-switch) must be on too. `POST /api/auth/signup` calls it ([API](api.md#endpoints)). Until an Admin gives it a role, the account can only read its own session and sign out: every other endpoint answers `approval_pending` ([API](api.md#roles-and-the-guard)).
+- **Refused, in this order:** sign-up off, by the server or the organisation's switch (`signup_closed`, 403); setup still open (`setup_needed`, 409), so sign-up never makes the first account; the email taken (`email_taken`, 409, also when two sign-ups with one email race past the check). Each writes `identity.signup.refused`, committed before the error is raised. A weak password or an invalid email records nothing.
+- **Known limits.** Sign-up reveals that an email has an account (`email_taken`), as a lockout already does; the per-address limit bounds how fast each address can probe. Nothing checks that the email is the person's: an admin confirms out of band who asked before approving. Waiting accounts have no cap: each is a row, two ledger entries and an argon2 hash, so on a server reachable from the internet set `FOURCE_SIGNUP=off`, or have an Admin turn sign-up off.
+
+## The sign-up switch
+
+- **Each organisation has its own,** kept in `org_settings`: one row, made the first time an Admin changes a setting (migration `0009`, [database](database.md#migrations)). `org_signup(session)` reads it: `approval` until an Admin turns it `off`. Sign-up needs it and `FOURCE_SIGNUP` both to be `approval`, so the server's `off` always wins ([ADR-0048](../adr/0048-managing-accounts.md), point 5).
+- **`set_signup(session, value, *, by)`** sets it for the Admin `by`, under the [organisation lock](database.md#organisation-sessions). Once the lock is held, `by` is read again and must still be an active Admin (`forbidden`, 403), and the switch is read afresh, so of two changes at once the second waits and then sees the first's. `GET` and `PATCH /api/admin/settings` call these ([API](api.md#endpoints)).
+- **Recorded as `config.change`** ([below](#ledger)), unless the switch already has that value, which writes nothing.
 
 ## Changing roles
 
@@ -87,6 +93,7 @@ Every identity action writes an entry in the organisation's [ledger](ledger.md),
 | a wrong setup code | `identity.setup.refused` | `anonymous` | no refs; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a refused sign-up | `identity.signup.refused` | `anonymous` | `reason`: `signup_closed`, `setup_needed` or `email_taken`; `user` when the email belongs to an account; `inputs_sha256` the keyed hash of the client address (context `4ce-ledger-client-address-v1`) |
 | a person's roles change | `config.change` | `user:<id>` of the Admin who changed them, or `system` from the command line (`fource-server approve-user`) | `user`, `field` (`roles`) and `value`: the new roles in the eight's order, separated by commas, empty for none |
+| the organisation's sign-up switch changes | `config.change` | `user:<id>` of the Admin who changed it | `field` (`signup`) and `value` (`approval` or `off`); no `user` |
 | a sign-in succeeds | `identity.signin.success` | `user:<id>` | `user`, `token` (the token's id) |
 | a sign-in fails | `identity.signin.failure` | `anonymous` | `reason`: `unknown_email`, `inactive`, `wrong_password` or `locked`; `user` when the email is known; `inputs_sha256` the keyed hash of an unknown email (context `4ce-ledger-unknown-email-v1`) |
 | the fifth failure locks the account | `identity.lockout` | `system` | `user`, `until` (UTC time) |

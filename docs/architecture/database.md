@@ -3,7 +3,7 @@ title: Database
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-23
+updated: 2026-12-25
 covers:
   - core/db/
   - apps/server/src/fource/server/migrations/
@@ -45,9 +45,10 @@ On PostgreSQL the same organisation is also enforced by the database:
 
 ## Migrations
 
-- **Where:** `apps/server/src/fource/server/migrations/versions/`, one Alembic history for every package's tables, named `NNNN_what_it_does.py` (`0001` to `0008` today: organisations, users, revoked tokens, the [ledger](ledger.md) with its insert-only triggers, the [job queue](jobs.md), the file records and their delete guard, and each user's last sign-in time).
+- **Where:** `apps/server/src/fource/server/migrations/versions/`, one Alembic history for every package's tables, named `NNNN_what_it_does.py` (`0001` to `0009` today: organisations, users, revoked tokens, the [ledger](ledger.md) with its insert-only triggers, the [job queue](jobs.md), the file records and their delete guard, each user's last sign-in time, and each organisation's settings).
 - **`0006`** adds `stored_files`, the record of each [stored file](storage.md), under forced row-level security with `SELECT`, `INSERT` and `UPDATE` granted to the app role and no `DELETE`: a record outlives its bytes. **`0007`** makes SQLite refuse what PostgreSQL's grants refuse: the trigger `stored_files_no_delete` aborts any `DELETE` on `stored_files` ("stored_files rows are never deleted"). The worker refuses a database from before `0006` (it reads `stored_files` at start-up and says to run `just migrate`).
 - **`0008`** adds `users.last_signin_at`, a nullable UTC time that every successful sign-in sets ([identity](identity.md#users-and-roles)); no table, grant or policy changes. Nothing is backfilled: on a database upgraded from `0007` every user starts at null, and their earlier sign-ins stay in the [ledger](ledger.md) as `identity.signin.success`. A database not migrated that far fails with a missing column, which `column_missing` tells from other errors, so sign-in and the signed-in calls answer `setup_incomplete` until `just migrate`.
+- **`0009`** adds `org_settings`, each organisation's settings, today only `signup` (`approval` or `off`, which a `CHECK` enforces), the [sign-up switch](identity.md#the-sign-up-switch). It holds one row per organisation (`org_id` is unique), made the first time an Admin changes a setting; until then each setting has its default. It is under forced row-level security with `SELECT`, `INSERT` and `UPDATE` granted to the app role and no `DELETE`: a setting changes, and its row stays.
 - **Batch mode** is on (`render_as_batch`), so SQLite can alter tables.
 - **Dialect branches:** a migration runs the row-level security and grant statements only when the connection is PostgreSQL.
 - **Downgrades** exist for every revision (`fource.server.migrate.downgrade`), used by tests; production upgrades are forward-only.
