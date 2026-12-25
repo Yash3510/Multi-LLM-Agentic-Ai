@@ -32,6 +32,8 @@ def test_a_message_has_a_known_role_and_some_content(
         ("image/webp", b"RIFF\x00\x00\x00\x00WAVE-not-webp"),
         ("image/png", PNG + b"x" * (20 * 1024 * 1024)),
     ],
+    # Named, or pytest puts the 20 MiB into an environment variable, which Windows refuses.
+    ids=["unknown-type", "empty", "another-types-bytes", "riff-not-webp", "over-20-mib"],
 )
 def test_an_image_is_a_known_type_whose_bytes_match_it(media_type: str, data: bytes) -> None:
     with pytest.raises(ValueError):
