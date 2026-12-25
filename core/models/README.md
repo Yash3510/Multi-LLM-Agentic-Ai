@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a server's kind and the chat requests and answers of the OpenAI-compatible API. Nothing runs the search or sends a chat yet, so no call reaches a server, returns a result or ends with one of these errors.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a server's kind and, for the OpenAI-compatible API, chat requests and answers, model lists and embeddings. Nothing runs the search, asks for a list or sends a chat or an embedding yet, so no call reaches a server, returns a result or ends with one of these errors.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -38,9 +38,11 @@ Leaving the answer early closes it, so the server stops writing. Each of those t
 
 ## Reading answers
 
-`streams.py` is internal to the package: what the adapters read every answer with. So far there is one adapter, the [OpenAI-compatible](#openai-compatible-chats) one, which reads server-sent events; the JSON lines and the `<think>` splitter have no reader yet.
+`streams.py` is internal to the package: what the adapters read every answer with. So far there is one adapter, the [OpenAI-compatible](#openai-compatible-chats) one, which reads server-sent events and whole answers; the JSON lines and the `<think>` splitter have no reader yet.
 
 - Lines may end in LF, CRLF or CR, also split between two reads. A line over 1 MiB or a body over 64 MiB is `ModelFailed` (`too_large`).
+- A whole answer, one that is not streamed, is held to the same 64 MiB.
+- An embedding is kept only as a list of finite numbers. Anything else in it, `true`, text, `NaN` or a number too large for a float included, is `ModelFailed` (`unreadable`).
 - Server-sent events: the data lines of one event are joined, an `event: error` is marked, and a comment line (a keep-alive) is reported apart from the events.
 - JSON lines, as Ollama's own API streams: one object per line, blank lines skipped. A line that is no JSON object, holds a `NaN`, `Infinity` or `-Infinity` literal, or is nested too deep to read is `ModelFailed` (`unreadable`).
 - Thinking written into the answer: a `<think>` block at the very start (whitespace before it allowed) is taken out, also when a tag arrives in pieces, with the blank space after it. A block never closed is all thinking, also when nothing follows the opening tag. A later `<think>` is left alone. An answer in which `</think>` comes first (the server's template opened the block) is thinking up to that tag when the whole answer is held; passed on as it comes, it stays as it is and `late_close` says so.
@@ -88,7 +90,7 @@ With the kind it says whether to keep it: always, except a `generic` whose `<bas
 
 ## OpenAI-compatible chats
 
-`openai_api.py` is internal to the package: the chat route of llama.cpp's server, vLLM, LM Studio, Bionic and any other OpenAI-compatible server. Ollama is to be called through its own API.
+`openai_api.py` is internal to the package: the chat, model list and embedding routes of llama.cpp's server, vLLM, LM Studio, Bionic and any other OpenAI-compatible server. Ollama is to be called through its own API.
 
 A chat is a POST to `<base>/chat/completions` with:
 
@@ -105,6 +107,30 @@ The answer is read as server-sent events up to `data: [DONE]`. Each event before
 - Leaving a chat early closes the request.
 
 Nothing is refused before sending: an image type the server's kind doesn't take is sent as it is.
+
+## OpenAI-compatible model lists
+
+A server's models are read with GET requests only, into one `ModelInfo` each (`Catalogue`, in `profiles.py`, holds them). What a server doesn't say stays `None`.
+
+The list is `<base>/models`. A refused key, no server or a server error is [the client's](#the-client) own error; any other status but 200 is `ModelFailed` (`failed`), and a body that is no JSON object, or a `data` that is neither a list nor `null`, is `ModelFailed` (`unreadable`). An entry without a text `id` is left out. One id that [looks like a file path](#public-api) refuses the whole list with `ModelUnsupported` (`unnamed`).
+
+| Kind | Context a request gets | Vision, embedding and thinking | `loaded` |
+| --- | --- | --- | --- |
+| `llamacpp`, one instance | `meta.n_ctx` | vision only, from `<root>/props` (`modalities.vision`) | `True` |
+| `llamacpp`, its router (an entry has a `status`) | `meta.n_ctx`, which it gives for a loaded model | not said; `/props` is not asked, since it speaks for no one model | `status.value` is `loaded` |
+| `vllm` | `max_model_len` | not said | `True` |
+| `lmstudio` | the loaded instance's `config.context_length` | from `<root>/api/v1/models`, below | `True` when a loaded instance has the id, `False` when only a model's key does |
+| `generic` | `max_model_len`, when listed | not said | not said |
+
+llama.cpp's `meta.n_embd` is also read, as the embedding length. A model's trained length (the router's `context_length`, LM Studio's `max_context_length`) is never used.
+
+LM Studio's ids are looked up in its own list, among the loaded instances' ids first and then the models' keys: `capabilities.vision`, an embedding model by `type`, thinking when `capabilities.reasoning` is there, and whether its `allowed_options` hold `off`. An id in neither is listed with nothing known about it. `/api/v1/models` and `/props` fail like the first list, except that a status the client gives back other than 200, a 404 for one, is no error: what they would have said stays unknown.
+
+## OpenAI-compatible embeddings
+
+An embedding is a POST to `<base>/embeddings` with `model` and `input` only: no `dimensions`, which servers treat differently, and no `encoding_format`. [The client](#the-client) sends it, retries it and classes its refusals like any other request.
+
+The answer's vectors are matched to the texts by their `index`, whatever order the server used, and each index from 0 to one less than the number of texts must appear once: a missing, repeated or unknown one is `ModelFailed` (`unreadable`), and so is a vector that is not one ([above](#reading-answers)). The prompt tokens the server reported go back with the vectors, zero included; a count that is no whole number in range is none. The vectors are as the server sent them: not scaled, and their lengths are not compared.
 
 ## Tests
 
