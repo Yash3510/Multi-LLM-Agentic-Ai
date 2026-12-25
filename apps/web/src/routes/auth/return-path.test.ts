@@ -12,14 +12,15 @@ describe('the return path', () => {
     expect(returnPath('/workspace/knowledge#files')).toBe('/workspace/knowledge#files');
   });
 
+  // Each other host has a path of its own, which would show if it were kept.
   it.each([
-    'https://x.test',
-    '//x.test',
-    '/\\x.test',
+    'https://x.test/ledger',
+    '//x.test/ledger',
+    '/\\x.test/ledger',
     // The URL parser drops tabs and newlines, which leaves "//x.test".
-    '/\t/x.test',
-    fromQuery('/%09/x.test'),
-    fromQuery('/%0a/x.test'),
+    '/\t/x.test/ledger',
+    fromQuery('/%09/x.test/ledger'),
+    fromQuery('/%0a/x.test/ledger'),
     // The app's own origin, but a path that would be read as another host when opened.
     '/.//x.test',
     'http://[',
