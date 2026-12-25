@@ -1,6 +1,6 @@
-"""What 4CE asks a model (ADR-0045): checked when built, and free of any one server's wire
-format. Text, images and stop strings are left out of every repr, so a request printed into a
-log never carries content."""
+"""What 4CE asks a model and what comes back (ADR-0045): checked when built, and free of any
+one server's wire format. Text, thinking, images, stop strings and vectors are left out of every
+repr, so a request or a result printed into a log never carries content."""
 
 import math
 import re
