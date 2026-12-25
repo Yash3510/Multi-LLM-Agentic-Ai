@@ -24,7 +24,9 @@ from fource.models.streams import MAX_ANSWER_BYTES
 from fource.models.types import MAX_COUNT, ServerKind
 
 CONNECT_SECONDS = 5.0
-# Lists and detection: 2 s to connect and 5 s to read (design D29).
+# A GET without a deadline (health's): 2 s to connect and 5 s to read. A list or a probe made
+# for a call reads within the call's own limit instead: a cold server on a busy machine can take
+# longer than 5 s over its first list (design D29).
 GET_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
 RETRY_PAUSES = (0.5, 1.0)
 MAX_ERROR_BYTES = 64 * 1024
@@ -174,9 +176,13 @@ class Link:
         )
         self._pause = pause
 
-    async def _get_once(self, url: str) -> tuple[int, bytes]:
+    async def _get_once(self, url: str, deadline: float | None = None) -> tuple[int, bytes]:
+        timeout = GET_TIMEOUT
+        if deadline is not None:
+            left = max(deadline - anyio.current_time(), 0.001)
+            timeout = httpx.Timeout(left, connect=GET_TIMEOUT.connect)
         try:
-            async with self._client.stream("GET", url, timeout=GET_TIMEOUT) as response:
+            async with self._client.stream("GET", url, timeout=timeout) as response:
                 return response.status_code, await _read(response, MAX_ANSWER_BYTES)
         except (httpx.ConnectError, httpx.TimeoutException):
             raise ModelUnavailable("unreachable") from None
@@ -191,13 +197,14 @@ class Link:
         await anyio.sleep(self._pause)
 
     async def get(self, url: str, *, deadline: float | None = None) -> tuple[int, bytes]:
-        """One GET of a list or a probe: its status and body. A refusal of the key (401, 403),
-        no server, or a server error raises ModelUnavailable; llama.cpp loading its model is
-        waited out until `deadline`, and without one (health) it raises at once."""
-        status, body = await self._get_once(url)
+        """One GET of a list or a probe: its status and body. With a call's `deadline` the
+        answer is waited for until then and llama.cpp loading its model is waited out; without
+        one (health's) it gets GET_TIMEOUT and a load raises at once. A refusal of the key (401,
+        403), no server, or a server error raises ModelUnavailable."""
+        status, body = await self._get_once(url, deadline)
         while _loading(status, body) and deadline is not None:
             await self._wait(deadline)
-            status, body = await self._get_once(url)
+            status, body = await self._get_once(url, deadline)
         if _loading(status, body):
             raise ModelUnavailable("loading")
         if status in (401, 403):
@@ -256,7 +263,7 @@ class Link:
                 status, listed = 503, b"loading model"
                 while _loading(status, listed):
                     await self._wait(deadline)
-                    status, listed = await self._get_once(f"{self.base}/models")
+                    status, listed = await self._get_once(f"{self.base}/models", deadline)
                 continue
             if error.reason not in ("busy", "pool_full", "unreachable") or retries == 2:
                 raise error

@@ -1,6 +1,7 @@
 import logging
 import socket
 import threading
+import time
 from collections.abc import AsyncIterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -263,3 +264,36 @@ async def test_no_log_names_the_server_and_no_error_keeps_the_transport_s_as_its
     for error in (listing.value, answering.value):
         assert (error.reason, error.__cause__, error.__suppress_context__) == ("broken", None, True)
     assert "models.test" not in caplog.text
+
+
+class _SlowLists(BaseHTTPRequestHandler):
+    """A model server slow to give its list, as a cold one on a busy machine is: a fresh Ollama
+    once took over 5 s for its first list."""
+
+    def log_message(self, format: str, *args: object) -> None:
+        return None
+
+    def do_GET(self) -> None:
+        time.sleep(0.6)
+        self.send_response(200)
+        self.send_header("Content-Length", "11")
+        self.end_headers()
+        self.wfile.write(b'{"data":[]}')
+
+
+async def test_a_list_for_a_call_is_waited_for_within_the_call_s_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("fource.models.link.GET_TIMEOUT", httpx.Timeout(0.2, connect=2.0))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _SlowLists)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    link = Link(f"http://127.0.0.1:{server.server_address[1]}/v1")
+    try:
+        with pytest.raises(ModelUnavailable):  # health's GET gives up at its own short limit
+            await link.get(f"{link.base}/models")
+        later = anyio.current_time() + 30  # a call's: it waits as long as the call may
+        assert await link.get(f"{link.base}/models", deadline=later) == (200, b'{"data":[]}')
+    finally:
+        await link.close()
+        server.shutdown()
+        server.server_close()
