@@ -70,3 +70,53 @@ class ModelError(FourceError):
     def __init__(self, reason: Reason) -> None:
         super().__init__(_MESSAGES[reason])
         self.reason: Reason = reason
+
+
+class ModelUnavailable(ModelError):
+    """Off, unreachable, the key refused, or still loading or busy after the waits."""
+
+    code = "model_unavailable"
+    status = 503
+
+
+class ModelTimeout(ModelError):
+    code = "model_timeout"
+    status = 504
+
+    def __init__(self, reason: Reason = "timeout") -> None:
+        super().__init__(reason)
+
+
+class ModelFailed(ModelError):
+    """Any other answer than an answer: never retried."""
+
+    code = "model_failed"
+    status = 502
+
+
+class ModelContextExceeded(ModelError):
+    """The input doesn't fit the model's context, or the server cut it or ran past it: split
+    or shorten the input, or use a model with a longer context. The counts come from the
+    server's refusal or the answer's usage, when it gives them."""
+
+    code = "model_context_exceeded"
+    status = 413
+
+    def __init__(
+        self,
+        reason: Reason = "context",
+        *,
+        prompt_tokens: int | None = None,
+        context_tokens: int | None = None,
+    ) -> None:
+        super().__init__(reason)
+        self.prompt_tokens = prompt_tokens
+        self.context_tokens = context_tokens
+
+
+class ModelUnsupported(ModelError):
+    """The model is not served, has no name, would be served from elsewhere, or can't do what
+    was asked: an administrator must act, so it is a 5xx (design D21), never retried."""
+
+    code = "model_unsupported"
+    status = 503

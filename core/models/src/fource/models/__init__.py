@@ -1,7 +1,12 @@
 """The model gateway: one interface for every model call, whichever server answers (ADR-0045)."""
 
 from fource.models.errors import (
+    ModelContextExceeded,
     ModelError,
+    ModelFailed,
+    ModelTimeout,
+    ModelUnavailable,
+    ModelUnsupported,
     Reason,
 )
 from fource.models.types import (
@@ -27,8 +32,13 @@ __all__ = [
     "FinishReason",
     "Image",
     "Message",
+    "ModelContextExceeded",
     "ModelError",
+    "ModelFailed",
     "ModelInfo",
+    "ModelTimeout",
+    "ModelUnavailable",
+    "ModelUnsupported",
     "Reason",
     "Role",
     "StreamChunk",
