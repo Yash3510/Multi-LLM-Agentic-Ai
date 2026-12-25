@@ -752,10 +752,19 @@ async def test_a_refused_sign_up_says_why(
 
 async def test_sign_up_switched_off_is_refused_and_recorded(settings: Settings) -> None:
     app = await app_with(settings, signup="off")
-    async with client_of(app) as client:
+    async with client_of(app, "10.0.0.7") as client:
         response = await sign_up_as(client)
     assert (response.status_code, response.json()["error"]["code"]) == (403, "signup_closed")
     assert await entry_types(app, settings) == [EntryType.USER_CREATE, EntryType.SIGNUP_REFUSED]
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        refused = [e async for e in read_entries(session) if e.type == EntryType.SIGNUP_REFUSED]
+    # The address this client has, as a keyed digest: the ledger never holds the address.
+    assert refused[0].inputs_sha256 == client_address_digest(
+        "10.0.0.7", settings.secret_key.get_secret_value()
+    )
     await app.state.database.dispose()
 
 
