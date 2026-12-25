@@ -1665,7 +1665,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Out of scope:** sign-up (part 4); the return path and session expiry (part 5); translating the sign-in card, whose words are English in every language.
 
-**Depends on:** part 2, the first-run test set-up and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 390 changed lines.
+**Depends on:** part 2, the first-run test set-up and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 500 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 
