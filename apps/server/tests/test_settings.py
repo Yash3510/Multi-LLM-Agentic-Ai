@@ -1,3 +1,4 @@
+import sqlite3
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -178,20 +179,25 @@ async def test_the_contract_declares_the_switchs_refusals(app: FastAPI) -> None:
 
 
 @pytest.fixture
-def at_0008(tmp_path: Path) -> str:
-    """An install that pulled the sign-up switch without migrating: no settings table yet.
-    Sync, as migrations run their own event loop."""
-    url = f"sqlite+aiosqlite:///{(tmp_path / 'at-0008.db').as_posix()}"
-    upgrade(url, "0008")
+def no_settings_table(tmp_path: Path) -> str:
+    """A database without the settings table but with today's users. An install behind 0009 also
+    lacks the users column 0010 adds, so its signed-in calls stop at the guard; dropping the
+    table alone reaches the routes' own check. Sync, as migrations run their own event loop."""
+    path = tmp_path / "no-settings.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    connection.execute("DROP TABLE org_settings")
+    connection.close()
     return url
 
 
 async def test_before_migration_0009_the_switch_setup_and_sign_up_say_so(
-    at_0008: str, settings: Settings
+    no_settings_table: str, settings: Settings
 ) -> None:
-    """The guard reads only users, whose columns 0008 completes, so an Admin's token gets
-    through to a table that isn't there yet: every call that reads the switch says so."""
-    app = await app_with(settings.model_copy(update={"database_url": SecretStr(at_0008)}))
+    """The guard reads only users, so an Admin's token gets through to a table that isn't
+    there: every call that reads the switch says so."""
+    app = await app_with(settings.model_copy(update={"database_url": SecretStr(no_settings_table)}))
     try:
         async with client_of(app) as client:
             await sign_in(client, "zoe")

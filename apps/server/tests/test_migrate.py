@@ -177,3 +177,28 @@ def test_0009_keeps_one_row_of_settings_per_organisation_and_takes_it_away(
     assert "org_settings" not in tables(path)
     upgrade(url)
     assert "org_settings" in tables(path)
+
+
+def test_0010_gives_each_user_a_token_version_from_zero_and_takes_it_away(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url, "0009")
+    connection = sqlite3.connect(path)
+    connection.execute(  # a user from before the column
+        "INSERT INTO users (id, org_id, created_at, email, display_name, password_hash, roles,"
+        " is_active, failed_signins)"
+        " SELECT ?, id, '2026-12-25 10:22:31', 'ada@example.com', '', 'x', '[]', 1, 0 FROM orgs",
+        (uuid.uuid4().hex,),
+    )
+    connection.commit()
+    connection.close()
+    upgrade(url)
+    stored = sqlite3.connect(path).execute("SELECT token_version FROM users").fetchall()
+    assert stored == [(0,)]
+    info = sqlite3.connect(path).execute("PRAGMA table_info(users)")
+    (not_null,) = [row[3] for row in info if row[1] == "token_version"]
+    assert not_null == 1
+    downgrade(url, "0009")
+    assert "token_version" not in columns(path, "users")
+    upgrade(url)
+    assert "token_version" in columns(path, "users")

@@ -32,6 +32,8 @@ class User(OrgScoped, Base):
     failed_signins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     last_signin_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    # Every token carries it, so raising it ends the account's sessions (ADR-0048, point 11).
+    token_version: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class RevokedToken(OrgScoped, Base):
