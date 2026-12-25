@@ -1703,6 +1703,44 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 450 changed lines with its tests, docs and log.
 
+### WP-UI-15, part 3: access roles and approval on the server
+
+**Built** on `wp/WP-UI-15-access-on-server`, with no pull request, stacked on `wp/WP-UI-06-sign-up`, with the backend's `wp/WP-ID-02-role-change-entry` merged in. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** an Admin sees who holds which access role on the server, and lets a waiting account in by giving it one ([ADR-0048](../adr/0048-managing-accounts.md), points 6 and 9).
+
+**Interface:**
+
+- `serverAccess()` in `server.ts` gives `listAccess`, `setAccessRoles` and `setLocked`; a dev build takes all three from it.
+- `setAccessRoles(id, roles)` answers `{ person, ledger? }`: no `ledger` when nothing was written.
+- `ServerError` carries `role`, the role a `forbidden` refusal needs. Nothing shows it yet: the message names it.
+- The Access roles tab names a person with no role "Waiting for approval".
+
+**Inputs and outputs:**
+
+- `listAccess` sends `GET /api/admin/users`. Each person's `name` is the display name, or the email when that is empty. The server's role names become `AccessRole`s, and a name the web doesn't know is dropped. `locked` is `is_active` false; a 15-minute lockout (`locked_until`) is not shown. There are no groups.
+- `setAccessRoles` sends `PATCH /api/admin/users/{id}` with `roles` in the server's names and the CSRF header. `ledger` is the answer's `config.change` entry number, left out when that is `null`.
+- `setLocked` sends nothing and is refused: "Locking an account isn't on the server yet."
+- Save roles with the roles the person already has sends nothing and says nothing was recorded.
+- A saved change names its ledger entry when there is one, and says only that the roles are saved when there is none.
+- A refused list or change shows the server's message above the table. After a refused change the list is read again, so someone who is gone leaves it.
+- A demo build keeps the fake source, which records every save and locks as before.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the eight names, an unknown one dropped, locked and last sign-in; the PATCH's path, body and CSRF header; the ledger number, and none for `null`; the refusals; `setLocked` sends nothing); `access-list.test.ts` (waiting for approval; an unchanged save; an outcome without a number; a refused load and change); `source.test.ts` (a dev build lists people from the server).
+- Playwright (`e2e/approve.spec.ts`, against a real server): a new account signs up and waits; an Admin gives it Viewer on Access roles; its Check again opens the app.
+
+**Ledger:** nothing new; the server records the change. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/components/` (`AccessList.svelte` and its test), `apps/web/e2e/approve.spec.ts` and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md, `apps/web/README.md` and a work-log entry.
+
+**Out of scope:** People's Overview and Groups, which stay on stand-in data; locking, adding, editing and deleting a person, which have no endpoint; giving the stand-in person a role in a dev build, so Pack Studio's role checks there stay as the fake starts them; a session ending while the tab is open (WP-UI-06, part 5).
+
+**Depends on:** WP-UI-06, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, planned at about 400 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
