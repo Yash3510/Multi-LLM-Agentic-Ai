@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds only the types: what a caller asks a model, what a call is to give back and the errors it can end with. Nothing in it connects to a server or calls a model yet, so nothing returns a result or raises one of these errors.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with) and, not public, the readers of a server's answer. Nothing in it connects to a server or calls a model yet, so no call returns a result or ends with one of these errors.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -20,6 +20,15 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 | `looks_like_a_path(model)` | Whether a model id is a file path (as llama.cpp's server names a model started without `--alias`); a request refuses such an id, so no path reaches an entry or a log |
 
 A model id is 1 to 200 printable characters with no space at either end. Every check raises `ValueError` with a fixed message. The reprs of requests, messages, images and results leave out text, thinking, images, stop strings and vectors, so one printed into a log carries no content.
+
+## Reading answers
+
+`streams.py` is internal to the package: what the adapters are to read every answer with.
+
+- Lines may end in LF, CRLF or CR, also split between two reads. A line over 1 MiB or a body over 64 MiB is `ModelFailed` (`too_large`).
+- Server-sent events: the data lines of one event are joined, an `event: error` is marked, and a comment line (a keep-alive) is reported apart from the events.
+- JSON lines, as Ollama's own API streams: one object per line, blank lines skipped. A line that is no JSON object, holds NaN or Infinity, or is nested too deep to read is `ModelFailed` (`unreadable`).
+- Thinking written into the answer: a `<think>` block at the very start (whitespace before it allowed) is taken out, also when a tag arrives in pieces, with the blank space after it. A block never closed is all thinking, except that an answer of nothing but the opening tag stays as text. A later `<think>` is left alone. An answer in which `</think>` comes first (the server's template opened the block) is thinking up to that tag when the whole answer is held; passed on as it comes, it stays as it is and `late_close` says so.
 
 ## Tests
 
