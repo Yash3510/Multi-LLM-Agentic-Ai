@@ -1,9 +1,16 @@
 from collections.abc import Mapping
 
+import anyio
 import httpx
 import pytest
 
-from fource.models import Gateway, ModelInfo, ModelUnavailable, ModelUnsupported
+from fource.models import (
+    Gateway,
+    ModelInfo,
+    ModelTimeout,
+    ModelUnavailable,
+    ModelUnsupported,
+)
 from fource.models.link import Link
 
 pytestmark = pytest.mark.anyio
@@ -86,3 +93,30 @@ async def test_a_model_named_by_its_file_path_is_refused() -> None:
     with pytest.raises(ModelUnsupported) as refused:
         await Gateway(serving(path)).models()
     assert refused.value.reason == "unnamed"
+
+
+async def test_calls_that_start_together_search_for_the_kind_once() -> None:
+    seen = list[str]()
+
+    async def slowly(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.path)
+        await anyio.sleep(0.05)
+        status, body = LLAMACPP[request.url.path]
+        return httpx.Response(status, json=body)
+
+    gateway = Gateway(Link(BASE, transport=httpx.MockTransport(slowly)))
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(gateway.models)
+        tasks.start_soon(gateway.models)
+    assert seen.count("/v1/models") == 3  # one probe, then each call's own list
+
+
+async def never_answers(request: httpx.Request) -> httpx.Response:
+    await anyio.sleep(30)
+    return httpx.Response(200, json={"data": []})
+
+
+async def test_the_list_is_given_up_at_the_time_limit() -> None:
+    link = Link(BASE, transport=httpx.MockTransport(never_answers))
+    with pytest.raises(ModelTimeout):
+        await Gateway(link, kind="vllm", timeout=0.2).models()
