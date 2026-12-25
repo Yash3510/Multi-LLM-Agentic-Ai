@@ -193,7 +193,11 @@
       <button
         type="button"
         class="link"
-        onclick={() => onswitch?.(mode === 'sign-in' ? 'sign-up' : 'sign-in')}
+        onclick={() => {
+          // The last message was about the form being left.
+          clear();
+          onswitch?.(mode === 'sign-in' ? 'sign-up' : 'sign-in');
+        }}
       >
         {mode === 'sign-in' ? 'Create an account' : 'Sign in'}
       </button>
