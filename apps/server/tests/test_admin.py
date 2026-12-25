@@ -163,9 +163,11 @@ async def test_an_admin_sets_someones_roles_and_the_change_is_recorded(
     assert response.status_code == 200
     changed = response.json()
     assert (changed["email"], changed["roles"]) == ("ada@example.com", ["Reviewer", "Viewer"])
-    assert set(changed) == set((await client.get(PEOPLE)).json()[0])  # a person, as listed
+    listed = (await client.get(PEOPLE)).json()[0]
+    assert set(changed) == {*listed, "ledger"}  # a person, as listed, and the entry's number
     async with org_session(app, settings) as session:
         last = [entry async for entry in read_entries(session)][-1]
+    assert changed["ledger"] == last.seq
     assert (last.type, last.actor) == ("config.change", f"user:{zoe}")
     assert last.refs == {"user": ada, "field": "roles", "value": "Reviewer,Viewer"}
 
@@ -248,6 +250,7 @@ async def test_the_roles_someone_already_holds_write_no_entry(
     before = await entry_count(app, settings)
     response = await set_roles_of(client, ada, ["Skill Approver", "Viewer"])
     assert (response.status_code, response.json()["roles"]) == (200, ["Viewer", "Skill Approver"])
+    assert response.json()["ledger"] is None  # there, and naming no entry
     assert await entry_count(app, settings) == before
 
 
