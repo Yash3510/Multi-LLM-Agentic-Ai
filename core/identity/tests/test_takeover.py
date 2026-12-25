@@ -11,11 +11,16 @@ from sqlalchemy import update
 
 from fource.db import Base, Database, Org
 from fource.identity import (
+    MAX_FAILED_SIGNINS,
+    AccountLocked,
+    EmailTaken,
     InvalidCredentials,
+    InvalidDisplayName,
     NotAuthenticated,
     Role,
     SignedIn,
     User,
+    WeakPassword,
     add_user,
     authenticate,
     create_user,
@@ -141,3 +146,86 @@ async def test_a_waiting_account_is_taken_over_for_the_person_its_email_belongs_
     (replaced,) = [entry for entry in await entries(org) if entry.type == EntryType.USER_REPLACE]
     refs = {"user": str(user.id), "roles": "Author,Reviewer", "via": "command"}
     assert (replaced.actor, replaced.refs) == ("system", refs)
+
+
+async def test_a_takeover_ends_every_session_the_account_had(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    earlier = [await attempt(org), await attempt(org)]  # two devices
+    await take_over(org)
+    mine = await attempt(org, password=THEIRS)
+    async with database.org_session(org_id) as session:
+        for theirs in earlier:
+            with pytest.raises(NotAuthenticated):
+                await authenticate(session, theirs.token.payload)
+        assert (await authenticate(session, mine.token.payload)).roles == ["Author"]
+
+
+async def test_a_takeover_keeps_no_name_unless_one_is_given(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    user, _ = await take_over(org)
+    assert user.display_name == ""  # it was "Grace", the impostor's to choose
+
+
+async def test_a_takeover_clears_the_lockout_and_lets_the_account_sign_in_again(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    for _ in range(MAX_FAILED_SIGNINS):  # the real person's guesses lock the account
+        with pytest.raises(InvalidCredentials):
+            await attempt(org, password=THEIRS)
+    with pytest.raises(AccountLocked):
+        await attempt(org)
+    async with database.org_session(org_id) as session:
+        await session.execute(update(User).where(User.roles == []).values(is_active=False))
+    user, _ = await take_over(org)
+    assert (user.is_active, user.locked_until, user.failed_signins) == (True, None, 0)
+    assert (await attempt(org, password=THEIRS)).user.roles == ["Author"]
+
+
+@pytest.mark.parametrize(
+    ("email", "replace_waiting", "said"),
+    [
+        ("ada@example.com", True, "That account already has a role, so it is never replaced."),
+        ("grace@example.com", False, "A user with that email already exists."),
+    ],
+    ids=["has-a-role", "without-the-flag"],
+)
+async def test_an_account_with_a_role_or_a_taken_email_without_the_flag_is_left_alone(
+    org: tuple[Database, uuid.UUID], email: str, replace_waiting: bool, said: str
+) -> None:
+    before = len(await entries(org))
+    with pytest.raises(EmailTaken) as refused:
+        await take_over(org, email, replace_waiting=replace_waiting)
+    assert refused.value.message == said
+    assert len(await entries(org)) == before
+    assert (await attempt(org, email)).user.email == email  # its password is as it was
+
+
+@pytest.mark.parametrize(
+    ("password", "display_name", "error"),
+    [("short", "", WeakPassword), (THEIRS, "n" * 201, InvalidDisplayName)],
+    ids=["weak-password", "long-name"],
+)
+async def test_a_takeover_that_is_refused_changes_nothing(
+    org: tuple[Database, uuid.UUID], password: str, display_name: str, error: type[Exception]
+) -> None:
+    session_of_theirs = await attempt(org)
+    with pytest.raises(error):
+        await take_over(org, password=password, display_name=display_name)
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        user = await authenticate(session, session_of_theirs.token.payload)
+    assert (user.roles, user.display_name) == ([], "Grace")
+
+
+@pytest.mark.parametrize("replace_waiting", [False, True])
+async def test_an_email_nobody_has_is_created_with_or_without_the_flag(
+    org: tuple[Database, uuid.UUID], replace_waiting: bool
+) -> None:
+    user, taken_over = await take_over(org, "Hedy@example.com", replace_waiting=replace_waiting)
+    assert (user.email, user.roles, taken_over) == ("hedy@example.com", ["Author"], False)
+    created = (await entries(org))[-1]
+    assert (created.type, created.actor) == (EntryType.USER_CREATE, "system")
