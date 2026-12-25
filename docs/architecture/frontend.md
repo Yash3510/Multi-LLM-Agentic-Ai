@@ -1705,7 +1705,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 ### WP-UI-15, part 3: access roles and approval on the server
 
-**Built** on `wp/WP-UI-15-access-on-server`, with no pull request, stacked on `wp/WP-UI-06-sign-up`, with the backend's `wp/WP-ID-02-role-change-entry` merged in. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+**Built** on `wp/WP-UI-15-access-on-server`, with no pull request ([log](../log/2026/12/2026-12-25-wp-wp-ui-15-access-on-server.md)), stacked on `wp/WP-UI-06-sign-up`, with the backend's `wp/WP-ID-02-role-change-entry` merged in. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
 
 **Goal:** an Admin sees who holds which access role on the server, and lets a waiting account in by giving it one ([ADR-0048](../adr/0048-managing-accounts.md), points 6 and 9).
 
