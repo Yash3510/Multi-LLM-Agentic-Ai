@@ -14,6 +14,9 @@ from fource.server.errors import SetupIncomplete
 from fource.server.loops import asyncio_loop_factory
 
 _NOT_MIGRATED = "The database isn't set up yet: run `just migrate` first."
+# How long serve waits for the code before it starts without it: far longer than a database that
+# answers needs, and short beside a driver's connect timeout.
+_SERVE_WAIT_SECONDS = 5.0
 
 
 async def _open_setup_code(settings: Settings) -> str:
@@ -54,10 +57,12 @@ def print_setup_code(settings: Settings) -> int:
 def show_setup_code(settings: Settings) -> None:
     """For `serve`, before Uvicorn starts: one line on stdout with the code while setup is open,
     and nothing otherwise. Never through logging, which may be shipped elsewhere. A database it
-    can't read stops nothing: the server reports its database itself once it starts."""
+    can't read, or that doesn't answer in time, stops nothing: the server reports its database
+    itself once it starts."""
+    work = asyncio.wait_for(_open_setup_code(settings), _SERVE_WAIT_SECONDS)
     try:
-        code = asyncio.run(_open_setup_code(settings), loop_factory=asyncio_loop_factory())
-    except (SetupDone, SetupIncomplete, SQLAlchemyError, OSError):
+        code = asyncio.run(work, loop_factory=asyncio_loop_factory())
+    except (SetupDone, SetupIncomplete, SQLAlchemyError, OSError):  # TimeoutError is an OSError
         return
     # Flushed: stdout piped to a journal or `docker logs` holds a line until its buffer fills.
     print(

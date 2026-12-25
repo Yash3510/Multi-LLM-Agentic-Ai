@@ -1,6 +1,7 @@
 """The setup code on the console (ADR-0048, point 2): `fource-server setup-code` prints it
 alone, and `serve` prints it once before it starts, while setup is open."""
 
+import asyncio
 import hashlib
 import io
 import logging
@@ -14,7 +15,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError, ProgrammingError
 from fource.common import Settings
 from fource.db import Database
 from fource.identity import setup_code
-from fource.server import cli
+from fource.server import cli, setup_commands
 
 SECRET = "s" * 40  # the settings fixture's
 NOT_MIGRATED = "The database isn't set up yet: run `just migrate` first.\n"
@@ -205,4 +206,20 @@ def test_serve_still_starts_when_the_database_cannot_be_read(
 ) -> None:
     """The server reports its database itself once it starts."""
     fail_with(monkeypatch, error)
+    assert printed_before_start(monkeypatch, capsys) == [""]
+
+
+def test_serve_starts_without_the_code_when_the_database_is_slow_to_answer(
+    migrated: Settings, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A database that never answers holds a driver for minutes (130 seconds for psycopg),
+    and start-up makes its own connection next."""
+    read_org_id = Database.org_id
+
+    async def slowly(database: Database, slug: str) -> uuid.UUID | None:
+        await asyncio.sleep(1)
+        return await read_org_id(database, slug)
+
+    monkeypatch.setattr(Database, "org_id", slowly)
+    monkeypatch.setattr(setup_commands, "_SERVE_WAIT_SECONDS", 0.05, raising=False)
     assert printed_before_start(monkeypatch, capsys) == [""]
