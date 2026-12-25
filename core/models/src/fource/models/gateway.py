@@ -7,7 +7,9 @@ from contextlib import AbstractAsyncContextManager, contextmanager
 from typing import Literal, Protocol
 
 import anyio
+import httpx
 
+from fource.common import Settings
 from fource.models.errors import ModelTimeout, ModelUnavailable
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
@@ -113,3 +115,26 @@ class Gateway:
     async def close(self) -> None:
         if self._link is not None:
             await self._link.close()
+
+
+def open_gateway(
+    settings: Settings, *, transport: httpx.AsyncBaseTransport | None = None
+) -> Gateway:
+    """The gateway to the server FOURCE_MODEL_SERVER_URL names, of the kind
+    FOURCE_MODEL_SERVER_KIND says (auto: found on first use), with its time limit and its cap on
+    requests in flight; off when no URL is set. Nothing is sent until it is asked something.
+    Tests pass a `transport` that plays the server."""
+    if settings.model_server_url is None:
+        return Gateway(None)
+    key = settings.model_server_api_key
+    link = Link(
+        settings.model_server_url,
+        api_key=None if key is None else key.get_secret_value(),
+        transport=transport,
+    )
+    return Gateway(
+        link,
+        kind=settings.model_server_kind,
+        timeout=settings.model_timeout_seconds,
+        concurrency=settings.model_concurrency,
+    )
