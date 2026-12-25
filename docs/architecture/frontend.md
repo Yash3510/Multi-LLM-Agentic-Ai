@@ -1697,7 +1697,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `fake.ts` and tests; the comments in `source.ts` and `index.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test), `apps/web/e2e/sign-up.spec.ts` and `apps/web/playwright.config.ts`.
 
-**Docs:** this page, the web data contract, web-screens.md, the design system, api.md and a work-log entry.
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md, `apps/web/README.md` and a work-log entry.
 
 **Out of scope:** approving an account in the web app (WP-UI-15, part 3); the Admin's sign-up switch (WP-UI-15, part 4); the return path and session expiry (part 5); translating the sign-in card.
 
