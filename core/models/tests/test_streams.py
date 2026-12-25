@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 import pytest
 
 from fource.models import ModelFailed
-from fource.models.streams import Event, lines, ndjson_objects, sse_events
+from fource.models.streams import Event, ThinkSplitter, lines, ndjson_objects, sse_events
 
 pytestmark = pytest.mark.anyio
 
@@ -58,3 +58,39 @@ async def test_a_line_that_is_not_a_json_object_is_unreadable(line: bytes) -> No
     with pytest.raises(ModelFailed) as refused:
         [item async for item in ndjson_objects(lines(body(line)))]
     assert refused.value.reason == "unreadable"
+
+
+def split(pieces: list[str], *, hold: bool = False) -> tuple[str, str, bool]:
+    splitter = ThinkSplitter(hold=hold)
+    text, thinking = "", ""
+    for piece in pieces:
+        more_text, more_thinking = splitter.feed(piece)
+        text, thinking = text + more_text, thinking + more_thinking
+    more_text, more_thinking = splitter.finish()
+    return text + more_text, thinking + more_thinking, splitter.late_close
+
+
+def test_a_leading_block_of_thinking_is_taken_out() -> None:
+    assert split(["\n<think>\nLet me see.\n</think>\n\nIt is 4."]) == (
+        "It is 4.",
+        "\nLet me see.\n",
+        False,
+    )
+
+
+def test_tags_split_across_pieces_are_found() -> None:
+    answer = "<think>Let me see.</think>It is 4."
+    assert split(list(answer)) == ("It is 4.", "Let me see.", False)
+
+
+def test_an_unclosed_block_is_all_thinking_and_a_later_one_is_left_alone() -> None:
+    assert split(["<think>Still thin", "king"]) == ("", "Still thinking", False)
+    later = "Use <think> and </think> as tags."
+    assert split([later]) == (later, "", False)
+
+
+def test_a_block_the_template_opened_is_taken_out_only_when_held() -> None:
+    pieces = ["Let me see.", "</th", "ink>\n\nIt is 4."]
+    assert split(pieces, hold=True) == ("It is 4.", "Let me see.", True)
+    assert split(pieces) == ("Let me see.</think>\n\nIt is 4.", "", True)
+    assert split(["It is 4."], hold=True) == ("It is 4.", "", False)
