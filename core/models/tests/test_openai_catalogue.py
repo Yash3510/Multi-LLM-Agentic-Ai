@@ -36,7 +36,12 @@ ROUTER: dict[str, Route] = {
 LMSTUDIO: dict[str, Route] = {
     "/v1/models": (
         200,
-        {"data": [{"id": i} for i in ("chat-model", "chat-model:2", "embed-model", "x")]},
+        {
+            "data": [
+                {"id": i}
+                for i in ("chat-model", "chat-model:2", "embed-model", "switchable", "plain", "x")
+            ]
+        },
     ),
     "/api/v1/models": (
         200,
@@ -53,6 +58,12 @@ LMSTUDIO: dict[str, Route] = {
                     "capabilities": {"vision": True, "reasoning": {"allowed_options": ["on"]}},
                 },
                 {"type": "embedding", "key": "embed-model", "loaded_instances": []},
+                {
+                    "type": "llm",
+                    "key": "switchable",
+                    "capabilities": {"reasoning": {"allowed_options": ["off", "on"]}},
+                },
+                {"type": "llm", "key": "plain", "capabilities": {"vision": False}},
             ]
         },
     ),
@@ -128,6 +139,8 @@ async def test_lm_studio_s_own_list_gives_contexts_and_capabilities() -> None:
             loaded=True,
         ),
         ModelInfo("embed-model", embedding=True, loaded=False),  # matched on its key
+        ModelInfo("switchable", embedding=False, thinking=True, thinking_off=True, loaded=False),
+        ModelInfo("plain", vision=False, embedding=False, thinking=False, loaded=False),
         ModelInfo("x"),  # in neither: nothing known
     )
 
