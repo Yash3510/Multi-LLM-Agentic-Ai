@@ -1,4 +1,5 @@
-"""The fource-server command: serve, worker, migrate, create-user, approve-user, ledger."""
+"""The fource-server command: serve, worker, migrate, create-user, approve-user, setup-code,
+ledger."""
 
 import argparse
 import asyncio
@@ -19,6 +20,7 @@ from fource.live import check_redis_url
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
 from fource.server.migrate import migration_url, upgrade
+from fource.server.setup_commands import print_setup_code
 from fource.server.worker import run_worker
 from fource.storage import StorageUnavailable, open_storage
 
@@ -61,6 +63,9 @@ def _parser() -> argparse.ArgumentParser:
     approve.add_argument("email")
     approve.add_argument(
         "--role", action="append", required=True, choices=[role.value for role in Role]
+    )
+    commands.add_parser(
+        "setup-code", help="print the setup code while the server has no account yet"
     )
     ledger = commands.add_parser("ledger", help="sign and check the evidence ledger")
     actions = ledger.add_subparsers(dest="action", required=True)
@@ -228,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "ledger":
         return _ledger(settings, args)
+    if args.command == "setup-code":
+        return print_setup_code(settings)
     if args.command == "migrate":
         upgrade(migration_url(settings))
         print("The database is up to date.")
