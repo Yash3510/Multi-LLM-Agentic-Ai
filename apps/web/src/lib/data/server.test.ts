@@ -59,6 +59,11 @@ describe('signing in on the server', () => {
     });
   });
 
+  it('counts a person with no role as waiting for approval', async () => {
+    serve(answer(200, { ...ADA, roles: [] }));
+    expect(await serverSession().currentUser()).toMatchObject({ role: 'pending' });
+  });
+
   it.each([
     { status: 401, code: 'invalid_credentials', message: 'The email or password is wrong.' },
     {
