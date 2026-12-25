@@ -83,7 +83,7 @@ A setting with no name is not to be sent. The floor and shift checks are for the
 3. `<root>/api/v1/models` listing models that all carry `key` and `loaded_instances` is `lmstudio`.
 4. Anything else is `generic`.
 
-With the kind it says whether to keep it: always, except a `generic` whose `<base>/models` listed no model. An error the client raises for one of these GETs ends the search: a refused key, no server or a server error as `ModelUnavailable`, an answer that can't be read as `ModelFailed`. llama.cpp loading its model is waited out until the deadline.
+With the kind it says whether to keep it: always, except a `generic` whose `<base>/models` listed no model. An error the client raises for one of these GETs ends the search: a refused key, no server or a server error as `ModelUnavailable`; a body over 64 MiB, one that can't be decoded or a broken connection as `ModelFailed`. Any other answer without a kind's signals, JSON or not, is no signal, and the search goes on. llama.cpp loading its model is waited out until the deadline.
 
 ## Tests
 
