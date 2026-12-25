@@ -46,7 +46,7 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 | 404 from any server but llama.cpp's, or a 400 or 404 saying `model '…' not found` or `does not exist` | `ModelUnsupported` (`not_served`) |
 | Anything else | `ModelFailed` (`error_event` at status 200, else `failed`) |
 
-The server's text is matched and never copied into the error. From a context refusal only the token counts are kept, each when the text gives it in at most 10 digits and no more than 2147483647. A `Retry-After` is read as seconds only when it is one digit from 0 to 5.
+A phrase is looked for anywhere in the text, so a server that quotes the request in its refusal can have it classed by the quoted words: a bad request quoting "does not exist" reads as `not_served`. The server's text is matched and never copied into the error. From a context refusal only the token counts are kept, each when the text gives it in at most 10 digits and no more than 2147483647. A `Retry-After` is read as seconds only when it is one digit from 0 to 5.
 
 ## Tests
 
