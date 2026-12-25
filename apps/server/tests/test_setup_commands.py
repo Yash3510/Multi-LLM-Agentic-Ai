@@ -175,3 +175,34 @@ def test_serve_flushes_the_code_before_it_starts(
     monkeypatch.setattr("uvicorn.run", start)
     assert cli.main(["serve"]) == 0
     assert arrived == [line_with(code_of(tmp_path)).encode()]
+
+
+@pytest.mark.parametrize("state", ["set up", "bare", "no organisation"])
+def test_serve_prints_no_code_and_still_starts_unless_setup_is_open(
+    migrated: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    state: str,
+) -> None:
+    put_in_state(state, tmp_path, monkeypatch)
+    assert printed_before_start(monkeypatch, capsys) == [""]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OperationalError("SELECT 1", None, DriverError("08006")),  # unreachable
+        ProgrammingError("SELECT 1", None, DriverError("42P01")),  # PostgreSQL, not migrated
+        PermissionError(13, "Permission denied"),  # a SQLite folder it may not create
+    ],
+)
+def test_serve_still_starts_when_the_database_cannot_be_read(
+    migrated: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: Exception,
+) -> None:
+    """The server reports its database itself once it starts."""
+    fail_with(monkeypatch, error)
+    assert printed_before_start(monkeypatch, capsys) == [""]
