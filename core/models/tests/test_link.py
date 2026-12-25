@@ -237,6 +237,10 @@ async def test_an_error_s_text_is_cut_and_still_classed_but_an_oversize_list_is_
     link, _ = scripted(httpx.Response(400, text=long))
     with pytest.raises(ModelContextExceeded):
         await post(link)
+    link, _ = scripted(httpx.Response(400, text=" " * 70_000 + "maximum context length"))
+    with pytest.raises(ModelFailed) as unseen:  # nothing past the cut is read
+        await post(link)
+    assert unseen.value.reason == "failed"
     monkeypatch.setattr("fource.models.link.MAX_ANSWER_BYTES", 4)
     link, _ = scripted(LISTED)
     with pytest.raises(ModelFailed) as failed:
