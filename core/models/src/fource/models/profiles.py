@@ -3,7 +3,11 @@ server kind, as data, and how the kind is found when FOURCE_MODEL_SERVER_KIND is
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import cast
 
+from fource.models.errors import ModelFailed
+from fource.models.link import Link
+from fource.models.streams import JsonObject, parse_object
 from fource.models.types import ServerKind
 
 PNG_JPEG = frozenset({"image/png", "image/jpeg"})
@@ -59,3 +63,56 @@ PROFILES: Mapping[ServerKind, Profile] = {
     ),
     "generic": Profile("generic", floor=True, shift=True),
 }
+
+
+def _json(status: int, body: bytes) -> JsonObject | None:
+    if status != 200:
+        return None
+    try:
+        return parse_object(body)
+    except ModelFailed:
+        return None
+
+
+def _items(found: JsonObject | None, key: str) -> list[JsonObject]:
+    """The list under `key`, or none at all unless every item is an object: an empty list, or
+    `null` as Ollama sends with nothing pulled, fits every shape and so proves nothing."""
+    items = None if found is None else found.get(key)
+    if not isinstance(items, list):
+        return []
+    listed = cast(list[object], items)
+    if not all(isinstance(item, dict) for item in listed):
+        return []
+    return [cast(JsonObject, item) for item in listed]
+
+
+async def _version(link: Link, url: str, deadline: float) -> bool:
+    found = _json(*await link.get(url, deadline=deadline))
+    return found is not None and isinstance(found.get("version"), str)
+
+
+async def detect(link: Link, *, deadline: float) -> tuple[ServerKind, bool]:
+    """The kind of the server behind `link`, from GET requests only (design D29), and whether to
+    keep it: a kind its two signals identified, or generic after every probe answered on a list
+    that names at least one model. A refused key, no server or a server error raises
+    ModelUnavailable; llama.cpp loading its model is waited out until `deadline`."""
+    listed = _json(*await link.get(f"{link.base}/models", deadline=deadline))
+    items = _items(listed, "data")
+    owners = {item.get("owned_by") for item in items}
+    if owners == {"llamacpp"}:
+        single = listed is not None and isinstance(listed.get("models"), list)
+        if single or all("status" in item for item in items):  # an instance, or the router
+            return "llamacpp", True
+    if owners == {"vllm"} and all("max_model_len" in item for item in items):
+        if await _version(link, f"{link.root}/version", deadline):
+            return "vllm", True
+    if await _version(link, f"{link.root}/api/version", deadline):
+        status, said = await link.get(f"{link.root}/", deadline=deadline)
+        if status == 200 and said == b"Ollama is running":
+            return "ollama", True
+    models = _items(
+        _json(*await link.get(f"{link.root}/api/v1/models", deadline=deadline)), "models"
+    )
+    if models and all("key" in model and "loaded_instances" in model for model in models):
+        return "lmstudio", True  # LM Studio, or Bionic, which serves its API
+    return "generic", bool(items)
