@@ -1,10 +1,21 @@
 import base64
+import json
 
+import anyio
+import httpx
 import pytest
 
-from fource.models import ChatRequest, Image, Message, ModelInfo, ServerKind
-from fource.models.openai_api import chat_body
+from fource.models import (
+    ChatRequest,
+    Image,
+    Message,
+    ModelInfo,
+    ServerKind,
+)
+from fource.models.link import Link
+from fource.models.openai_api import OpenAICompatible, chat_body
 from fource.models.profiles import PROFILES
+from fource.models.streams import Ending, Piece
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 ASK = Message(role="user", text="Say hello.")
@@ -87,3 +98,78 @@ def test_images_go_as_data_urls_after_the_text() -> None:
             ],
         }
     ]
+
+
+def sse(*events: object) -> bytes:
+    """A streamed answer: each object as a data event, each string as a line as it is."""
+    out = b""
+    for event in events:
+        if isinstance(event, str):
+            out += event.encode() + b"\n"
+        else:
+            out += b"data: " + json.dumps(event).encode() + b"\n\n"
+    return out
+
+
+def delta(**fields: object) -> dict[str, object]:
+    return {"choices": [{"index": 0, "delta": fields, "finish_reason": None}]}
+
+
+def finished(reason: object) -> dict[str, object]:
+    return {"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]}
+
+
+FINISH = finished("stop")
+USAGE: dict[str, object] = {"choices": [], "usage": {"prompt_tokens": 12, "completion_tokens": 5}}
+DONE = "data: [DONE]\n"
+
+
+async def read(body: bytes, kind: ServerKind = "llamacpp") -> list[Piece | Ending]:
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=body))
+    server = OpenAICompatible(Link("http://models.test/v1", transport=transport), PROFILES[kind])
+    request = ChatRequest(model="chat-model", messages=(ASK,), max_tokens=64)
+    deadline = anyio.current_time() + 5
+    async with server.chat(request, ModelInfo("chat-model"), deadline=deadline) as reply:
+        return [event async for event in reply.events]
+
+
+@pytest.mark.anyio
+async def test_a_stream_gives_its_pieces_then_how_it_ended() -> None:
+    body = sse(
+        delta(role="assistant", content=None),  # llama.cpp's first event carries only the role
+        delta(reasoning_content="Let me see."),
+        ": ping",  # a keep-alive comment
+        delta(content="Hel"),
+        delta(content="lo."),
+        FINISH,
+        USAGE,
+        DONE,
+    )
+    assert await read(body) == [
+        Piece("", "Let me see."),
+        Piece("Hel"),
+        Piece("lo."),
+        Ending("stop", 12, 5),
+    ]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("finish", "usage", "ending"),
+    [
+        ("length", {"prompt_tokens": 9, "completion_tokens": 64}, Ending("length", 9, 64)),
+        ("tool_calls", {"prompt_tokens": -1, "completion_tokens": True}, Ending("other")),
+        ("stop\u0000", {"prompt_tokens": 2**31, "completion_tokens": "5"}, Ending("other")),
+    ],
+)
+async def test_a_finish_reason_is_4ce_s_word_and_a_count_only_a_whole_number(
+    finish: str, usage: dict[str, object], ending: Ending
+) -> None:
+    counts: dict[str, object] = {"choices": [], "usage": usage}
+    body = sse(
+        delta(reasoning="Hmm."),  # vLLM's and Ollama's field for the thinking
+        finished(finish),
+        counts,
+        DONE,
+    )
+    assert await read(body, "vllm") == [Piece("", "Hmm."), ending]
