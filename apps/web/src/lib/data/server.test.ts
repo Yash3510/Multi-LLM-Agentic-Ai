@@ -1,6 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
-import { ServerError, serverAccess, serverAdminSettings, serverSession } from './server';
+import {
+  ServerError,
+  serverAccess,
+  serverAdminSettings,
+  serverSession,
+  sessionEvents,
+} from './server';
 
 const ADA = {
   id: '6f1c2f7e-5b1a-4c37-9d0e-2a4b8c6d1e3f',
@@ -439,5 +445,49 @@ describe('the sign-up switch on the server', () => {
       serverAdminSettings(fake).saveAdminSettings('authentication', { ENABLE_SIGNUP: true }),
     ).rejects.toMatchObject(error);
     expect(fake.saveAdminSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('a session that changed under the app', () => {
+  const changed = vi.fn();
+  beforeEach(() => sessionEvents.addEventListener('change', changed));
+  afterEach(() => {
+    sessionEvents.removeEventListener('change', changed);
+    changed.mockClear();
+  });
+
+  const standIn = { getAdminSettings: async () => ({}), saveAdminSettings: async () => {} };
+  const admin: Record<string, () => Promise<unknown>> = {
+    'the people list': () => serverAccess().listAccess(),
+    'a role change': () => serverAccess().setAccessRoles(ADA.id, []),
+    'reading the switch': () => serverAdminSettings(standIn).getAdminSettings('authentication'),
+    'saving the switch': () =>
+      serverAdminSettings(standIn).saveAdminSettings('authentication', { ENABLE_SIGNUP: true }),
+  };
+
+  it.each([
+    ['the people list', 401, 'not_authenticated'],
+    ['a role change', 403, 'approval_pending'],
+    ['reading the switch', 401, 'not_authenticated'],
+    ['saving the switch', 403, 'forbidden'],
+  ])('is announced when %s is refused with %i %s', async (call, status, code) => {
+    serve(refusal(status, code, 'Refused.'));
+    await expect(admin[call]()).rejects.toMatchObject({ code, message: 'Refused.' });
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it('is not announced for a refusal that is about something else', async () => {
+    serve(refusal(409, 'last_admin', 'Refused.'), new TypeError('Failed to fetch'));
+    await expect(admin['a role change']()).rejects.toThrow();
+    await expect(admin['the people list']()).rejects.toThrow();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('is never announced by the session calls, whose answer the reload asks for', async () => {
+    const ended = () => refusal(401, 'not_authenticated', 'Sign in again.');
+    serve(ended(), ended());
+    await serverSession().currentUser();
+    await serverSession().signOut();
+    expect(changed).not.toHaveBeenCalled();
   });
 });
