@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-25
+updated: 2026-12-26
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [Model gateway: the model server's settings](2026/12/2026-12-26-wp-wp-md-01-settings.md) | WP-MD-01 |
 | 2026-12-25 | [Accounts, part 1: the role change names its ledger entry](2026/12/2026-12-25-wp-wp-id-02-role-change-entry.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: the setup code on the console](2026/12/2026-12-25-wp-wp-id-02-setup-console-adr.md) | WP-ID-02 (part 1) |
 | 2026-12-25 | [Accounts, part 1: taking over a waiting account](2026/12/2026-12-25-wp-wp-id-02-takeover.md) | WP-ID-02 (part 1) |
