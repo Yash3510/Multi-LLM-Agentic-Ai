@@ -93,6 +93,20 @@ describe('SignInForm', () => {
     expect(queryByRole('alert')).toBeNull();
   });
 
+  it('drops the last message when the link switches forms', async () => {
+    const onsubmit = vi.fn().mockRejectedValue(new Error("That email and password don't match."));
+    const { getByRole, getByLabelText, queryByRole } = render(SignInForm, {
+      props: { mode: 'sign-in', product: '4CE', onsubmit, canSignUp: true },
+    });
+    await fill(getByLabelText('Email'), 'asha@example.org');
+    await fill(getByLabelText('Password'), 'wrong');
+    await fireEvent.click(getByRole('button', { name: 'Sign in' }));
+    await vi.waitFor(() => getByRole('alert'));
+    await fireEvent.click(getByRole('button', { name: 'Create an account' }));
+    expect(queryByRole('alert')).toBeNull();
+    expect(getByLabelText('Password').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   it('shows and hides the password, and notes Caps Lock', async () => {
     const { getByRole, getByLabelText, getByText } = render(SignInForm, {
       props: { mode: 'sign-in', product: '4CE', onsubmit: vi.fn() },
