@@ -1,9 +1,10 @@
 // A throwaway 4CE server for the sign-in and first-run tests, started the repo's own way: `uv run
 // fource-server migrate`, then `serve`, as `just dev` does. Usage: node e2e/server.ts PORT, with the
 // accounts as JSON in E2E_ACCOUNTS. With E2E_SETUP_CODE_FILE set, it also writes the setup code
-// there, so give that only to a server with no account: the command refuses once there is one. It
-// runs in a new temporary folder on a fresh SQLite database with a random secret, and drops the
-// caller's FOURCE_* variables, so no developer .env or database is touched.
+// there. Set that only with no accounts ('[]'): the code is written before the accounts are added,
+// and once one exists setup is closed and the code is no use. It runs in a new temporary folder on a
+// fresh SQLite database with a random secret, and drops the caller's FOURCE_* variables, so no
+// developer .env or database is touched.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
