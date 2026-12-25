@@ -910,3 +910,44 @@ def test_approve_user_before_migrating_says_so(
 ) -> None:
     assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
     assert "migrate" in capsys.readouterr().out
+
+
+ACCOUNT_COMMANDS = [
+    ["create-user", "bo@example.com", "--role", "Viewer"],
+    ["approve-user", "ada@example.com", "--role", "Viewer"],
+]
+
+
+@pytest.mark.parametrize("command", ACCOUNT_COMMANDS)
+@pytest.mark.parametrize("state", ["42P01", "42703"])  # no such table, no such column
+def test_the_account_commands_on_postgresql_not_migrated_say_so(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    state: str,
+) -> None:
+    """PostgreSQL reports a missing table or column as a ProgrammingError."""
+    add_users(env, monkeypatch, "ada@example.com")
+    error = ProgrammingError("SELECT 1", None, DriverError(state))
+    monkeypatch.setattr(Database, "org_id", raising(error))
+    capsys.readouterr()
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == "The database isn't set up yet: run `just migrate` first.\n"
+
+
+@pytest.mark.parametrize("command", ACCOUNT_COMMANDS)
+@pytest.mark.parametrize("error", [ProgrammingError, OperationalError])
+def test_the_account_commands_name_any_other_database_error(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    error: type[ProgrammingError | OperationalError],
+) -> None:
+    """Unreachable, refused, busy: only the error's class, never `just migrate` or the SQL."""
+    add_users(env, monkeypatch, "ada@example.com")
+    monkeypatch.setattr(Database, "org_id", raising(error("SELECT 1", None, DriverError("42501"))))
+    capsys.readouterr()
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == f"Could not read the database: {error.__name__}.\n"

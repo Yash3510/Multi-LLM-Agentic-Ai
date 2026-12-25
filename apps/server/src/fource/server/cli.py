@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import uvicorn
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import FourceError, Settings
-from fource.db import Database
+from fource.db import Database, column_missing, table_missing
 from fource.identity import Role, UserNotFound, create_user, set_roles, user_by_email
 from fource.live import check_redis_url
 from fource.server import ledger_commands
@@ -118,8 +118,9 @@ _NOT_MIGRATED = "The database isn't set up yet: run `just migrate` first."
 
 async def _in_org(settings: Settings, work: Callable[[AsyncSession], Awaitable[str]]) -> int:
     """Runs `work` in an organisation session of FOURCE_ORG and prints the line it returns once
-    the session has committed. A refusal, or a database without the tables, is one line printed
-    and exit 1."""
+    the session has committed. A refusal is one line printed and exit 1, and so is a database
+    error: not migrated (a table or column missing), or else only the error's class, since its
+    text can quote the statement or the connection."""
     database = Database(settings.database_url.get_secret_value())
     try:
         org_id = await database.org_id(settings.org)
@@ -133,8 +134,9 @@ async def _in_org(settings: Settings, work: Callable[[AsyncSession], Awaitable[s
     except FourceError as error:
         print(error.message)
         return 1
-    except OperationalError:
-        print(_NOT_MIGRATED)
+    except (OperationalError, ProgrammingError) as error:
+        missing = table_missing(error) or column_missing(error)
+        print(_NOT_MIGRATED if missing else f"Could not read the database: {type(error).__name__}.")
         return 1
     finally:
         await database.dispose()
