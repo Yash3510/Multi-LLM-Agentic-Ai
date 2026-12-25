@@ -1,7 +1,7 @@
 import pytest
 
-from fource.models import ServerKind
-from fource.models.link import classify
+from fource.models import ModelContextExceeded, ServerKind
+from fource.models.link import classify, retry_after
 
 # The texts the servers send, as recorded in the facts (llama.cpp's server and Ollama live,
 # vLLM and LM Studio from their source and bug reports).
@@ -88,3 +88,39 @@ def test_a_refusal_is_classed_by_its_status_and_text_never_copied(
     error = classify(status, text, kind=kind)
     assert (error.code, error.reason) == (CODES[reason], reason)
     assert not text or text not in error.message
+
+
+@pytest.mark.parametrize(
+    ("kind", "text", "counts"),
+    [
+        ("llamacpp", LLAMA_CONTEXT, (2702, 2048)),
+        ("llamacpp", LLAMA_BATCH, (531, None)),
+        ("llamacpp", LLAMA_EMBED_CONTEXT, (3036, 2048)),
+        ("ollama", OLLAMA_CONTEXT, (5252, 512)),
+        ("vllm", VLLM_CONTEXT, (5000, 4096)),
+        ("lmstudio", LMSTUDIO_CONTEXT, (31430, 30000)),
+        ("generic", HUGE, (None, 8)),
+        ("generic", ENDLESS, (None, None)),
+    ],
+)
+def test_the_counts_a_context_refusal_gives_are_kept(
+    kind: ServerKind, text: str, counts: tuple[int | None, int | None]
+) -> None:
+    error = classify(400, text, kind=kind)
+    assert isinstance(error, ModelContextExceeded)
+    assert (error.prompt_tokens, error.context_tokens) == counts
+
+
+def test_a_501_to_an_embedding_request_means_the_model_gives_none() -> None:
+    error = classify(501, '{"error":{"type":"not_supported_error"}}', kind="llamacpp", embed=True)
+    assert (error.code, error.reason) == ("model_unsupported", "no_embeddings")
+
+
+@pytest.mark.parametrize(
+    ("value", "seconds"),
+    [("2", 2.0), ("5", 5.0), ("0", 0.0), ("7", None), ("1.5", None), ("٣", None), (None, None)],
+)
+def test_a_retry_after_is_honoured_only_as_up_to_5_ascii_digits(
+    value: str | None, seconds: float | None
+) -> None:
+    assert retry_after(value) == seconds
