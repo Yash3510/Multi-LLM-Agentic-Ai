@@ -1667,6 +1667,41 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** part 2, the first-run test set-up and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 500 changed lines with its tests, docs and log.
 
+### WP-UI-06, part 4: sign-up on the server
+
+**Built** on `wp/WP-UI-06-sign-up`, with no pull request, stacked on `wp/WP-UI-06-first-run`. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: sign-up is the other way a person gets to sign in. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** on a server that takes sign-ups, a person asks for an account from the browser and waits for an Admin's approval ([ADR-0048](../adr/0048-managing-accounts.md), points 5 and 6).
+
+**Interface:**
+
+- `setupStatus()` answers `{ firstAccount, signUp }`; `signUp(name, email, password)` keeps its shape and now reaches the server.
+- The sign-in page offers "Create an account" when `signUp` is true. The card's sign-up form already existed; the page never passed it the offer.
+
+**Inputs and outputs:**
+
+- `signUp` comes from `sign_up` in `GET /api/setup`: the server takes sign-ups (`FOURCE_SIGNUP`), the organisation's switch is on and the first account exists.
+- `signUp` sends `POST /api/auth/signup` with `email`, `password` and `name` and the CSRF header, and answers the new person, `pending`, signed in, who lands on [`/waiting`](#wp-ui-06-part-2-the-waiting-page). The password goes into that body only.
+- A refusal about one field is a `FieldError` naming it, by the same table as first-run setup ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server)): `email_taken` is the email's.
+- `signup_closed` (sign-up turned off since the page asked) goes back to sign-in and withdraws the offer; `setup_needed` turns to the first-account form. Both keep the server's message showing.
+- Switching between sign-in and sign-up by the link clears the last message, which was about the other form.
+- A demo build doesn't change: the fake source answers `signUp: false`.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (`sign_up` is mapped; sign-up posts its three fields with the CSRF token and keeps no password; the answer is pending; `email_taken` marks the email; `signup_closed` is a `ServerError`); `auth-page.test.ts` (the link follows `signUp`; where each refusal about the whole form leaves the page); `sign-in.test.ts` (the link clears the last message).
+- Playwright (`e2e/sign-up.spec.ts`): the link shows; a short password is refused on the password field; a new email signs up, lands on `/waiting` and signs out.
+
+**Ledger:** nothing new; the server records the account and a refused sign-up. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `fake.ts` and tests), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test), `apps/web/e2e/sign-up.spec.ts` and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md and a work-log entry.
+
+**Out of scope:** approving an account in the web app (WP-UI-15, part 3); the Admin's sign-up switch (WP-UI-15, part 4); the return path and session expiry (part 5); translating the sign-in card.
+
+**Depends on:** part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 320 changed lines.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
