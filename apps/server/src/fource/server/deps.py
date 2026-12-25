@@ -82,9 +82,9 @@ SignedIn = Annotated[Auth, Depends(signed_in)]
 
 
 async def approved(auth: SignedIn) -> Auth:
-    """Signed in to an approved account, one with at least one role. A waiting account may
-    only read its own session and sign out: every other endpoint takes this, or
-    `requires`, and answers it 403 approval_pending (ADR-0048, point 6)."""
+    """Signed in to an approved account, one with at least one role. Of the signed-in
+    endpoints, a waiting account may only read its own session and sign out: every other one
+    takes this, or `requires`, and answers it 403 approval_pending (ADR-0048, point 6)."""
     if not auth.user.roles:
         raise ApprovalPending("An admin hasn't approved this account yet.")
     return auth
