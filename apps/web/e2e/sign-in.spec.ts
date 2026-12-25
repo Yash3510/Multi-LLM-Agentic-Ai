@@ -56,6 +56,14 @@ test('signs in, stays signed in across a reload, and signs out', async ({ page }
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
 
+test('signing in returns to the page asked for', async ({ page }) => {
+  await page.goto('/ledger');
+  await expect(page).toHaveURL(/\/auth\?return=%2Fledger$/);
+  await signIn(page, ada.email, ada.password);
+  await expect(page.getByRole('button', { name: `User menu: ${ada.name}` })).toBeVisible();
+  await expect(page).toHaveURL(/\/ledger$/);
+});
+
 test('a locked account says when to try again', async ({ page }) => {
   await page.goto('/auth');
   // Typing clears the last message, so each one shown is that attempt's answer.
