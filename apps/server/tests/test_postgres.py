@@ -1206,7 +1206,10 @@ async def switched_while_locked(
 
     async def a_lock_waits() -> bool:
         async with database.session() as session:
-            waiting = text("SELECT count(*) FROM pg_locks WHERE NOT granted")
+            waiting = text(  # in this test's database only: others share the server
+                "SELECT count(*) FROM pg_locks WHERE NOT granted AND pid IN"
+                " (SELECT pid FROM pg_stat_activity WHERE datname = current_database())"
+            )
             return (await session.execute(waiting)).scalar_one() > 0
 
     try:
