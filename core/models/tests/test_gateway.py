@@ -1,15 +1,19 @@
+import os
 from collections.abc import Mapping
+from pathlib import Path
 
 import anyio
 import httpx
 import pytest
 
+from fource.common import Settings
 from fource.models import (
     Gateway,
     ModelInfo,
     ModelTimeout,
     ModelUnavailable,
     ModelUnsupported,
+    open_gateway,
 )
 from fource.models.link import Link
 
@@ -120,3 +124,48 @@ async def test_the_list_is_given_up_at_the_time_limit() -> None:
     link = Link(BASE, transport=httpx.MockTransport(never_answers))
     with pytest.raises(ModelTimeout):
         await Gateway(link, kind="vllm", timeout=0.2).models()
+
+
+def configure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **model: str) -> None:
+    monkeypatch.chdir(tmp_path)  # no stray .env, and nothing from the developer's shell
+    for name in [n for n in os.environ if n.upper().startswith("FOURCE_")]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("FOURCE_SECRET_KEY", "x" * 40)
+    for name, value in model.items():
+        monkeypatch.setenv(f"FOURCE_MODEL_{name}", value)
+
+
+async def test_open_gateway_is_off_without_a_url_and_follows_the_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    configure(monkeypatch, tmp_path)
+    off = open_gateway(Settings())
+    assert (off.configured, off.kind) == (False, None)
+    configure(
+        monkeypatch,
+        tmp_path,
+        SERVER_URL=BASE,
+        SERVER_KIND="ollama",
+        SERVER_API_KEY="key-from-settings",
+    )
+    seen = list[httpx.Request]()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"models": []})
+
+    gateway = open_gateway(Settings(), transport=httpx.MockTransport(answer))
+    assert (gateway.configured, gateway.kind) == (True, "ollama")
+    assert await gateway.models() == ()  # Ollama's own lists, with the key
+    assert [request.url.path for request in seen] == ["/api/tags", "/api/ps"]
+    assert {request.headers["authorization"] for request in seen} == {"Bearer key-from-settings"}
+    await gateway.close()
+
+
+async def test_open_gateway_takes_its_time_limit_from_the_settings(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    configure(monkeypatch, tmp_path, SERVER_URL=BASE, TIMEOUT_SECONDS="1")
+    gateway = open_gateway(Settings(), transport=httpx.MockTransport(never_answers))
+    with anyio.fail_after(10), pytest.raises(ModelTimeout):
+        await gateway.models()
