@@ -1,12 +1,21 @@
 import base64
+import json
 
 import anyio
 import httpx
 import pytest
 
-from fource.models import ChatRequest, Image, Message, ModelInfo
+from fource.models import (
+    ChatRequest,
+    Image,
+    Message,
+    ModelContextExceeded,
+    ModelFailed,
+    ModelInfo,
+)
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative, chat_body
+from fource.models.streams import Ending, Piece
 
 pytestmark = pytest.mark.anyio
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
@@ -132,3 +141,77 @@ def test_every_setting_goes_in_options_with_truncate_off() -> None:
     assert unapplied == ()  # no shift, num_ctx or keep_alive: they would reload the model
     body, _ = chat_body(request, ModelInfo("plain-model:latest", thinking=False))
     assert "think" not in body
+
+
+def ndjson(*lines: dict[str, object]) -> bytes:
+    return b"".join(json.dumps(line).encode() + b"\n" for line in lines)
+
+
+def said(**message: object) -> dict[str, object]:
+    return {"model": "chat-model", "message": {"role": "assistant", **message}, "done": False}
+
+
+DONE: dict[str, object] = {
+    "model": "chat-model",
+    "message": {"role": "assistant", "content": ""},
+    "done": True,
+    "done_reason": "stop",
+    "load_duration": 1200000,
+    "prompt_eval_count": 12,
+    "eval_count": 5,
+}
+
+
+async def read(answer: httpx.Response) -> list[Piece | Ending]:
+    sent = list[httpx.Request]()
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return answer
+
+    request = ChatRequest(model="chat-model", messages=(ASK,), max_tokens=64)
+    adapter = ollama(httpx.MockTransport(reply))
+    deadline = anyio.current_time() + 5
+    async with adapter.chat(request, ModelInfo("chat-model:latest"), deadline=deadline) as got:
+        events = [event async for event in got.events]
+    assert str(sent[0].url) == "http://models.test:11434/api/chat"
+    return events
+
+
+async def test_an_answer_is_read_line_by_line_to_its_done_line() -> None:
+    body = ndjson(said(content="", thinking="Let me see."), said(content="Hello."), DONE)
+    assert await read(httpx.Response(200, content=body)) == [
+        Piece("", "Let me see."),
+        Piece("Hello."),
+        Ending("stop", 12, 5),
+    ]
+    loading = ndjson({**DONE, "done_reason": "load", "prompt_eval_count": None})
+    assert await read(httpx.Response(200, content=loading)) == [Ending("other", None, 5)]
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        (
+            ndjson(
+                said(content="Hel"),
+                {"error": "an error was encountered while running the model: unexpected EOF"},
+            ),
+            "error_event",
+        ),
+        (ndjson(said(content="Hel")), "ended"),
+    ],
+)
+async def test_an_error_line_or_no_done_line_fails_the_answer(body: bytes, reason: str) -> None:
+    with pytest.raises(ModelFailed) as failed:
+        await read(httpx.Response(200, content=body))
+    assert failed.value.reason == reason
+
+
+async def test_an_over_long_prompt_is_refused_with_its_counts() -> None:
+    too_long = (
+        "request (5252 tokens) exceeds the available context size (512 tokens), try increasing it"
+    )
+    with pytest.raises(ModelContextExceeded) as refused:
+        await read(httpx.Response(400, json={"error": too_long}))
+    assert (refused.value.prompt_tokens, refused.value.context_tokens) == (5252, 512)
