@@ -178,7 +178,7 @@ The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to 
 | `setLocked`, `addUser`, `updateUser`, `deleteUser`, `restoreUser` | no endpoint yet |
 | none yet | `GET` and `PATCH /api/admin/settings`, the Admin's [sign-up switch](identity.md#the-sign-up-switch) |
 
-- **A person with no role is waiting:** the web's `role` is then `pending`, where the server source now answers `user`. Such a person gets 403 `approval_pending` from everything but the session and sign-out, so the app shows its waiting page.
+- **A person with no role is waiting:** the web's `role` is then `pending`. Such a person gets 403 `approval_pending` from everything but the session and sign-out, so the app shows its waiting page, `/waiting`.
 - **Role names** are the server's `Admin`, `Author`, `Reviewer`, `Viewer`, `Auditor`, `Pack Author`, `Pack Approver` and `Skill Approver`; the web's `AccessRole` has each in lower case with a hyphen. `is_active` false is the web's `locked`.
 - **Writes need the CSRF header** ([cookies](#cookies-and-csrf)), `setAccessRoles` and the sign-up switch too.
 - **Browser tests** of the first-run form take the code from `uv run fource-server setup-code`, which prints it alone.

@@ -101,6 +101,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 | Route                                    | Screen                             | Milestone | Demo step | WP           |
 | ---------------------------------------- | ---------------------------------- | --------- | --------- | ------------ |
 | `/sign-in`                               | Sign-in                            | M1        | —         | UI-06        |
+| `/waiting`                               | Waiting for approval               | M1        | —         | UI-06        |
 | (layout)                                 | App shell, command palette         | M1        | all       | F-09         |
 | (error page)                             | Not found, no access, server error | M1        | —         | UI-06        |
 | `/ui`, `/ui/motion`                      | Component gallery, motion preview  | M1        | —         | F-09         |
@@ -160,6 +161,17 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - live: n/a.
   - decided: signed in, then redirect.
 - **Milestone:** M1. **Demo step:** precondition for all. **Tablet:** yes.
+
+### `/waiting`: Waiting for approval
+
+- **Purpose:** an account with no role yet learns that an Admin has to approve it, and gets no other screen ([ADR-0048](../adr/0048-managing-accounts.md), point 6).
+- **People:** an account waiting for approval; anyone else is sent to `/`, someone signed out to sign-in. **Run roles:** none.
+- **Components:** a heading, one line saying what is awaited, "Check again" and "Sign out", outside the app shell in the backend-required page's look.
+- **Data:** the session's person and their roles.
+- **Depends on:** WP-ID-02.
+- **Built so far** ([WP-UI-06, part 2](frontend.md#wp-ui-06-part-2-the-waiting-page)): all of it, against the server in a dev build. Every address but sign-in, the error page, the verification page and the design reference leads here.
+- **States:** empty, loading, live: n/a. error: a sign-out that fails says why in a toast. decided: once approved, "Check again" opens the app.
+- **Milestone:** M1. **Demo step:** —. **Tablet:** yes.
 
 ### (layout): App shell
 
@@ -446,7 +458,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the server unreachable (could not check, never "valid"); a malformed fingerprint.
   - live: n/a; the check runs once per visit.
   - decided: matched and unchanged; not found; or chain broken.
-- **Built so far** ([WP-UI-11, part 1](frontend.md#wp-ui-11-part-1-the-verification-page) and [part 2](frontend.md#wp-ui-11-part-2-the-verification-page-signed-out)), on the fake source, opened from its address by anyone: one large result (released and unchanged, no record, changed after it was written, or could not check, never valid on a failed lookup); the fingerprint in full in groups of four with Copy; the ledger entry, the chain from it, and whether a signed checkpoint covers it yet; when it was released; for a signed-in person, the ledger entry linking to the ledger, and the run, subject and approver; a malformed fingerprint not looked up. Signed out, it stands outside the app shell and offers sign-in for the details. One column, read at tablet and phone widths. The receipt's and the audit sheet's QR codes open it ([WP-UI-03, part 4](frontend.md#wp-ui-03-part-4-the-qr-codes)). Not yet: a QR code inside the deliverable files themselves, and the loading state.
+- **Built so far** ([WP-UI-11, part 1](frontend.md#wp-ui-11-part-1-the-verification-page) and [part 2](frontend.md#wp-ui-11-part-2-the-verification-page-signed-out)), on the fake source, opened from its address by anyone: one large result (released and unchanged, no record, changed after it was written, or could not check, never valid on a failed lookup); the fingerprint in full in groups of four with Copy; the ledger entry, the chain from it, and whether a signed checkpoint covers it yet; when it was released; for a signed-in person, the ledger entry linking to the ledger, and the run, subject and approver; a malformed fingerprint not looked up. Signed out, it stands outside the app shell and offers sign-in for the details; an account waiting for approval gets the same page without that offer. One column, read at tablet and phone widths. The receipt's and the audit sheet's QR codes open it ([WP-UI-03, part 4](frontend.md#wp-ui-03-part-4-the-qr-codes)). Not yet: a QR code inside the deliverable files themselves, and the loading state.
 - **Milestone:** M2. **Demo step:** 5. **Tablet:** yes; it is likely opened on a scanning device (see the open questions on phone width).
 
 ## Ledger and evidence pack
