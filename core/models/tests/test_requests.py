@@ -69,6 +69,11 @@ def test_a_setting_servers_would_treat_differently_is_refused(change: dict[str, 
         replace(GOOD, **change)
 
 
+def test_a_refused_top_k_is_told_both_ends_of_its_range() -> None:
+    with pytest.raises(ValueError, match="top_k is 1 to 2147483647"):
+        replace(GOOD, top_k=2**31)
+
+
 @pytest.mark.parametrize(
     ("model", "texts"),
     [

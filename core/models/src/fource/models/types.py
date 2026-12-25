@@ -113,7 +113,7 @@ class ChatRequest:
         if not _within(self.top_p, 0.0, 1.0, above_low=True):
             raise ValueError("top_p is above 0, up to 1")
         if self.top_k is not None and not (_whole(self.top_k) and 0 < self.top_k <= MAX_COUNT):
-            raise ValueError("top_k is 1 or more")
+            raise ValueError("top_k is 1 to 2147483647")
         if not _within(self.min_p, 0.0, 1.0):
             raise ValueError("min_p is 0 to 1")
         if not _within(self.repetition_penalty, 0.0, 2.0, above_low=True):
