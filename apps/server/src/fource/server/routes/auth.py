@@ -80,8 +80,8 @@ SignInAction = Callable[[AsyncSession, str, timedelta], Awaitable[SignInResult]]
 
 
 class Refusals(NamedTuple):
-    """What a form says when the rate limit refuses it: sign-in keeps its words; setup and sign-up
-    have their own (ADR-0048, point 10)."""
+    """What a form says when the rate limit refuses it: over the limit all three forms say the
+    same; when the limit can't be checked, each says what is paused (ADR-0048, point 10)."""
 
     over_the_limit: str
     unavailable: str
