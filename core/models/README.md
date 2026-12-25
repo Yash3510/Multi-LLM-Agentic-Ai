@@ -110,7 +110,7 @@ Nothing is refused before sending: an image type the server's kind doesn't take 
 
 ## OpenAI-compatible model lists
 
-A server's models are read with GET requests only, into one `ModelInfo` each (`Catalogue`, in `profiles.py`, holds them). What a server doesn't say stays `None`.
+A server's models are read with GET requests only, into one `ModelInfo` each (`Catalogue`, in `profiles.py`, holds them). What a server doesn't say stays `None`, except two facts of an LM Studio model, given under the table.
 
 The list is `<base>/models`. A refused key, no server or a server error is [the client's](#the-client) own error; any other status but 200 is `ModelFailed` (`failed`), and a body that is no JSON object, or a `data` that is neither a list nor `null`, is `ModelFailed` (`unreadable`). An entry without a text `id` is left out. One id that [looks like a file path](#public-api) refuses the whole list with `ModelUnsupported` (`unnamed`).
 
@@ -124,7 +124,7 @@ The list is `<base>/models`. A refused key, no server or a server error is [the 
 
 llama.cpp's `meta.n_embd` is also read, as the embedding length. A model's trained length (the router's `context_length`, LM Studio's `max_context_length`) is never used.
 
-LM Studio's ids are looked up in its own list, among the loaded instances' ids first and then the models' keys: `capabilities.vision`, an embedding model by `type`, thinking when `capabilities.reasoning` is there, and whether its `allowed_options` hold `off`. An id in neither is listed with nothing known about it. `/api/v1/models` and `/props` fail like the first list, except that a status the client gives back other than 200, a 404 for one, is no error: what they would have said stays unknown.
+LM Studio's ids are looked up in its own list, among the loaded instances' ids first and then the models' keys: `capabilities.vision`, an embedding model by `type`, thinking when `capabilities.reasoning` is there, and whether its `allowed_options` hold `off`. Two of these read a missing answer as no: a matched model is an embedding model only when its `type` is `embedding`, so one with no `type` counts as not one, and `capabilities` without `reasoning` means no thinking. An id in neither is listed with nothing known about it. `/api/v1/models` and `/props` fail like the first list, except that a status the client gives back other than 200, a 404 for one, is no error: what they would have said stays unknown.
 
 ## OpenAI-compatible embeddings
 
