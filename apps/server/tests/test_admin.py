@@ -171,8 +171,12 @@ async def test_an_admin_sets_someones_roles_and_the_change_is_recorded(
 
 
 async def test_without_the_admin_role_roles_cant_be_changed(
-    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    async def not_reached(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the guard refuses before the route runs")
+
+    monkeypatch.setattr("fource.server.routes.admin.set_roles", not_reached)
     await sign_in(client, "ada")
     bo = await id_of(app, settings, "bo")
     before = await entry_count(app, settings)
