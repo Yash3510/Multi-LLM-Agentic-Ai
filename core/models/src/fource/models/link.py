@@ -1,8 +1,14 @@
-"""What a model server's refusal means (design D21, §6b): its status and text, matched against
-what each server is known to send. The text is matched and never copied, since a server can
-quote the request in it; only the token counts a context refusal gives are kept."""
+"""The one connection to the model server (design D20, D21, D22): an HTTP client that reads
+nothing from the environment, follows no redirect and asks for answers as sent; the retries
+and load waits that are safe before any answer arrived; and what a refusal means, from its
+status and the server's text, which is matched and never copied (a server can quote the
+request in it). The only module in 4CE that sends a request to a model server."""
 
+import logging
 import re
+
+import anyio
+import httpx
 
 from fource.models.errors import (
     ModelContextExceeded,
@@ -11,7 +17,17 @@ from fource.models.errors import (
     ModelUnavailable,
     ModelUnsupported,
 )
+from fource.models.streams import MAX_ANSWER_BYTES
 from fource.models.types import MAX_COUNT, ServerKind
+
+CONNECT_SECONDS = 5.0
+# Lists and detection: 2 s to connect and 5 s to read (design D29).
+GET_TIMEOUT = httpx.Timeout(5.0, connect=2.0)
+
+# httpx logs every request's URL at INFO, and httpcore the host and port at DEBUG: keep both
+# above that, whatever level the root logger is given, so no log line names the model server.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 
 # Texts that mean the input doesn't fit: llama.cpp's server (context, and an embedding over its
 # batch), Ollama (native, with truncate false), vLLM and LM Studio.
@@ -91,3 +107,83 @@ def retry_after(value: str | None) -> float | None:
     if value is None or len(value) != 1 or value not in "012345":
         return None
     return float(value)
+
+
+def _loading(status: int, body: bytes) -> bool:
+    return status == 503 and b"loading model" in body.lower()
+
+
+async def _read(response: httpx.Response, cap: int) -> bytes:
+    """The body, refused past `cap` bytes."""
+    received = bytearray()
+    async for chunk in response.aiter_bytes():
+        received += chunk
+        if len(received) > cap:
+            raise ModelFailed("too_large")
+    return bytes(received)
+
+
+class Link:
+    """The client for the model server at `base` (FOURCE_MODEL_SERVER_URL, such as
+    http://localhost:1234/v1); `root` is the same without a trailing /v1, where Ollama's and LM
+    Studio's own routes are. It reads no proxy, certificate or credential setting from the
+    environment and follows no redirect, so requests go to this server and nowhere else.
+    `pause` scales every wait (tests make them short)."""
+
+    def __init__(
+        self,
+        base: str,
+        *,
+        api_key: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        pause: float = 1.0,
+    ) -> None:
+        self.base = base.rstrip("/")
+        self.root = self.base.removesuffix("/v1")
+        # Answers come as sent: a small compressed body could inflate far past the caps.
+        headers = {"Accept-Encoding": "identity"}
+        if api_key is not None:
+            headers["Authorization"] = f"Bearer {api_key}"
+        self._client = httpx.AsyncClient(
+            headers=headers,
+            timeout=httpx.Timeout(None, connect=CONNECT_SECONDS),
+            trust_env=False,
+            follow_redirects=False,
+            transport=transport,
+        )
+        self._pause = pause
+
+    async def _get_once(self, url: str) -> tuple[int, bytes]:
+        try:
+            async with self._client.stream("GET", url, timeout=GET_TIMEOUT) as response:
+                return response.status_code, await _read(response, MAX_ANSWER_BYTES)
+        except (httpx.ConnectError, httpx.TimeoutException):
+            raise ModelUnavailable("unreachable") from None
+        except httpx.DecodingError:
+            raise ModelFailed("unreadable") from None
+        except httpx.TransportError:
+            raise ModelFailed("broken") from None
+
+    async def _wait(self, deadline: float) -> None:
+        if anyio.current_time() + self._pause > deadline:
+            raise ModelUnavailable("loading")
+        await anyio.sleep(self._pause)
+
+    async def get(self, url: str, *, deadline: float | None = None) -> tuple[int, bytes]:
+        """One GET of a list or a probe: its status and body. A refusal of the key (401, 403),
+        no server, or a server error raises ModelUnavailable; llama.cpp loading its model is
+        waited out until `deadline`, and without one (health) it raises at once."""
+        status, body = await self._get_once(url)
+        while _loading(status, body) and deadline is not None:
+            await self._wait(deadline)
+            status, body = await self._get_once(url)
+        if _loading(status, body):
+            raise ModelUnavailable("loading")
+        if status in (401, 403):
+            raise ModelUnavailable("auth")
+        if status >= 500:
+            raise ModelUnavailable("unavailable")
+        return status, body
+
+    async def close(self) -> None:
+        await self._client.aclose()
