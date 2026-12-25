@@ -67,7 +67,7 @@ apps/web/
 
 ## Running the backend locally
 
-First-run setup, sign-up, sign-in, the session and sign-out come from the server in a dev build, so `npm run dev` needs it running:
+First-run setup, sign-up, sign-in, the session, sign-out and access roles come from the server in a dev build, so `npm run dev` needs it running:
 
 ```
 just setup                                     # once: Python, packages, git hooks, a .env with fresh secrets
@@ -80,7 +80,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### The browser tests' servers
 
-`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
+`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page, approval and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
 
 The second server is test set-up only, with no app code, added on `wp/WP-UI-06-first-run-e2e` for Pranay (R3) to review.
 
@@ -1724,7 +1724,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - Save roles with the roles the person already has sends nothing and says nothing was recorded.
 - A saved change names its ledger entry when there is one, and says only that the roles are saved when there is none.
 - A refused list or change shows the server's message above the table. After a refused change the list is read again, so someone who is gone leaves it.
-- A demo build keeps the fake source, which records every save and locks as before.
+- A demo build keeps the fake source, which locks as before. The tab treats an unchanged save the same way there.
 
 **Acceptance tests:**
 

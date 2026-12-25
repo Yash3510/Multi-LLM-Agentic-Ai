@@ -33,8 +33,8 @@ once in your clone, then `git lfs pull`.
 
 ## Builds and the 4CE server
 
-First-run setup, sign-up, sign-in, the session and sign-out come from the 4CE server; every other
-screen is still stand-in data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)).
+First-run setup, sign-up, sign-in, the session, sign-out and the Access roles tab come from the 4CE
+server; every other screen is still stand-in data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)).
 
 - **`npm run dev`** sends `/api` to `http://127.0.0.1:8000`, where `just dev` runs the server.
   Add a user once with `just create-user you@example.com --role Admin`. `API_TARGET` names
@@ -42,8 +42,8 @@ screen is still stand-in data ([ADR-0046](../../docs/adr/0046-connect-screens-to
 - **`VITE_4CE_DEMO=1`** runs or builds the app on stand-in data throughout, with no server.
 - **A production build** without it refuses to start in the browser until every screen is on
   the server.
-- **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in tests on the dev
-  server against a throwaway server (`e2e/server.ts`, ports 4311 and 4312). The first-run tests get
+- **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in and approval tests
+  on the dev server against a throwaway server (`e2e/server.ts`, ports 4311 and 4312). The first-run tests get
   a second one with no account (ports 4314 and 4315). Both need the Python environment from
   `just setup`.
 - **`npm run e2e:snapshots`** compares the pitch demo's screens in light, dark, reduced motion,
