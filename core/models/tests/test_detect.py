@@ -156,10 +156,19 @@ async def test_an_empty_list_is_never_taken_for_llama_cpp() -> None:
 
 
 async def test_a_redirect_is_never_followed() -> None:
-    moved: Route = (302, b"")
-    link, seen = fake({"/v1/models": moved})
+    hosts = list[str]()
+
+    def moved(request: httpx.Request) -> httpx.Response:
+        hosts.append(request.url.host)
+        if request.url.host == "elsewhere.test":  # what following it would find
+            return httpx.Response(200, json=LLAMACPP["/v1/models"][1])
+        if request.url.path == "/v1/models":
+            return httpx.Response(302, headers={"Location": "http://elsewhere.test/v1/models"})
+        return httpx.Response(404)
+
+    link = Link(BASE, api_key=KEY, transport=httpx.MockTransport(moved))
     assert await detect(link, deadline=anyio.current_time() + 5) == ("generic", False)
-    assert {request.url.host for request in seen} == {"models.test"}
+    assert set(hosts) == {"models.test"}
 
 
 @pytest.mark.parametrize(
