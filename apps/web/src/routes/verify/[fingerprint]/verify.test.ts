@@ -1,8 +1,9 @@
 import { render } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
-import type { User, Verification } from '$lib/data';
+import { describe, expect, it, vi } from 'vitest';
+import { data, type User, type Verification } from '$lib/data';
 import { formatHashFull } from '$lib/ui/format';
 import Page from './+page.svelte';
+import { load } from './+page';
 
 const fingerprint = '0604685d984d94b44870bea051662d5c981671e220f8073eae5ab3c26543b5f7';
 const at = '2026-12-02T08:00:00.000Z';
@@ -20,14 +21,15 @@ const released: Verification = {
   ...seen,
   release: { runId: 'run-0142', subject: 'CASE-0142', approver: 'Asha Rao' },
 };
-const page = (verification?: Verification, malformed = false, signedIn = true) =>
+const waiting: User = { ...asha, role: 'pending' };
+const page = (verification?: Verification, malformed = false, user: User | null = asha) =>
   render(Page, {
     props: {
       data: {
         fingerprint: verification?.fingerprint ?? 'xyz',
         verification,
         malformed,
-        user: signedIn ? asha : undefined,
+        user: user ?? undefined,
         chats: [],
       },
       params: { fingerprint: verification?.fingerprint ?? 'xyz' },
@@ -54,7 +56,7 @@ describe('the verification page', () => {
   });
 
   it('signed out, shows the result, the entry, the chain and when, and offers sign-in for the rest', () => {
-    const { container, getByRole, getByText, queryByRole, queryByText } = page(seen, false, false);
+    const { container, getByRole, getByText, queryByRole, queryByText } = page(seen, false, null);
     expect(getByRole('heading', { level: 1, name: 'Released, unchanged' })).toBeTruthy();
     expect(getByText(formatHashFull(fingerprint))).toBeTruthy();
     // The ledger needs signing in, so the entry is named but not linked.
@@ -67,6 +69,22 @@ describe('the verification page', () => {
     expect(getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth');
     // Nor the egress pill, which opens a signed-in page.
     expect(container.querySelector('a[href="/sovereignty"]')).toBeNull();
+  });
+
+  it('gives an account waiting for approval no more than someone signed out', async () => {
+    const { getByText, queryByRole, container } = page(seen, false, waiting);
+    expect(getByText('Ledger entry 1042')).toBeTruthy();
+    expect(queryByRole('link', { name: 'Ledger entry 1042' })).toBeNull();
+    expect(container.querySelector('a[href="/sovereignty"]')).toBeNull();
+
+    vi.spyOn(data, 'verifyRelease').mockResolvedValueOnce({ ...released });
+    const loaded = await load({
+      params: { fingerprint },
+      url: new URL(`http://localhost/verify/${fingerprint}`),
+      parent: async () => ({ user: waiting }),
+    } as unknown as Parameters<typeof load>[0]);
+    expect(loaded).toMatchObject({ verification: seen });
+    expect(loaded).not.toHaveProperty('verification.release');
   });
 
   it('says when there is no record of the fingerprint', () => {
