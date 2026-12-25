@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from fource.models.errors import ModelFailed
+from fource.models.types import MAX_COUNT, FinishReason
 
 MAX_LINE_BYTES = 1024 * 1024
 MAX_ANSWER_BYTES = 64 * 1024 * 1024
@@ -176,3 +177,46 @@ class ThinkSplitter:
             end = whole.find(CLOSE)
             return whole[end + len(CLOSE) :].lstrip(), whole[:end]
         return whole, ""
+
+
+def count(value: object) -> int | None:
+    """A token count a server reported: an integer from 0 to 2³¹−1, else none (design D34)."""
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_COUNT:
+        return value
+    return None
+
+
+def finish_reason(value: object) -> FinishReason:
+    """4CE's word for how an answer ended; a server's own string never goes further, so an odd
+    one can't reach the ledger (design D19)."""
+    if value == "stop":
+        return "stop"
+    if value == "length":
+        return "length"
+    return "other"
+
+
+@dataclass(frozen=True)
+class Piece:
+    """Some of an answer as the server sent it: content, and thinking from its own field."""
+
+    text: str
+    thinking: str = ""
+
+
+@dataclass(frozen=True)
+class Ending:
+    """How an answer that ended well ended: 4CE's finish reason and the counts the server gave."""
+
+    finish_reason: FinishReason
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class Reply:
+    """An answer being read: its pieces, then one Ending; `unapplied` names the settings the
+    server could not be sent. Reading raises a ModelError when the answer fails."""
+
+    unapplied: tuple[str, ...]
+    events: AsyncIterator[Piece | Ending]
