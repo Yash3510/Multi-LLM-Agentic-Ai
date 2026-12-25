@@ -113,7 +113,9 @@ describe('the sign-in page', () => {
     vi.spyOn(data, 'signUp').mockRejectedValue(new ServerError('setup_needed', message, 409));
     const { getByRole, getByLabelText } = await askForAccount();
     await vi.waitFor(() => getByRole('heading', { name: 'Get started with 4CE' }));
-    expect(getByLabelText('Setup code')).toBeTruthy();
+    // The blank code is what is missing now, not the password.
+    expect(getByLabelText('Setup code').getAttribute('aria-invalid')).toBe('true');
+    expect(getByLabelText('Password').getAttribute('aria-invalid')).toBe('false');
     expect(getByRole('alert').textContent).toContain(message);
   });
 
