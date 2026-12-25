@@ -24,6 +24,14 @@ describe('chooseSource', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it('lists people and their access roles from the server in a dev build', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response('[]'));
+    vi.stubGlobal('fetch', fetch);
+    const source = chooseSource({ production: false, demo: false });
+    expect(await source.listAccess()).toEqual([]);
+    expect(fetch.mock.calls[0][0]).toBe('/api/admin/users');
+  });
+
   it('refuses to start a production build on the fake source', () => {
     expect(() => chooseSource({ production: true, demo: false })).toThrow(
       /fake data source is for dev and demo builds only/,

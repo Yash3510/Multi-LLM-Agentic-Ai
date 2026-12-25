@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
-import { ServerError, serverSession } from './server';
+import { ServerError, serverAccess, serverSession } from './server';
 
 const ADA = {
   id: '6f1c2f7e-5b1a-4c37-9d0e-2a4b8c6d1e3f',
@@ -282,5 +282,95 @@ describe('sign-up on the server', () => {
       .catch((failure: unknown) => failure);
     expect(error).toBeInstanceOf(ServerError);
     expect(error).toMatchObject({ code, message });
+  });
+});
+
+/** Ada as an Admin's people list gives her, and someone deactivated who waits. */
+const LISTED = {
+  ...ADA,
+  is_active: true,
+  locked_until: '2026-12-25T14:00:00Z',
+  last_signin_at: '2026-12-25T13:51:05.362516Z',
+  created_at: '2026-12-25T13:00:00Z',
+};
+const GRACE = {
+  ...LISTED,
+  id: '01a2ad78-3292-74ae-a677-7369c733eb0b',
+  email: 'grace@example.com',
+  display_name: '',
+  roles: [],
+  is_active: false,
+  last_signin_at: null,
+};
+
+describe('access roles on the server', () => {
+  it('lists each person with the roles the web knows, their lock and last sign-in', async () => {
+    const names = 'Admin,Author,Reviewer,Viewer,Auditor,Pack Author,Pack Approver,Skill Approver';
+    const roles = 'admin,author,reviewer,viewer,auditor,pack-author,pack-approver,skill-approver';
+    const fetch = serve(answer(200, [{ ...LISTED, roles: [...names.split(','), 'New'] }, GRACE]));
+    const people = await serverAccess().listAccess();
+    expect(fetch.mock.calls[0][0]).toBe('/api/admin/users');
+    // A lockout that passes on its own isn't shown; a deactivated account is locked.
+    expect(people).toEqual([
+      {
+        id: ADA.id,
+        name: 'Ada Lovelace',
+        email: ADA.email,
+        roles: roles.split(','),
+        groups: [],
+        lastSignIn: new Date(LISTED.last_signin_at),
+        locked: false,
+      },
+      { id: GRACE.id, name: GRACE.email, email: GRACE.email, roles: [], groups: [], locked: true },
+    ]);
+  });
+
+  it("sends the server's role names with the CSRF token and answers the entry", async () => {
+    document.cookie = 'fource_csrf=token-1; path=/';
+    const fetch = serve(answer(200, { ...LISTED, roles: ['Viewer', 'Pack Author'], ledger: 5 }));
+    const saved = await serverAccess().setAccessRoles('a/b', ['pack-author', 'viewer']);
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init?.method]).toEqual(['/api/admin/users/a%2Fb', 'PATCH']);
+    expect(init?.headers).toEqual({
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': 'token-1',
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({ roles: ['Viewer', 'Pack Author'] });
+    expect(saved.ledger).toBe(5);
+    expect(saved.person).toMatchObject({ name: 'Ada Lovelace', roles: ['viewer', 'pack-author'] });
+    expect(saved.person).not.toHaveProperty('ledger');
+  });
+
+  it('names no ledger entry when the server wrote none', async () => {
+    serve(answer(200, { ...LISTED, ledger: null }));
+    const saved = await serverAccess().setAccessRoles(ADA.id, ['admin']);
+    expect(saved).not.toHaveProperty('ledger');
+    expect(saved.person.roles).toEqual(['admin']);
+  });
+
+  it.each([
+    { status: 409, code: 'last_admin', message: 'This would leave no active Admin.' },
+    { status: 404, code: 'not_found', message: 'No such person.' },
+  ])("rejects with the server's message for $code", async ({ status, code, message }) => {
+    serve(refusal(status, code, message));
+    await expect(serverAccess().setAccessRoles(ADA.id, [])).rejects.toMatchObject({
+      name: 'ServerError',
+      code,
+      message,
+    });
+  });
+
+  it('keeps the role a forbidden refusal needs', async () => {
+    const error = { code: 'forbidden', message: 'This needs the Admin role.', role: 'Admin' };
+    serve(answer(403, { error }));
+    await expect(serverAccess().listAccess()).rejects.toMatchObject(error);
+  });
+
+  it('asks nothing of the server to lock, which it cannot do yet', async () => {
+    const fetch = serve();
+    await expect(serverAccess().setLocked(ADA.id, true)).rejects.toThrow(
+      "Locking an account isn't on the server yet.",
+    );
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
