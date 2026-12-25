@@ -1,0 +1,88 @@
+from collections.abc import Mapping
+
+import httpx
+import pytest
+
+from fource.models import Gateway, ModelInfo, ModelUnavailable, ModelUnsupported
+from fource.models.link import Link
+
+pytestmark = pytest.mark.anyio
+BASE = "http://models.test:8080/v1"
+type Route = tuple[int, object]
+LLAMACPP: dict[str, Route] = {
+    "/v1/models": (200, {"models": [{}], "data": [{"id": "chat-model", "owned_by": "llamacpp"}]}),
+    "/props": (200, {"modalities": {"vision": False}}),
+}
+EMPTY: Route = (200, {"data": []})
+
+
+def serving(routes: Mapping[str, Route], seen: list[str] | None = None) -> Link:
+    """A link to a server answering GETs from `routes` (404 elsewhere), noting each path."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if seen is not None:
+            seen.append(request.url.path)
+        status, body = routes.get(request.url.path, (404, b"File Not Found"))
+        if isinstance(body, bytes):
+            return httpx.Response(status, content=body)
+        return httpx.Response(status, json=body)
+
+    return Link(BASE, transport=httpx.MockTransport(answer), pause=0.01)
+
+
+async def test_without_a_server_the_gateway_is_off() -> None:
+    gateway = Gateway(None)
+    assert (gateway.configured, gateway.kind) == (False, None)
+    with pytest.raises(ModelUnavailable) as off:
+        await gateway.models()
+    assert off.value.reason == "off"
+    await gateway.close()
+
+
+async def test_a_set_kind_is_used_without_probing() -> None:
+    seen = list[str]()
+    gateway = Gateway(serving(LLAMACPP, seen), kind="vllm")
+    assert gateway.kind == "vllm"
+    assert await gateway.models() == (ModelInfo("chat-model", loaded=True),)
+    assert seen == ["/v1/models"]
+
+
+async def test_a_found_kind_is_kept_for_the_life_of_the_gateway() -> None:
+    seen = list[str]()
+    gateway = Gateway(serving(LLAMACPP, seen))
+    assert gateway.kind is None
+    expected = (ModelInfo("chat-model", vision=False, loaded=True),)
+    assert await gateway.models() == expected
+    assert await gateway.models() == expected
+    assert gateway.kind == "llamacpp"
+    # Found once: one probe of the list, then two lists, each with the instance's /props.
+    assert seen == ["/v1/models"] + ["/v1/models", "/props"] * 2
+
+
+async def test_a_failed_search_keeps_nothing_and_the_next_call_searches_again() -> None:
+    routes: dict[str, Route] = {"/v1/models": (401, {"error": {"message": "Invalid API Key"}})}
+    gateway = Gateway(serving(routes))
+    with pytest.raises(ModelUnavailable) as refused:
+        await gateway.models()
+    assert (refused.value.reason, gateway.kind) == ("auth", None)
+    routes.update(LLAMACPP)  # the key was fixed
+    assert len(await gateway.models()) == 1
+    assert gateway.kind == "llamacpp"
+
+
+async def test_generic_found_on_an_empty_list_is_not_kept() -> None:
+    gateway = Gateway(serving({"/v1/models": EMPTY}))
+    assert await gateway.models() == ()
+    assert gateway.kind is None
+
+
+async def test_a_model_named_by_its_file_path_is_refused() -> None:
+    path = {
+        "/v1/models": (
+            200,
+            {"models": [], "data": [{"id": "/models/chat-model.gguf", "owned_by": "llamacpp"}]},
+        )
+    }
+    with pytest.raises(ModelUnsupported) as refused:
+        await Gateway(serving(path)).models()
+    assert refused.value.reason == "unnamed"
