@@ -170,8 +170,8 @@ export const sessionEvents = new EventTarget();
 
 /** `send` for a call that needs the session. The session calls never announce: the reload asks
  * one of them. */
-async function sendSignedIn(path: string, init?: RequestInit): Promise<Response> {
-  return send(path, init).catch((error: unknown) => {
+async function sendSignedIn(path: string, init?: RequestInit, using = fetch): Promise<Response> {
+  return send(path, init, using).catch((error: unknown) => {
     // Ended, waiting for approval again, or no longer an Admin.
     if (refusedWith(error, 'not_authenticated', 'approval_pending', 'forbidden'))
       sessionEvents.dispatchEvent(new Event('change'));
@@ -327,9 +327,9 @@ const collectionDocument = (one: ServerDocument): CollectionDocument => ({
   addedBy: one.added_by,
 });
 
-async function readCollections(): Promise<CollectionList> {
+async function readCollections(using?: typeof fetch): Promise<CollectionList> {
   const answer: { collections: ServerCollection[]; may_create: boolean } = await (
-    await sendSignedIn('/api/collections')
+    await sendSignedIn('/api/collections', undefined, using)
   ).json();
   return { collections: answer.collections.map(collection), mayCreate: answer.may_create };
 }

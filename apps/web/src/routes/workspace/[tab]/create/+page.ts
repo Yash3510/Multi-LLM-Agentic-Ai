@@ -6,10 +6,10 @@ import type { PageLoad } from './$types';
 // all but the base models (+page.svelte asks for those), its knowledge picker offering Knowledge's
 // collections. A new knowledge base is a new
 // collection on Knowledge now (WP-UI-09, part 5).
-export const load: PageLoad = async ({ params }) => {
+export const load: PageLoad = async ({ params, fetch }) => {
   if (params.tab === 'models') {
     const [{ collections }, tools, skills] = await Promise.all([
-      data.listCollections(),
+      data.listCollections(fetch),
       data.listTools(),
       data.listSkills(),
     ]);

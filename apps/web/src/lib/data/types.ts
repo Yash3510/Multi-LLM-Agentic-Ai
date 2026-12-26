@@ -1298,8 +1298,9 @@ export interface DataSource {
   getWorkingPack(): Promise<Pack>;
   /** Makes an active pack the working pack; an inactive one is refused. */
   setWorkingPack(id: string): Promise<Pack>;
-  /** The collections the person may read, by name, and whether they may create one. */
-  listCollections(): Promise<CollectionList>;
+  /** The collections the person may read, by name, and whether they may create one. A load
+   * function passes its own fetch. */
+  listCollections(fetch?: typeof globalThis.fetch): Promise<CollectionList>;
   /**
    * The collections as `listCollections` gives them, then again after each change (a document
    * moving through ingest, a collection created) until the signal aborts.
