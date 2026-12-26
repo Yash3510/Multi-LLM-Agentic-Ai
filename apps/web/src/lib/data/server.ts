@@ -395,14 +395,33 @@ async function* polled<T>(read: () => Promise<T>, signal?: AbortSignal): AsyncGe
   }
 }
 
+/** The server's refusal of a new collection's name, on the name field. */
+function onTheName(error: unknown): unknown {
+  if (!(error instanceof ServerError)) return error;
+  if (error.code === 'collection_name_taken') return new FieldError('name', error.message);
+  // `validation_failed` says "name: Value error, a collection name is ...".
+  const about = /^name: (?:Value error, )?(.+)$/.exec(error.message)?.[1];
+  return about ? new FieldError('name', about[0].toUpperCase() + about.slice(1)) : error;
+}
+
 export function serverKnowledge(): Pick<
   DataSource,
-  'listCollections' | 'watchCollections' | 'watchCollection'
+  'listCollections' | 'watchCollections' | 'createCollection' | 'watchCollection'
 > {
   return {
     listCollections: readCollections,
     watchCollections(signal) {
       return polled(readCollections, signal);
+    },
+    async createCollection({ name, description }) {
+      const response = await sendSignedIn('/api/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+        body: JSON.stringify({ name, description }),
+      }).catch((error: unknown) => {
+        throw onTheName(error);
+      });
+      return collection(await response.json());
     },
     async *watchCollection(id, signal) {
       for await (const view of polled(() => readCollection(id), signal)) {
