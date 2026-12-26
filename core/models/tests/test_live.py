@@ -3,8 +3,8 @@
 a tracked file: FOURCE_TEST_MODEL_URL (with FOURCE_TEST_MODEL_KEY when the server wants a key),
 FOURCE_TEST_MODEL_CHAT (a model that reads text only), FOURCE_TEST_MODEL_EMBED and
 FOURCE_TEST_MODEL_VISION. Each test is named for the model it needs, so `-k chat`, `-k embed`
-and `-k vision` select one server's share; a selected test whose server or model is missing
-fails, it never skips."""
+and `-k vision` select one server's share, and `-k ollama` the check only Ollama needs; a
+selected test whose server or model is missing fails, it never skips."""
 
 import math
 import os
@@ -173,14 +173,12 @@ async def test_chat_a_text_model_refuses_an_image(orgs: Orgs, gateway: Gateway) 
     assert refused.value.reason in ("no_vision", "image_type")
 
 
-async def test_chat_ollama_keeps_a_model_another_client_loaded(
-    orgs: Orgs, gateway: Gateway
-) -> None:
+async def test_ollama_keeps_a_model_another_client_loaded(orgs: Orgs, gateway: Gateway) -> None:
     database, first, _ = orgs
     chat = needed("FOURCE_TEST_MODEL_CHAT")
     await gateway.models()
     if gateway.kind != "ollama":
-        pytest.fail("this check is for Ollama: on other servers deselect it with -k 'not ollama'")
+        pytest.fail("this check is for Ollama: select it with -k ollama on an Ollama server only")
     root = needed("FOURCE_TEST_MODEL_URL").rstrip("/").removesuffix("/v1")
     body: dict[str, object] = {"model": chat, "prompt": "Hi", "stream": False}
     async with httpx.AsyncClient(base_url=root, timeout=TIMEOUT, trust_env=False) as other:
