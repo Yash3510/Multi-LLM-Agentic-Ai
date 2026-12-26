@@ -2,15 +2,32 @@
 the caller's organisation session; the caller commits."""
 
 import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import lock_org, org_of
-from fource.knowledge.errors import CollectionNameTaken
-from fource.knowledge.models import DESCRIPTION_LENGTH, NAME_LENGTH, Collection
-from fource.knowledge.values import Classification
+from fource.identity import Role, User
+from fource.knowledge.errors import CollectionNameTaken, CollectionNotFound
+from fource.knowledge.models import DESCRIPTION_LENGTH, NAME_LENGTH, Collection, Document
+from fource.knowledge.values import Classification, DocumentState
 from fource.ledger import EntryType, append, user_actor
+
+_NOT_FOUND = "There is no such collection."
+
+
+@dataclass(frozen=True)
+class CollectionSummary:
+    """A collection as a list shows it. Removed documents are counted nowhere."""
+
+    collection: Collection
+    owner_name: str
+    documents: int  # read: the parsed ones
+    ingesting: int  # still being scanned or read
+    last_parsed_at: datetime | None
 
 
 def collection_name(name: str) -> str:
@@ -61,3 +78,62 @@ async def create_collection(
         refs={"collection": str(collection.id), "classification": classification.value},
     )
     return collection
+
+
+async def get_collection(session: AsyncSession, collection_id: uuid.UUID) -> Collection:
+    """The collection in the session's organisation: another organisation's id finds nothing.
+    The filter is explicit, so the boundary doesn't rest on the session's confinement alone."""
+    collection = await session.scalar(
+        select(Collection).where(
+            Collection.id == collection_id, Collection.org_id == org_of(session)
+        )
+    )
+    if collection is None:
+        raise CollectionNotFound(_NOT_FOUND)
+    return collection
+
+
+def _summaries(org_id: uuid.UUID) -> Select[Collection, str, int, int, datetime | None]:
+    parsed = Document.state == DocumentState.PARSED
+    reading = Document.state.in_([DocumentState.SCANNING, DocumentState.PARSING])
+    live = and_(
+        Document.collection_id == Collection.id,
+        Document.org_id == Collection.org_id,
+        Document.removed_at.is_(None),
+    )
+    return (
+        select(
+            Collection,
+            User.display_name,
+            func.count(Document.id).filter(parsed),
+            func.count(Document.id).filter(reading),
+            func.max(Document.parsed_at).filter(parsed),
+        )
+        .join(User, User.id == Collection.owner_id)
+        .outerjoin(Document, live)
+        .where(Collection.org_id == org_id)
+        .group_by(Collection.id, User.display_name)
+    )
+
+
+async def collection_summary(session: AsyncSession, collection_id: uuid.UUID) -> CollectionSummary:
+    query = _summaries(org_of(session)).where(Collection.id == collection_id)
+    row = (await session.execute(query)).one_or_none()
+    if row is None:
+        raise CollectionNotFound(_NOT_FOUND)
+    return CollectionSummary(*row)
+
+
+async def list_collections(session: AsyncSession) -> list[CollectionSummary]:
+    """Every collection of the organisation, by name whatever its case. Sorted here rather than
+    by the database, so SQLite and PostgreSQL give the same order whatever their collation."""
+    rows = await session.execute(_summaries(org_of(session)))
+    return sorted(
+        (CollectionSummary(*row) for row in rows),
+        key=lambda found: (found.collection.name.casefold(), found.collection.name),
+    )
+
+
+def may_manage(collection: Collection, user_id: uuid.UUID, roles: Iterable[str]) -> bool:
+    """Whether a person may add to and remove from the collection: its owner, or an Admin."""
+    return collection.owner_id == user_id or Role.ADMIN in roles
