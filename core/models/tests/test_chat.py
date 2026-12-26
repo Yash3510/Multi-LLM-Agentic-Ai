@@ -708,3 +708,40 @@ async def test_keep_alive_lines_are_no_progress(
     async with database.org_session(first) as session:
         with pytest.raises(ModelTimeout):  # not ModelFailed: the limit came first
             await fake.gateway(timeout=0.5).complete(session, REQUEST, actor=ACTOR)
+
+
+async def test_an_answer_that_keeps_coming_is_never_cut_by_the_time_limit(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    steady = Paced(events(*["word "] * 20), gap=0.1)  # 2 s in all, 0.1 s between pieces
+    fake = Fake("vllm", httpx.Response(200, stream=steady))
+    async with database.org_session(first) as session:
+        result = await fake.gateway(timeout=1.0).complete(session, REQUEST, actor=ACTOR)
+    assert result.text == "word " * 20
+
+
+async def test_thinking_is_progress_like_text(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    thought = {"choices": [{"delta": {"reasoning": "hm "}}]}
+    pieces = [b"data: " + json.dumps(thought).encode() + b"\n\n"] * 20 + events("4.")
+    fake = Fake("vllm", httpx.Response(200, stream=Paced(pieces, gap=0.1)))  # 2 s of thinking
+    async with database.org_session(first) as session:
+        result = await fake.gateway(timeout=1.0).complete(session, REQUEST, actor=ACTOR)
+    assert (result.text, result.thinking) == ("4.", "hm " * 20)
+
+
+async def test_the_time_a_reader_takes_over_a_piece_does_not_count(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("vllm", httpx.Response(200, stream=Paced(events("It ", "is ", "4."))))
+    received: list[str] = []
+    async with database.org_session(first) as session:
+        async with fake.gateway(timeout=0.5).stream(session, REQUEST, actor=ACTOR) as stream:
+            async for chunk in stream:
+                received.append(chunk.text)
+                await anyio.sleep(0.6)  # longer than the limit, over each piece
+    assert received == ["It ", "is ", "4."]
