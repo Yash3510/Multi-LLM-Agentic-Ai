@@ -65,10 +65,13 @@ Then, at `4bde18ba`, the recipes of `just check`, the web ones as below:
 - `web-e2e`: 120 passed in 2.1 min (54 desktop, 54 tablet, 9 server, 3 first-run). The desktop and tablet tests run the demo build.
 - `web-lint` and `web-test`, step by step, with ESLint on all cores: ESLint, Prettier and the design lint clean; svelte-check 1599 files, 0 errors, 0 warnings; Vitest 127 files, 848 tests passed; the web tools' tests 3 files, 21 passed.
 
-The PostgreSQL tests (`pytest -m postgres`, against PostgreSQL 18.6), since the branch merges server code, at `4bde18ba`:
+The PostgreSQL tests (`pytest -m postgres`, against PostgreSQL 18.6), since the branch merges server code. One test failed on some runs, `test_two_workers_leave_one_recurring_occurrence_per_organisation_on_postgres`, each time with `['done', 'queued'] == ['done']`:
 
-- The first run: 58 passed, 1 failed, `test_two_workers_leave_one_recurring_occurrence_per_organisation_on_postgres`. The second run of the same tests: 59 passed.
-- The failure is not from this branch: the test (on `4ce-core` since 2026-10-31), `core/jobs` and `core/db` are the same as at `08c5bfae`. The test expects the two workers' passes to overlap. Run alone ten times it passed 5 and failed 5. In a throwaway test that started the second worker after the first had finished, the second queued the next hour's occurrence, due one hour after the first finished, which is the state the failure shows. The test is left as it is.
+- At `4bde18ba`, on 2026-12-26: 58 passed, 1 failed (that test). Run again: 59 passed.
+- At `0ffa119f`, which differs from `4bde18ba` only in docs, on 2026-12-27: 58 passed, 1 failed (that test).
+- That test alone ten times, at `0ffa119f`: 8 passed, 2 failed.
+
+The failure is not from this branch: the test (on `4ce-core` since 2026-10-31), `core/jobs` and `core/db` are the same as at `08c5bfae`. The test expects the two workers' passes to overlap. In a throwaway test that started the second worker after the first had finished, the second queued the next hour's occurrence, due one hour after the first finished, which is the state the failure shows. Its fix is pushed on `fix/WP-F-07-recurring-occurrence-race` at `3631f194`: each worker's insert waits until the other has looked too, with the test's assertions unchanged. This branch doesn't hold that fix, and it was not run here.
 
 The docs check ran with `--base 9f0007a8`, the merge commit, so that only this branch's own entry counts, not the merged branches'. No real model server was run for this branch. The commits after `4bde18ba` change only docs: `docs/state.md`, this entry and its index row.
 
@@ -91,5 +94,5 @@ No issues are open for these.
 - **For the frontend owner:** the playground's answers, the access preview's models, the workspace's own models, the check that a new model's ID is free, and the usage and leaderboard figures are still stand-in data, beside the server's model names.
 - A server that doesn't mark its embedding models (llama.cpp's server, vLLM, a generic one) has them listed with the chat models ([model gateway](../../../architecture/models.md)).
 - Apart from the new-model page's picker and the leaderboard, a screen's model choices are empty until the list arrives, with nothing saying it is loading.
-- The recurring-job test above fails on some runs.
+- The recurring-job test above fails on some runs until `fix/WP-F-07-recurring-occurrence-race` (`3631f194`) is merged.
 - With no pull request, CI (Linux and macOS) has not run this.
