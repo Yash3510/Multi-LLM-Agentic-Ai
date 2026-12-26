@@ -39,7 +39,11 @@ def serving(seen: list[str]) -> Answer:
 
 @asynccontextmanager
 async def client_for(
-    settings: Settings, answer: Answer | None = None, *, roles: tuple[Role, ...] = (Role.VIEWER,)
+    settings: Settings,
+    answer: Answer | None = None,
+    *,
+    roles: tuple[Role, ...] = (Role.VIEWER,),
+    kind: str = "ollama",
 ) -> AsyncGenerator[tuple[httpx.AsyncClient, Database]]:
     """The app with ada@example.com, not signed in yet, and its database. With `answer`, a
     model server is configured and `answer` plays it; without, none is."""
@@ -49,7 +53,7 @@ async def client_for(
             update={
                 "model_server_url": ADDRESS,
                 "model_server_api_key": SecretStr(KEY),
-                "model_server_kind": "ollama",
+                "model_server_kind": kind,
             }
         )
         gateway = open_gateway(served, transport=httpx.MockTransport(answer))
@@ -105,6 +109,25 @@ async def test_the_chat_models_are_listed_and_the_embedding_one_is_not(
     }
     assert "models.test" not in response.text and "11434" not in response.text
     assert KEY not in response.text
+
+
+def serving_vllm(request: httpx.Request) -> httpx.Response:
+    """A vLLM with a chat model and an embedding model, which its list doesn't tell apart."""
+    models = [
+        {"id": "chat-model", "max_model_len": 8192},
+        {"id": "embed-model", "max_model_len": 512},
+    ]
+    return httpx.Response(200, json={"data": models})
+
+
+async def test_a_model_the_server_does_not_mark_stays_listed(settings: Settings) -> None:
+    async with client_for(settings, serving_vllm, kind="vllm") as (client, _):
+        await sign_in(client)
+        response = await client.get("/api/models")
+    assert response.json()["models"] == [
+        {"id": "chat-model", "context_length": 8192},
+        {"id": "embed-model", "context_length": 512},
+    ]
 
 
 async def test_asking_again_reads_the_held_list_and_writes_no_entry(settings: Settings) -> None:
