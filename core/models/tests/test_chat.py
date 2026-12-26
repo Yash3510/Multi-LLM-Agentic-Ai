@@ -587,3 +587,81 @@ async def test_leaving_a_stream_early_stops_the_server_and_records_what_was_read
     (entry,) = await entries(database, first)
     assert entry.refs["finish_reason"] == "stopped"
     assert entry.outputs_sha256 == hashlib.sha256(b"It ").hexdigest()
+
+
+async def test_a_stream_that_failed_records_nothing_even_when_the_error_was_caught(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    broken = events("It ")[:1] + [
+        b'data: {"error": {"message": "failed"}}\n\n',
+        b"data: [DONE]\n\n",
+    ]
+    fake = Fake("vllm", httpx.Response(200, stream=Paced(broken)))
+    received: list[str] = []
+    async with database.org_session(first) as session:
+        async with fake.gateway().stream(session, REQUEST, actor=ACTOR) as stream:
+            with pytest.raises(ModelFailed):
+                async for chunk in stream:
+                    received.append(chunk.text)
+    assert (received, stream.failed) == (["It "], True)
+    assert stream.error is not None and stream.error.reason == "error_event"
+    assert await entries(database, first) == []
+
+
+async def test_a_check_on_a_stream_s_last_event_fails_it_after_the_text_arrived(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    cut = Paced(events("A wrong ", "answer.", usage=(258, 4)))
+    fake = Fake("generic", httpx.Response(200, stream=cut))
+    received: list[str] = []
+    async with database.org_session(first) as session:
+        async with fake.gateway().stream(session, LONG, actor=ACTOR) as stream:
+            with pytest.raises(ModelContextExceeded):
+                async for chunk in stream:
+                    received.append(chunk.text)  # provisional until the block ends well
+    assert (received, stream.failed) == (["A wrong ", "answer."], True)
+    assert await entries(database, first) == []
+
+
+async def test_a_stream_names_thinking_it_could_not_take_out(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    opened = Paced(events("Let me see.</think>", "\n\nIt is 4."))  # the template opened it
+    fake = Fake("generic", httpx.Response(200, stream=opened))
+    async with database.org_session(first) as session:
+        async with fake.gateway().stream(session, REQUEST, actor=ACTOR) as stream:
+            text = "".join([chunk.text async for chunk in stream])
+    assert (text, stream.unapplied) == ("Let me see.</think>\n\nIt is 4.", ("thinking",))
+    (entry,) = await entries(database, first)
+    assert entry.refs["unapplied"] == "thinking"
+
+
+async def test_a_stream_writes_one_line_and_a_block_that_raises_records_nothing(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    database, first, _ = orgs
+    caplog.set_level(logging.INFO, logger="fource.models")
+    body = Paced(events("It ", "is ", "4."))
+    refused = httpx.Response(500, text="failed")
+    fake = Fake("vllm", answer("vllm"), refused, httpx.Response(200, stream=body))
+    gateway = fake.gateway()
+    async with database.org_session(first) as session:
+        async with gateway.stream(session, REQUEST, actor=ACTOR) as stream:
+            assert [chunk.text async for chunk in stream] == [ANSWER]
+        with pytest.raises(ModelFailed):  # refused before the block is entered
+            async with gateway.stream(session, REQUEST, actor=ACTOR):
+                pytest.fail("a refused chat has no stream")
+        with pytest.raises(RuntimeError):  # the caller's own error
+            async with gateway.stream(session, REQUEST, actor=ACTOR) as stream:
+                async for _ in stream:
+                    raise RuntimeError("the reader failed")
+    assert body.closed
+    assert len(await entries(database, first)) == 1
+    lines = [record.getMessage().rsplit(" in ", 1)[0] for record in caplog.records]
+    assert lines == [
+        "model call chat.stream chat-model on vllm: ok",
+        "model call chat.stream chat-model on vllm: model_failed (failed)",
+    ]
