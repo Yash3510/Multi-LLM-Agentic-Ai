@@ -40,12 +40,14 @@ apps/web/
 │   ├── routes/                pages only: load data, compose components
 │   └── lib/
 │       ├── ui/                the design system: tokens and base components
-│       ├── components/<area>/ feature components (chat/, signoff/, studio/ …)
-│       ├── stores/            client state
-│       ├── api/               typed API client, generated at build, never committed
+│       ├── data/              the data source: the stand-in data and the server's calls (server.ts)
+│       ├── components/<area>/ planned: feature components (chat/, signoff/, studio/ …)
+│       ├── stores/            planned: client state
+│       ├── api/               planned: typed API client, generated at build, never committed
 │       └── i18n/              UI strings per locale
 ├── static/                    self-hosted fonts, icons, images
-└── tests/
+├── e2e/                       the browser tests; unit tests sit beside the files they test
+└── tests/                     planned
 ```
 
 - **Naming:** Svelte components PascalCase (`SignOffPanel.svelte`), TypeScript modules kebab-case (`trust-view.ts`), folders kebab-case.
@@ -54,7 +56,7 @@ apps/web/
 
 ## The backend contract
 
-**Status: built (slice 1).** `GET /api/openapi.json` is the source of truth. Its types are to be generated from it with openapi-typescript at build time (WP-UI-05, part 2, not built yet); until then `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+**Status: built (slice 1).** `GET /api/openapi.json` is the source of truth. Its types are to be generated from it with openapi-typescript at build time (the rest of WP-UI-05, after WP-RT-01; not built yet); until then `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
 
 **One origin.** The UI and the API are served from the same host; every API path starts with `/api`. In development, the Vite dev server proxies `/api` to the backend, so the browser still sees one origin.
 
