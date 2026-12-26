@@ -37,6 +37,7 @@ from fource.knowledge.kinds import (
     kind_of,
 )
 from fource.knowledge.models import Collection, Document, DocumentPage
+from fource.knowledge.scanner import ClamdScanner, Scan, Scanner
 from fource.knowledge.values import (
     Classification,
     DocumentState,
@@ -51,6 +52,7 @@ __all__ = [
     "KINDS",
     "SNIFF_BYTES",
     "Added",
+    "ClamdScanner",
     "Classification",
     "Collection",
     "CollectionNameTaken",
@@ -66,7 +68,9 @@ __all__ = [
     "NotCollectionOwner",
     "PageSource",
     "ReasonCode",
+    "Scan",
     "ScanResult",
+    "Scanner",
     "UnsupportedFileType",
     "add_document",
     "collection_description",
