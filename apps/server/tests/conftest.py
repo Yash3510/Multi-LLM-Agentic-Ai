@@ -36,7 +36,10 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         monkeypatch.delenv(name)  # nor anything set in the developer's shell
     url = f"sqlite+aiosqlite:///{(tmp_path / 'fource.db').as_posix()}"
     upgrade(url)
-    return Settings(secret_key=SecretStr(SECRET), database_url=SecretStr(url))
+    # No scanner, so that no test depends on a clamd being there.
+    return Settings(
+        secret_key=SecretStr(SECRET), database_url=SecretStr(url), knowledge_scanner="none"
+    )
 
 
 @pytest.fixture

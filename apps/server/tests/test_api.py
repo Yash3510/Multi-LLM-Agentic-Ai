@@ -27,6 +27,7 @@ from fource.identity import (
     create_user,
     issue_token,
 )
+from fource.knowledge import Scan, Scanner
 from fource.ledger import EntryType, read_entries
 from fource.live import Hit, Live, LiveUnavailable, MemoryLive, RateLimiter
 from fource.models import open_gateway
@@ -59,6 +60,7 @@ async def test_health_reports_the_database(client: httpx.AsyncClient) -> None:
     response = await client.get("/api/health")
     # No FOURCE_REDIS_URL; local files under FOURCE_DATA_DIR.
     expected = {"status": "ok", "database": "ok", "redis": "off", "storage": "ok", "models": "off"}
+    expected["scanner"] = "off"  # the fixture's settings name none
     assert (response.status_code, response.json()) == (200, expected)
 
 
@@ -76,6 +78,7 @@ async def test_health_reports_an_unreachable_database(settings: Settings) -> Non
         "redis": "off",
         "storage": "ok",
         "models": "off",
+        "scanner": "off",
     }
 
 
@@ -740,6 +743,7 @@ async def test_health_reports_a_configured_redis(
         "redis": redis,
         "storage": "ok",
         "models": "off",
+        "scanner": "off",
     }
     assert (response.status_code, response.json()) == (status, expected)
 
@@ -756,6 +760,7 @@ async def test_health_reports_a_file_store_that_cannot_be_used(
         "redis": "off",
         "storage": "unavailable",
         "models": "off",
+        "scanner": "off",
     }
     assert (response.status_code, response.json()) == (503, expected)
 
@@ -865,3 +870,27 @@ async def test_health_reports_the_model_server_but_never_fails_for_it(
     await gateway.close()
     assert response.status_code == 200  # a stopped model server leaves the rest of 4CE working
     assert (response.json()["status"], response.json()["models"]) == ("ok", models)
+
+
+class _Answering:
+    """A scanner that answers its ping; health asks it nothing else."""
+
+    name = "clamav"
+
+    async def scan(self, path: Path) -> Scan:
+        raise NotImplementedError
+
+    async def ping(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize(("given", "reported"), [(_Answering(), "ok"), (None, "unavailable")])
+async def test_health_reports_the_scanner_but_never_fails_for_it(
+    settings: Settings, given: Scanner | None, reported: str
+) -> None:
+    # Given none, the app opens the one its settings name: clamd, on a port nothing listens on.
+    clamd = {"knowledge_scanner": "clamav", "clamav_host": "127.0.0.1", "clamav_port": 1}
+    app = create_app(settings.model_copy(update=clamd), scanner=given)
+    response = await get_from(app, "/api/health")
+    assert response.status_code == 200  # uploads still queue, and their jobs try again
+    assert (response.json()["status"], response.json()["scanner"]) == ("ok", reported)
