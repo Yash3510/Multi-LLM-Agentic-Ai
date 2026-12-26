@@ -45,6 +45,8 @@ const env = {
   FOURCE_DATABASE_URL: `sqlite+aiosqlite:///${join(folder, 'e2e.db').replaceAll('\\', '/')}`,
   // Every test comes from the same address, which sign-in, setup and sign-up count together.
   FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE: '600',
+  // Small, so the collections test can go over it without sending 50 MB.
+  FOURCE_KNOWLEDGE_MAX_FILE_MB: '1',
 };
 const uv = ['run', '--project', resolve(import.meta.dirname, '../../..')];
 
