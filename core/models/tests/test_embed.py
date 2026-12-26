@@ -319,3 +319,28 @@ async def test_each_call_writes_one_line_without_a_text(
         "model call embed embed-model on llamacpp: model_failed (unreadable) in "
     )
     assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize("size", [1e-200, 3e153])
+async def test_very_small_or_large_numbers_still_give_a_unit_vector(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], size: float
+) -> None:
+    """Their squares are 0, or add up past a float's range; the vector still has a direction."""
+    database, first, _ = orgs
+    fake = Fake("lmstudio", lambda text: [3 * size, 4 * size])
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:1])
+    async with database.org_session(first) as session:
+        result = await fake.gateway().embed(session, request, actor=ACTOR)
+    ((x, y),) = result.vectors
+    assert math.isclose(x, 0.6) and math.isclose(y, 0.8)
+
+
+async def test_a_vector_too_long_to_measure_is_refused(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("lmstudio", lambda text: [1.7e308, 1.7e308])
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:1])
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelFailed):
+            await fake.gateway().embed(session, request, actor=ACTOR)
