@@ -34,6 +34,9 @@ from fource.knowledge.values import (
 )
 from fource.storage import StoredFile
 
+NAME_LENGTH = 100
+DESCRIPTION_LENGTH = 1000
+
 
 def _one_of(column: str, values: type[StrEnum]) -> str:
     """A CHECK's condition. NULL passes it, so a nullable column stays nullable."""
@@ -56,8 +59,8 @@ class Collection(OrgScoped, Base):
         ),
     )
 
-    name: Mapped[str] = mapped_column(String(100))
-    description: Mapped[str] = mapped_column(String(1000), default="")
+    name: Mapped[str] = mapped_column(String(NAME_LENGTH))
+    description: Mapped[str] = mapped_column(String(DESCRIPTION_LENGTH), default="")
     owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey(User.id))
     classification: Mapped[str] = mapped_column(String(16), default=Classification.INTERNAL)
 
