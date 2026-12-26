@@ -74,7 +74,7 @@ PostgreSQL, Redis, MinIO, Prometheus and Grafana run as unmodified separate serv
 | [`core/identity`](identity.md) | Users, passwords, tokens, lockout, first-run setup, sign-up, the role guard, the people list, role changes and taking over a waiting account; the rest of managing accounts next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout, setup, sign-up, the role guard, the people list, role changes, takeover) |
 | `core/policy` | Policy store, evaluator, decisions, risk tiers | _planned_ |
 | [`core/models`](../../core/models/README.md) | Model gateway, adapters, registry, hardware profiles; the one package that may import httpx ([model gateway](models.md)) | the gateway's requests, results, errors, server-kind detection, model list and health question, answer readers, refusal classing, HTTP client, server profiles and chat requests and answers, model lists and embeddings over the OpenAI-compatible API and Ollama's own, a chat's whole and streamed answers and embeddings of texts, their time limits and cap, and the `model.call` entry; the rest _planned_ |
-| `core/knowledge` | Collections, ingest, PDF interface, Deep Cache, retrieval | _planned_ |
+| [`core/knowledge`](knowledge.md) | Collections, ingest, PDF interface, Deep Cache, retrieval | the collections, documents and pages tables; the rest _planned_ |
 | `core/reading` | Evidence reading: document kinds, extraction, boxes | _planned_ |
 | `core/rules` | The Rule Engine, rule pack spec, safe expressions, units | _planned_ |
 | `core/calc` | Calculator engine | _planned_ |

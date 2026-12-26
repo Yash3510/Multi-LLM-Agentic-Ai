@@ -10,6 +10,7 @@ dependencies = [
     "fource-db",
     "fource-identity",
     "fource-jobs",
+    "fource-knowledge",
     "fource-ledger",
     "fource-live",
     "fource-models",
@@ -32,6 +33,7 @@ fource-common = { workspace = true }
 fource-db = { workspace = true }
 fource-identity = { workspace = true }
 fource-jobs = { workspace = true }
+fource-knowledge = { workspace = true }
 fource-ledger = { workspace = true }
 fource-live = { workspace = true }
 fource-models = { workspace = true }

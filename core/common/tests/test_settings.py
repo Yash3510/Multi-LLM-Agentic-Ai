@@ -321,3 +321,27 @@ def test_model_limits_and_kinds(env: pytest.MonkeyPatch, name: str, good: str, b
     env.setenv(name, bad)
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_the_knowledge_cap_defaults_to_50_mib(env: pytest.MonkeyPatch) -> None:
+    assert Settings().knowledge_max_file_mb == 50
+
+
+def test_the_knowledge_cap_is_within_the_storage_cap(env: pytest.MonkeyPatch) -> None:
+    env.setenv("FOURCE_KNOWLEDGE_MAX_FILE_MB", "0")
+    with pytest.raises(ValidationError):
+        Settings()
+    env.setenv("FOURCE_STORAGE_MAX_FILE_MB", "20")
+    env.setenv("FOURCE_KNOWLEDGE_MAX_FILE_MB", "20")
+    assert Settings().knowledge_max_file_mb == 20
+    env.setenv("FOURCE_KNOWLEDGE_MAX_FILE_MB", "21")
+    with pytest.raises(ValidationError) as refused:
+        Settings()
+    assert "FOURCE_KNOWLEDGE_MAX_FILE_MB" in str(refused.value)
+    assert "FOURCE_STORAGE_MAX_FILE_MB" in str(refused.value)
+
+
+def test_a_smaller_storage_cap_lowers_the_knowledge_default(env: pytest.MonkeyPatch) -> None:
+    # A server that capped its files below 50 MiB before this setting existed still starts.
+    env.setenv("FOURCE_STORAGE_MAX_FILE_MB", "20")
+    assert Settings().knowledge_max_file_mb == 20

@@ -41,4 +41,4 @@ Numbers 0009 to 0034 are reserved by the master plan (§15) for the decisions it
 | [0046](0046-connect-screens-to-the-server-one-at-a-time.md) | Connect screens to the server one at a time | proposed; amended 2026-11-25 (WP-UI-05 in two parts) and 2026-12-26 (the session-change signal) |
 | [0047](0047-ignore-one-gitleaks-finding-on-stand-in-data.md) | Ignore one gitleaks finding on stand-in data | accepted 2026-12-08 |
 | [0048](0048-managing-accounts.md) | Managing accounts | proposed; amended 2026-12-24 (the owner's word on sign-up) and 2026-12-25 (after review: what nobody has approved yet, and wording; point 1: the sign-up switch in a settings table of its own, migration `0009`) |
-
+| [0049](0049-ingest-and-malware-scanning.md) | Ingest and malware scanning | proposed |

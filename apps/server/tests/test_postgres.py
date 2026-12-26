@@ -32,6 +32,7 @@ from fource.jobs import (
     listen_for_jobs,
     take,
 )
+from fource.knowledge import documents
 from fource.ledger import EntryType, append, read_entries, verify_ledger
 from fource.server import cli
 from fource.server.main import UnsafeDatabaseRole, create_app
@@ -354,6 +355,59 @@ async def test_a_role_change_answers_with_its_ledger_entrys_number_on_postgres(
     assert last.type == EntryType.CONFIG_CHANGE
     assert (changed.status_code, changed.json()["ledger"]) == (200, last.seq)
     assert (repeated.status_code, repeated.json()["ledger"]) == (200, None)
+
+
+async def test_a_collection_is_created_and_listed_through_the_app_role_on_postgres(
+    pg_client: httpx.AsyncClient,
+) -> None:
+    """The organisation's lock, the insert, the ledger entry and the grouped count all run as
+    fource_app under row-level security."""
+    body = {"email": "first@example.com", "password": PASSWORD}
+    assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+    headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+    name = {"name": "Handbooks"}
+    made = await pg_client.post("/api/collections", json=name, headers=headers)
+    again = await pg_client.post("/api/collections", json=name, headers=headers)
+    listed = (await pg_client.get("/api/collections")).json()["collections"]
+    view = await pg_client.get(f"/api/collections/{made.json()['id']}")
+    assert (made.status_code, again.status_code, view.status_code) == (201, 409, 200)
+    assert listed == [made.json()] == [view.json()["collection"]]
+
+
+async def test_a_racing_upload_is_answered_as_a_duplicate_on_postgres(
+    postgres: tuple[str, str],
+    users: tuple[uuid.UUID, uuid.UUID],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The index refuses the row as fource_app. The savepoint has to keep the transaction and
+    its organisation, or the new file couldn't be deleted and the winner read."""
+    url = SecretStr(postgres[1])
+    app = create_app(Settings(secret_key=SecretStr(SECRET), database_url=url, data_dir=tmp_path))
+    look, looks = documents.live_document, list[str]()
+
+    async def missing_the_third_time(
+        session: AsyncSession, collection_id: uuid.UUID, sha256: str
+    ) -> object:
+        looks.append(sha256)
+        return None if len(looks) == 3 else await look(session, collection_id, sha256)
+
+    monkeypatch.setattr(documents, "live_document", missing_the_third_time)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        body = {"email": "first@example.com", "password": PASSWORD}
+        assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        name = {"name": "Handbooks"}
+        made = await client.post("/api/collections", json=name, headers=headers)
+        collection = f"/api/collections/{made.json()['id']}"
+        path = f"{collection}/documents?name=notes.txt"
+        answers = [await client.post(path, content=b"Line 3.", headers=headers) for _ in range(3)]
+        view = (await client.get(collection)).json()
+    await app.state.database.dispose()
+    assert [answer.status_code for answer in answers] == [201, 200, 200]
+    assert len(looks) == 4  # the third upload looked again after the refusal
+    assert view["documents"] == [answers[0].json()["document"]]
 
 
 @pytest.mark.parametrize(
@@ -1220,6 +1274,102 @@ async def test_the_app_role_cannot_reach_another_organisations_settings(
         )
         assert changed.rowcount == 0  # the other organisation's settings are not even visible
         connection.rollback()
+
+
+def test_the_knowledge_tables_are_under_forced_row_level_security(
+    postgres: tuple[str, str],
+) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0010")
+    upgrade(owner)
+    kept = {"SELECT", "INSERT", "UPDATE"}  # ledger entries name these rows
+    with connect(owner) as connection:
+        for table, expected in (
+            ("collections", kept),
+            ("documents", kept),
+            ("document_pages", kept | {"DELETE"}),
+        ):
+            flags = connection.execute(
+                text(
+                    "SELECT relrowsecurity, relforcerowsecurity FROM pg_class"
+                    " WHERE relname = :table"
+                ),
+                {"table": table},
+            ).one()
+            granted = connection.execute(
+                text(
+                    "SELECT privilege_type FROM information_schema.role_table_grants"
+                    " WHERE table_name = :table AND grantee = 'fource_app'"
+                ),
+                {"table": table},
+            ).scalars()
+            assert (tuple(flags), set(granted)) == ((True, True), expected), table
+
+
+async def test_the_app_role_cannot_reach_another_organisations_knowledge(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    collection = text(
+        "INSERT INTO collections (id, org_id, created_at, name, description, owner_id,"
+        " classification) VALUES (:id, :org, now(), :name, '', :user, 'INTERNAL')"
+    )
+    stored = text(
+        "INSERT INTO stored_files (id, org_id, created_at, name, content_type, size, sha256,"
+        " created_by) VALUES (:file, :org, now(), 'a.txt', 'text/plain', 1, :sha, 'system')"
+    )
+    document = text(
+        "INSERT INTO documents (id, org_id, created_at, collection_id, file_id, kind, sha256,"
+        " state, added_by) VALUES (:id, :org, now(), :collection, :file, 'txt', :sha,"
+        " 'scanning', :user)"
+    )
+    page = text(
+        "INSERT INTO document_pages (id, org_id, created_at, document_id, number, width,"
+        " height, source, text, blocks) VALUES (:id, :org, now(), :document, 1, 595, 842,"
+        " 'text', '', '[]')"
+    )
+    with connect(postgres[1]) as connection:
+        set_org(connection, users[1])
+        user = connection.execute(text("SELECT id FROM users")).scalar_one()
+        theirs = {"org": users[1], "user": user, "sha": "0" * 64, "file": new_id()}
+        collection_id, document_id = new_id(), new_id()
+        connection.execute(collection, theirs | {"id": collection_id, "name": "Manuals"})
+        connection.execute(stored, theirs)
+        theirs["collection"] = collection_id
+        connection.execute(document, theirs | {"id": document_id})
+        connection.execute(page, theirs | {"id": new_id(), "document": document_id})
+        connection.commit()
+
+        set_org(connection, users[1])
+        with pytest.raises(DBAPIError, match="documents_live_content"):
+            connection.execute(document, theirs | {"id": new_id()})
+        connection.rollback()
+        for table in ("documents", "collections"):
+            set_org(connection, users[1])
+            with pytest.raises(DBAPIError, match="permission denied"):
+                connection.execute(text(f"DELETE FROM {table}"))
+            connection.rollback()
+
+        set_org(connection, users[0])
+        for table in ("collections", "documents", "document_pages"):
+            count = connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()
+            assert count == 0, table
+        assert connection.execute(text("DELETE FROM document_pages")).rowcount == 0
+        connection.rollback()
+        for insert, values in (
+            (collection, {"id": new_id(), "name": "Other"}),
+            (document, {"id": new_id()}),
+            (page, {"id": new_id(), "document": document_id}),
+        ):
+            set_org(connection, users[0])
+            with pytest.raises(DBAPIError, match="row-level security"):
+                connection.execute(insert, theirs | values)
+            connection.rollback()
+
+        set_org(connection, users[1])  # a failed document leaves its content free
+        connection.execute(text("UPDATE documents SET state = 'failed'"))
+        connection.execute(document, theirs | {"id": new_id()})
+        connection.commit()
 
 
 async def switched_while_locked(

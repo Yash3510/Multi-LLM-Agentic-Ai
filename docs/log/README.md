@@ -13,7 +13,10 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-27 | [Knowledge: uploading documents](2026/12/2026-12-27-wp-wp-kn-01-upload.md) | WP-KN-01 |
 | 2026-12-26 | [apps/web: the base models from the server](2026/12/2026-12-26-wp-wp-ui-09-models-on-server.md) | WP-UI-09 (part 6) |
+| 2026-12-26 | [Knowledge: creating, listing and viewing collections](2026/12/2026-12-26-wp-wp-kn-01-collections.md) | WP-KN-01 |
+| 2026-12-26 | [Knowledge: the package and its three tables](2026/12/2026-12-26-wp-wp-kn-01-tables.md) | WP-KN-01 |
 | 2026-12-26 | [Model gateway: the model list for signed-in accounts](2026/12/2026-12-26-wp-wp-md-01-model-list.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: tests against a real model server, by hand](2026/12/2026-12-26-wp-wp-md-01-live-tests.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: the server's health check and models command](2026/12/2026-12-26-wp-wp-md-01-server.md) | WP-MD-01 |

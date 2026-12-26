@@ -31,6 +31,10 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `GET /api/admin/settings` | Admin | `{"signup", "server_signup"}`: the organisation's sign-up switch and the server's `FOURCE_SIGNUP` |
 | `PATCH /api/admin/settings` | Admin, plus the CSRF header | sends `{"signup"}`; turns the organisation's sign-up on or off and answers as `GET` does |
 | `GET /api/models` | signed in to an approved account | `{"reachable", "kind", "models": [{"id", "context_length"}]}`: the model server's chat models ([below](#the-model-list)) |
+| `GET /api/collections` | signed in to an approved account | `{"collections", "may_create"}`: the organisation's [collections](#collections) |
+| `POST /api/collections` | signed in to an approved account, plus the CSRF header | sends `{"name", "description", "classification"}`; answers 201 with the new collection, owned by the caller |
+| `GET /api/collections/{id}` | signed in to an approved account | `{"collection", "documents", "limits", "may_upload"}` |
+| `POST /api/collections/{id}/documents?name=` | the collection's owner or an Admin, plus the CSRF header | sends the file as the raw body; answers 201 `{"document", "duplicate"}`, or 200 when the collection already holds it ([below](#collections)) |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -88,6 +92,31 @@ Details the table leaves out:
 - **Not every answer is held.** A read that fails holds nothing: once no list under a minute old is left, a server that is down or refuses the key is asked on every request. And with `FOURCE_MODEL_SERVER_KIND=auto`, a server whose [kind isn't kept](models.md#finding-the-servers-kind) (a generic one that lists no model) is searched and read again on every request.
 - **It can take a while.** When no list that new is held, the answer waits for the model server within `FOURCE_MODEL_TIMEOUT_SECONDS`, and a llama.cpp server still loading its model is waited out. Show the rest of the screen without it.
 
+### Collections
+
+A collection is a named set of documents ([knowledge](knowledge.md)). Every approved account reads all of its organisation's collections and may create one, which it then owns, whatever its role ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)). A collection in a list, a view or the answer to creating one looks like this:
+
+```json
+{
+  "id": "01a2ad78-3292-74ae-a677-7369c733eb0b",
+  "name": "Handbooks",
+  "description": "How the team works.",
+  "classification": "INTERNAL",
+  "owner": { "id": "01a2ad70-91c4-7d0e-9c02-4f1f0a0e6f11", "name": "Ada" },
+  "documents": 0,
+  "ingesting": 0,
+  "last_parsed_at": null
+}
+```
+
+- **Creating** sends `name` (1 to 100 printable characters once trimmed), `description` (optional, up to 1,000, line breaks allowed) and `classification` (optional: `PUBLIC`, `INTERNAL`, the default, `CONFIDENTIAL` or `RESTRICTED`; stored, not enforced). A name is taken once in an organisation, exactly as written: 409 `collection_name_taken`. Anything else unusable is 422 `validation_failed`. It writes `knowledge.collection.create` ([ledger](ledger.md)).
+- **The list** (`collections`) is by name, whatever its case. `may_create` is true for every approved account.
+- **The counts** leave removed documents out: `documents` are those read, `ingesting` those still being scanned or read, and `last_parsed_at` is when one last was. `owner.name` is the owner's display name, empty when the account has none.
+- **The view** adds `documents` (each with `id`, `name`, `kind`, `size`, `sha256`, `state`, `reason_code`, `reason`, `scan`, `ocr_pages`, `added_at` and `added_by`), `limits` (`kinds`, the accepted extensions, and `max_bytes`) and `may_upload`, true for the owner and for an Admin. Documents are newest first, without removed ones. `state` is `scanning`, `parsing`, `parsed` or `failed`; nothing reads a document yet, so an uploaded one stays `scanning`.
+- **Uploading** sends the file itself as the body, not a form: a form would be read before the guard has run. The file's name goes in the query as `name` (1 to 255 printable characters, else 422 `invalid_file_name`; with no `name` at all, 422 `validation_failed`). Its extension, in any case, must be `.txt`, `.md` or `.csv`, and its first 64 KiB must be UTF-8 with no NUL, else 415 `unsupported_file_type`. The `Content-Type` sent is ignored. A file over `FOURCE_KNOWLEDGE_MAX_FILE_MB` (50) is 413 `file_too_large`, from `Content-Length` before a byte is read, or as the bytes arrive.
+- **The same content again** in a collection answers 200 with the document already there and `duplicate` true, whatever its name; the new copy is deleted. A removed or failed document doesn't count, nor does one whose job failed for good, which is then marked `failed`.
+- **An id** of another organisation's collection, or of none, is 404 `collection_not_found`; one that isn't a UUID is 422 `validation_failed`.
+
 ## Roles and the guard
 
 - **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, or `requires(role)` when only one role may use it. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
@@ -138,6 +167,11 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `signup_closed` | 403 | the message: this server takes no sign-ups (`FOURCE_SIGNUP=off`, or an Admin turned sign-up off) |
 | `setup_needed` | 409 | the setup screen: the server has no account yet |
 | `last_admin` | 409 | the message: make someone else an Admin first |
+| `collection_not_found` | 404 | the not-found screen: no such collection in this organisation |
+| `collection_name_taken` | 409 | the message, next to the name field |
+| `not_collection_owner` | 403 | the message: only the collection's owner or an Admin may change it |
+| `invalid_file_name` | 422 | the message: the upload's `name` can't be a file's |
+| `unsupported_file_type` | 415 | the message: the extension isn't one a collection takes, or the content isn't what it says |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
@@ -146,7 +180,7 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `http_error` | other | a generic failure; any other status Starlette raises itself |
 | `storage_unavailable` | 503 | "files can't be kept or read right now", for an administrator: the file store can't be reached, refused 4CE's credentials, has no bucket (`just migrate`), or is a local folder another account can change ([file storage](storage.md#errors)) |
 | `file_not_found` | 404 | the message; no such file in this organisation, or it was deleted |
-| `file_too_large` | 413 | the message, which names the limit (`FOURCE_STORAGE_MAX_FILE_MB`) |
+| `file_too_large` | 413 | the message, which names the limit: `FOURCE_KNOWLEDGE_MAX_FILE_MB` for a document |
 | `file_damaged` | 500 | a generic failure; the stored bytes are missing or differ from what was written |
 | `model_unavailable` | 503 | "the model can't be reached right now": no model server is configured, or it can't be reached, refused the key, or is still loading or busy ([model gateway](models.md#errors)) |
 | `model_timeout` | 504 | the message; the model server took too long |
@@ -155,11 +189,11 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `model_unsupported` | 503 | "for an administrator": the model isn't served, or can't do what was asked |
 | `internal_error` | 500 | a generic failure; the message says nothing about the cause, and the server logs it |
 
-The four file codes (`storage_unavailable`, `file_not_found`, `file_too_large`, `file_damaged`) are raised by `fource.storage`; no endpoint serves files yet, so none of them reaches a client today (`migrate` prints `storage_unavailable`'s message, and health reports the store as `unavailable`). The five model codes (`model_unavailable`, `model_timeout`, `model_failed`, `model_context_exceeded`, `model_unsupported`) are raised by `fource.models`; no endpoint calls a model yet, so none of them reaches a client either (`fource-server models` prints the message, and [the model list](#the-model-list) answers `reachable: false`).
+The four file codes (`storage_unavailable`, `file_not_found`, `file_too_large`, `file_damaged`) are raised by `fource.storage`. An [upload](#collections) can answer `storage_unavailable` and `file_too_large`; no endpoint reads a file back yet (`migrate` prints `storage_unavailable`'s message, and health reports the store as `unavailable`). The five model codes (`model_unavailable`, `model_timeout`, `model_failed`, `model_context_exceeded`, `model_unsupported`) are raised by `fource.models`; no endpoint calls a model yet, so none of them reaches a client either (`fource-server models` prints the message, and [the model list](#the-model-list) answers `reachable: false`).
 
 Use `code` for logic and `message` for display. A code is never renamed; a new one may be added.
 
-Starlette's own answers use the same envelope: an unknown path (including `/api/docs`) is 404 `not_found`, a wrong method is 405 `method_not_allowed` (with its `Allow` header), and any other status Starlette raises itself gets the generic code `http_error`. A request body that isn't valid JSON is `validation_failed`, 422. The OpenAPI document declares this envelope (`ErrorOut`) for the error statuses of each auth and setup route, in place of FastAPI's default 422 `HTTPValidationError`; `role` appears there as an optional string, never null.
+Starlette's own answers use the same envelope: an unknown path (including `/api/docs`) is 404 `not_found`, a wrong method is 405 `method_not_allowed` (with its `Allow` header), and any other status Starlette raises itself gets the generic code `http_error`. A request body that isn't valid JSON is `validation_failed`, 422. The OpenAPI document declares this envelope (`ErrorOut`) for the error statuses of each auth, setup and collection route, in place of FastAPI's default 422 `HTTPValidationError`; `role` appears there as an optional string, never null.
 
 ## Running it
 
@@ -187,7 +221,7 @@ The `fource-server` command (`uv run fource-server …`):
 | `ledger verify [--org SLUG] [--public-key FILE] [--checkpoints DIR]` | checks the chain and the checkpoint files; exit 0 verified, 1 problems or an unusable path or file, 2 nothing wrong found but signatures unchecked (no public key). It prints the id of the public key it checked against. A zero exit may still say the chain's length is not proven. See [ledger](ledger.md#verifying) |
 
 - **Settings** come from the environment and `.env`: `FOURCE_SECRET_KEY` (required, 32 characters or more), `FOURCE_DATABASE_URL`, `FOURCE_DATABASE_ADMIN_URL`, `FOURCE_TOKEN_TTL_MINUTES`, `FOURCE_ORG` and `FOURCE_LEDGER_KEY_FILE` (the ledger signing key, default `<FOURCE_DATA_DIR>/ledger/signing-key.pem`, `data/…` unless `FOURCE_DATA_DIR` is set), `FOURCE_REDIS_URL` (unset: live state stays in the process; [live state](live.md)), `FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE` (30, above 0; sign-in, setup and sign-up share it), `FOURCE_SIGNUP` (`approval`, the default: anyone may ask for an account and an admin approves it; or `off`, which no Admin can override from the app: their [switch](identity.md#the-sign-up-switch) can only close sign-up further), `FOURCE_LEDGER_CHECKPOINT_MINUTES` (unset: no scheduled checkpoints; 1 to 525600) and `FOURCE_OFFLINE` (true; nothing reads it yet). For [file storage](storage.md): `FOURCE_STORAGE` (`local`, the default, or `s3`), `FOURCE_STORAGE_MAX_FILE_MB` (512, 1 to 65536), `FOURCE_S3_ENDPOINT`, `FOURCE_S3_ACCESS_KEY` and `FOURCE_S3_SECRET_KEY` (all three needed with `s3`), `FOURCE_S3_BUCKET` (`fource`) and `FOURCE_S3_REGION` (`us-east-1`); the local store is `<FOURCE_DATA_DIR>/files`. For the [model server](models.md#configuration): `FOURCE_MODEL_SERVER_URL` (unset: off), `FOURCE_MODEL_SERVER_API_KEY`, `FOURCE_MODEL_SERVER_KIND` (`auto`), `FOURCE_MODEL_TIMEOUT_SECONDS` (300, 1 to 3600) and `FOURCE_MODEL_CONCURRENCY` (4 per process, 1 to 64). See [database](database.md) for the PostgreSQL form.
-- **Migrate before the first sign-in.** Without it (no organisation row, or no tables at all), sign-in, sign-up and both setup calls answer `setup_incomplete`. So does sign-in on a database migrated only to `0003` (an install from before the ledger) or only to `0007`: neither has each user's last sign-in time (`users.last_signin_at`), which sign-in reads first. Run `just migrate` after pulling. On a database migrated only to `0008`, which has no settings table, so do the sign-up switch's two calls, setup's state and sign-up. On one migrated only to `0009`, which has no `users.token_version`, sign-in, sign-up, setting up the first account and every signed-in call answer `setup_incomplete`, and the account commands say the database isn't set up. A token from before `0010` carries no version, so it answers 401 `not_authenticated` instead.
+- **Migrate before the first sign-in.** Without it (no organisation row, or no tables at all), sign-in, sign-up and both setup calls answer `setup_incomplete`. So does sign-in on a database migrated only to `0003` (an install from before the ledger) or only to `0007`: neither has each user's last sign-in time (`users.last_signin_at`), which sign-in reads first. Run `just migrate` after pulling. On a database migrated only to `0008`, which has no settings table, so do the sign-up switch's two calls, setup's state and sign-up. On one migrated only to `0009`, which has no `users.token_version`, sign-in, sign-up, setting up the first account and every signed-in call answer `setup_incomplete`, and the account commands say the database isn't set up. A token from before `0010` carries no version, so it answers 401 `not_authenticated` instead. `0011` adds the [knowledge](knowledge.md) tables: on a database migrated only to `0010`, the collection routes, uploading included, answer `setup_incomplete`.
 - **Start-up on PostgreSQL.** `serve` connects to the database before it answers, to check its role, and refuses to start (`UnsafeDatabaseRole`) if the role is a superuser, has `BYPASSRLS`, or owns a table under row-level security (or is a member of the role that does); connect as `fource_app` through `FOURCE_DATABASE_URL` ([database](database.md#row-level-security)). An unreachable database therefore fails start-up, where it used to start and answer `/api/health` with 503. SQLite is not checked.
 - **Event loop.** On Windows the server and its commands use a selector event loop, because psycopg's async mode can't use the default one. Linux and macOS use the default.
 - **Behind a proxy,** run `fource-server serve --forwarded-allow-ips <proxy address>`. Without it the server ignores `X-Forwarded-For` and `X-Forwarded-Proto`, so every client shares one sign-in count ([live state](live.md#the-sign-in-rate-limit)) and `Secure` stays off. The proxy must set or overwrite `X-Forwarded-For` (not pass a client's own through), and the address list must never be `*` or a network of every address (`0.0.0.0/0`, `::/0`): the command refuses them, because Uvicorn would then take the left-most entry, which the client wrote.
@@ -236,4 +270,4 @@ The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to 
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key), [ADR-0045](../adr/0045-model-gateway.md) (the model server in health, the `models` command, the model list and the model codes). The frontend side of the agreement: [frontend](frontend.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key), [ADR-0045](../adr/0045-model-gateway.md) (the model server in health, the `models` command, the model list and the model codes), [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (collections and who may change one). The frontend side of the agreement: [frontend](frontend.md).

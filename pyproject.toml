@@ -90,6 +90,7 @@ name = "The server sits above the core packages; core never imports it"
 type = "layers"
 layers = [
     "fource.server",
+    "fource.knowledge",
     "fource.storage | fource.models",
     "fource.identity",
     "fource.jobs",
@@ -146,6 +147,7 @@ source_modules = [
     "fource.identity",
     "fource.storage",
     "fource.models",
+    "fource.knowledge",
     "fource.server",
 ]
 forbidden_modules = ["redis"]
@@ -171,6 +173,7 @@ source_modules = [
     "fource.identity",
     "fource.packs",
     "fource.models",
+    "fource.knowledge",
     "fource.server",
 ]
 forbidden_modules = ["boto3", "botocore", "s3transfer"]
@@ -194,7 +197,14 @@ source_modules = [
     "fource.identity",
     "fource.packs",
     "fource.storage",
+    "fource.knowledge",
     "fource.server",
 ]
 forbidden_modules = ["httpx", "httpcore"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the public API of fource.knowledge is imported from outside it"
+type = "protected"
+protected_modules = ["fource.knowledge.*"]
+allowed_importers = ["fource.knowledge"]
