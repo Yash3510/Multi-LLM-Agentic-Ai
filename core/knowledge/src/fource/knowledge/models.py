@@ -90,7 +90,7 @@ class Document(OrgScoped, Base):
     file_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey(StoredFile.id))
     kind: Mapped[str] = mapped_column(String(16))
     sha256: Mapped[str] = mapped_column(String(64))
-    # None takes the collection's level; a document's own level can only raise it (§7.5).
+    # None takes the collection's level; where both are set the higher applies (§7.5).
     classification: Mapped[str | None] = mapped_column(String(16), nullable=True)
     state: Mapped[str] = mapped_column(String(16), default=DocumentState.SCANNING)
     reason_code: Mapped[str | None] = mapped_column(String(32), nullable=True)

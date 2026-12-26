@@ -40,7 +40,7 @@ class ReasonCode(StrEnum):
 class ScanResult(StrEnum):
     CLEAN = "clean"
     FLAGGED = "flagged"
-    NOT_SCANNED = "not_scanned"  # no scanner: never shown as passed (master plan §2)
+    NOT_SCANNED = "not_scanned"  # no scanner: never shown as passed (master plan §6.1)
 
 
 class PageSource(StrEnum):
