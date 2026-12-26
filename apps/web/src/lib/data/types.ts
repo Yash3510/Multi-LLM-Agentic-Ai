@@ -929,7 +929,8 @@ export interface Collection {
   id: string;
   name: string;
   description: string;
-  /** Its documents that are indexed, so answers can cite them. */
+  /** Its documents that have been read: indexed on the fake, so answers can cite them; parsed on
+   * the server, which doesn't index them yet. */
   documents: number;
   /** Its documents still moving through ingest. */
   ingesting: number;
@@ -944,8 +945,9 @@ export interface CollectionList {
   mayCreate: boolean;
 }
 
-/** Where a document is in ingest; a failed one says why in `reason`. */
-export type IngestState = 'uploading' | 'scanning' | 'parsing' | 'indexed' | 'failed';
+/** Where a document is in ingest; a failed one says why in `reason`. A parsed one has been read
+ * and isn't indexed yet, which is as far as the server takes it. */
+export type IngestState = 'uploading' | 'scanning' | 'parsing' | 'parsed' | 'indexed' | 'failed';
 
 /** A document in a collection, as its table and its file card show it. */
 export interface CollectionDocument {
