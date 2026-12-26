@@ -3,7 +3,7 @@ title: Map of the knowledge base
 type: index
 status: active
 owner: R1
-updated: 2026-12-24
+updated: 2026-12-26
 tags: [4ce, index, documentation]
 ---
 
@@ -41,8 +41,8 @@ flowchart LR
 | Start | Where do I begin? | This map, the [index](../README.md) and the [project README](../../README.md) |
 | Now and next | What's true right now, and what comes next? | [State](../state.md) |
 | How it works | What does 4CE do, and how? | The [architecture overview](../architecture/overview.md), then one page per subsystem in [Architecture](../architecture/README.md) |
-| The code | What's in each package? | Each package's `README.md`, linked from the overview's [subsystems table](../architecture/overview.md#subsystems) |
-| Why | Why is it built this way? | [Decision records](../adr/README.md) |
+| The code | What's in each package? | Each package's `README.md`, linked from the overview's [subsystems table](../architecture/overview.md#subsystems) or from the page that table names |
+| Why | Why is it built this way? | [Decision records](../adr/README.md), among them the [model gateway](../adr/0045-model-gateway.md) and [managing accounts](../adr/0048-managing-accounts.md) |
 | What changed | What changed, when and why? | The [work log](../log/README.md), one entry per PR; [History](../history/README.md) groups them into milestones and the [changelog](../../CHANGELOG.md) sums up each release |
 | How we work | How do we work, and what do the words mean? | [Repository layout and working rules](../architecture/repository.md), [Documentation rules](../architecture/documentation.md), [Licences](../architecture/licences.md), the [glossary](../glossary.md), [AGENTS.md](../../AGENTS.md), [Contributing](../../CONTRIBUTING.md), [Security](../../SECURITY.md), and the reference folders: [Testing](../testing/README.md), [Runbooks](../runbooks/README.md), [Research](../research/README.md), [Packs](../packs/README.md), [Skills](../skills/README.md), [Assurance Reports](../assurance/README.md) and [Templates](../templates/README.md) |
 

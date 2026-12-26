@@ -30,7 +30,7 @@ A polish pass on `wp/WP-F-10-polish` departs from the exact-match finish on purp
 
 ## Where the code goes
 
-The layout is fixed by the [repository rules](repository.md#layout):
+The layout is fixed by the [repository rules](repository.md#layout), and the app's [README](../../apps/web/README.md) has its commands:
 
 ```
 apps/web/

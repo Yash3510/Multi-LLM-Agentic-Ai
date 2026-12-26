@@ -3,11 +3,11 @@
 		{"id":"g-start","type":"group","label":"Start · map, index, README","x":0,"y":0,"width":540,"height":400,"color":"#C2841A"},
 		{"id":"g-now","type":"group","label":"Now and next · state","x":660,"y":0,"width":540,"height":400,"color":"#2E9E6A"},
 		{"id":"g-changed","type":"group","label":"What changed · work log","x":1320,"y":0,"width":540,"height":400,"color":"#7D8896"},
-		{"id":"g-why","type":"group","label":"Why · decision records","x":0,"y":540,"width":540,"height":384,"color":"#9A6BD8"},
+		{"id":"g-why","type":"group","label":"Why · decision records","x":0,"y":540,"width":540,"height":480,"color":"#9A6BD8"},
 		{"id":"g-how","type":"group","label":"How it works · architecture","x":660,"y":540,"width":1200,"height":480,"color":"#3D85D8"},
 		{"id":"g-how-server","type":"group","label":"Server and data","x":680,"y":690,"width":1160,"height":160},
 		{"id":"g-how-web","type":"group","label":"Web app","x":680,"y":910,"width":1160,"height":90},
-		{"id":"g-rules","type":"group","label":"How we work · rules","x":0,"y":1064,"width":540,"height":326,"color":"#23A09B"},
+		{"id":"g-rules","type":"group","label":"How we work · rules","x":0,"y":1064,"width":540,"height":396,"color":"#23A09B"},
 		{"id":"g-code","type":"group","label":"The code · packages","x":660,"y":1160,"width":1200,"height":230,"color":"#D2603A"},
 		{"id":"start-help","type":"text","text":"**You are here.** Every card opens its page. Each colour is one area, the same colours as the graph, and the lines show how the areas feed each other. The big cards are live: they show the page itself.","x":20,"y":20,"width":500,"height":130,"color":"#C2841A"},
 		{"id":"start-00","type":"text","text":"[Map of the knowledge base](README.md)","x":20,"y":170,"width":240,"height":50,"color":"#C2841A"},
@@ -41,6 +41,7 @@
 		{"id":"code-07","type":"text","text":"[fource-storage](../../core/storage/README.md)","x":1565,"y":1250,"width":275,"height":50,"color":"#D2603A"},
 		{"id":"code-08","type":"text","text":"[fource-server](../../apps/server/README.md)","x":680,"y":1320,"width":275,"height":50,"color":"#D2603A"},
 		{"id":"code-09","type":"text","text":"[apps/web](../../apps/web/README.md)","x":975,"y":1320,"width":275,"height":50,"color":"#D2603A"},
+		{"id":"code-10","type":"text","text":"[fource-models](../../core/models/README.md)","x":1270,"y":1320,"width":275,"height":50,"color":"#D2603A"},
 		{"id":"rules-00","type":"text","text":"[Repository layout and working rules](../architecture/repository.md)","x":20,"y":1084,"width":240,"height":50,"color":"#23A09B"},
 		{"id":"rules-01","type":"text","text":"[Documentation rules](../architecture/documentation.md)","x":280,"y":1084,"width":240,"height":50,"color":"#23A09B"},
 		{"id":"rules-02","type":"text","text":"[Licences and the licence gate](../architecture/licences.md)","x":20,"y":1154,"width":240,"height":50,"color":"#23A09B"},
@@ -48,7 +49,9 @@
 		{"id":"rules-04","type":"text","text":"[AGENTS.md](../../AGENTS.md)","x":20,"y":1224,"width":240,"height":50,"color":"#23A09B"},
 		{"id":"rules-05","type":"text","text":"[Contributing](../../CONTRIBUTING.md)","x":280,"y":1224,"width":240,"height":50,"color":"#23A09B"},
 		{"id":"rules-reference","type":"text","text":"**Reference:** [Testing](../testing/README.md) · [Runbooks](../runbooks/README.md) · [Research](../research/README.md) · [Packs](../packs/README.md) · [Skills](../skills/README.md) · [Assurance Reports](../assurance/README.md) · [Templates](../templates/README.md)","x":20,"y":1294,"width":500,"height":76,"color":"#23A09B"},
-		{"id":"why-adr","type":"file","file":"docs/adr/README.md","subpath":"#Architecture decision records","x":20,"y":584,"width":500,"height":320,"color":"#9A6BD8"}
+		{"id":"rules-06","type":"text","text":"[Security](../../SECURITY.md)","x":20,"y":1390,"width":240,"height":50,"color":"#23A09B"},
+		{"id":"why-adr","type":"file","file":"docs/adr/README.md","subpath":"#Architecture decision records","x":20,"y":584,"width":500,"height":320,"color":"#9A6BD8"},
+		{"id":"why-00","type":"text","text":"**The model gateway and the accounts:** [Model gateway](../adr/0045-model-gateway.md) · [Managing accounts](../adr/0048-managing-accounts.md)","x":20,"y":924,"width":500,"height":76,"color":"#9A6BD8"}
 	],
 	"edges":[
 		{"id":"e-changed-how","fromNode":"g-changed","fromSide":"bottom","toNode":"g-how","toSide":"top","toEnd":"arrow","color":"#7D8896","label":"records"},
