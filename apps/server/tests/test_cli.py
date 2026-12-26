@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import (
@@ -22,9 +23,11 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from uvicorn import Config
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from fource.common import Settings
 from fource.db import Database
 from fource.identity import create_user
 from fource.ledger import key_id, load_public_key
+from fource.models import Gateway, open_gateway
 from fource.server import cli, loops
 from fource.server.migrate import upgrade
 
@@ -997,3 +1000,74 @@ def test_the_account_commands_name_any_other_database_error(
     capsys.readouterr()
     assert cli.main(command) == 1
     assert capsys.readouterr().out == f"Could not read the database: {error.__name__}.\n"
+
+
+def test_models_without_a_model_server_says_how_to_configure_one(
+    env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["models"]) == 1
+    assert "FOURCE_MODEL_SERVER_URL" in capsys.readouterr().out
+
+
+# An Ollama with a chat model loaded and an embedding model not loaded, as its own routes list them.
+OLLAMA: dict[str, object] = {
+    "/v1/models": {"object": "list", "data": [{"id": "chat-model:latest", "owned_by": "library"}]},
+    "/api/version": {"version": "0.40.15"},
+    "/api/tags": {
+        "models": [
+            {"name": "chat-model:latest", "capabilities": ["completion", "thinking"]},
+            {"name": "embed-model:latest", "capabilities": ["embedding"]},
+        ]
+    },
+    "/api/ps": {"models": [{"name": "chat-model:latest", "context_length": 4096}]},
+}
+
+
+def served_by(monkeypatch: pytest.MonkeyPatch, routes: dict[str, object] | Exception) -> None:
+    """Points `fource-server models` at a fake model server: its routes, or an error."""
+    monkeypatch.setenv("FOURCE_MODEL_SERVER_URL", "http://models.test:8080/v1")
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if isinstance(routes, Exception):
+            raise routes
+        if request.url.path == "/":
+            return httpx.Response(200, text="Ollama is running")
+        if request.url.path not in routes:
+            return httpx.Response(404, text="404 page not found")
+        return httpx.Response(200, json=routes[request.url.path])
+
+    def gateway(settings: Settings) -> Gateway:
+        return open_gateway(settings, transport=httpx.MockTransport(answer))
+
+    monkeypatch.setattr("fource.server.cli.open_gateway", gateway)
+
+
+def test_models_shows_the_kind_and_what_each_model_can_do(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served_by(monkeypatch, OLLAMA)
+    assert cli.main(["models"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Server kind: ollama",
+        "chat-model:latest  context 4096  thinking",
+        "embed-model:latest  context unknown  embeddings  not loaded",
+    ]
+
+
+def test_models_says_how_to_name_a_model_listed_by_its_path(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = {"models": [], "data": [{"id": "/models/chat-model.gguf", "owned_by": "llamacpp"}]}
+    served_by(monkeypatch, {"/v1/models": path})
+    assert cli.main(["models"]) == 1
+    printed = capsys.readouterr().out
+    assert "--alias" in printed and "/models/" not in printed
+
+
+def test_models_says_when_the_model_server_is_down_without_its_url(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served_by(monkeypatch, httpx.ConnectError("refused"))
+    assert cli.main(["models"]) == 1
+    printed = capsys.readouterr().out
+    assert "can't be reached" in printed and "models.test" not in printed
