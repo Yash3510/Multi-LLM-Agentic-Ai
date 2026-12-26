@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models and says whether it is up, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway sends no chat or embedding yet, so no call returns a result.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer, recorded as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway gives no streamed answer and sends no embedding yet.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -8,7 +8,8 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 
 | Name | What it is |
 | --- | --- |
-| `Gateway(link, *, kind, timeout, concurrency)`, `open_gateway(settings, *, transport=None)` | The [gateway](#the-gateway) to one model server: `models()`, `ping()`, `kind`, `configured` and `close()`. `open_gateway` builds it from the settings; `transport` is for tests |
+| `Gateway(link, *, kind, timeout, concurrency)`, `open_gateway(settings, *, transport=None)` | The [gateway](#the-gateway) to one model server: `complete()`, `models()`, `ping()`, `kind`, `configured` and `close()`. `open_gateway` builds it from the settings; `transport` is for tests |
+| `chat_inputs(request)` | The SHA-256 a [`model.call` entry](#a-chat) holds for a chat request, so whoever holds the request can recompute it |
 | `ModelServer` | The protocol both wire adapters meet (`kind`, `listed_as`, `catalogue`, `chat`, `embed`): the OpenAI-compatible API with a profile per server kind, or Ollama's own API |
 | `Message(role, text, images=())`, `Image(media_type, data)` | One turn of a chat: `system`, `user` or `assistant` (`Role`), with text or images (images on `user` messages only). An image is PNG, JPEG, WebP or GIF, 1 byte to 20 MiB, and its first bytes must match its type |
 | `ChatRequest(model, messages, max_tokens, *, temperature, top_p, top_k, min_p, repetition_penalty, seed, stop, allow_thinking)` | A chat of at least one message. `max_tokens` is required (1 to 2³¹−1); every other setting may be left unset, and one that servers would treat differently is refused when the request is built: temperature 0 to 2, top-p above 0 up to 1, top-k 1 to 2³¹−1, min-p 0 to 1, the repetition penalty above 0 up to 2, the seed 0 to 2³¹−1, up to 4 non-empty stop strings. `allow_thinking=False` marks a request whose model should not think |
@@ -26,16 +27,27 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 ## The gateway
 
-`gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()` raises `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
+`gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()` and `complete()` raise `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
 
-- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
-- `models()` gives the server's models, one `ModelInfo` each, asked for afresh and within the time limit (`ModelTimeout` past it). It raises whatever ends the search or the list. It calls no model and records nothing. The last list is kept for a minute for the calls, which are not built yet.
+- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()` or `complete()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
+- `models()` gives the server's models, one `ModelInfo` each, asked for afresh and within the time limit (`ModelTimeout` past it). It raises whatever ends the search or the list. It calls no model and records nothing. The last list is kept, and a chat uses it while it is no more than a minute old.
 - `ping()` is one GET of one model list with the key: `<root>/api/tags` once the kind is `ollama`, else `<base>/models`, also while the kind is unknown. It never searches, waits for a load or tries again. It is true for a 200 whose body is a JSON object, and false for anything else, for no answer within 3 s and without a server.
 - The concurrency cap is made, and nothing takes it yet.
 
+## A chat
+
+`complete(session, request, actor=)` sends a `ChatRequest` and gives back the whole answer as a `ChatResult`. It reads it as a stream, as both adapters always ask for it, so a whole answer ends well by the same rule as a streamed one.
+
+- The model id must be on the server's list, compared as the server lists it (Ollama serves `<id>` as `<id>:latest`), or the call is `ModelUnsupported` (`not_served`) before anything is sent. A list up to a minute old is used and is not asked for again when the id is missing.
+- `FOURCE_MODEL_TIMEOUT_SECONDS` limits the waits of the search and the list and the pauses before another try. The request itself and its answer have no time limit yet.
+- The result holds the requested id, the answer's text, apart from it the thinking the server sent in its own field, the finish reason and the settings the server could not apply. The token counts are the server's when it gives a prompt count above zero and an answer count; otherwise both are estimated at one token per 4 bytes, of the messages' text and of the text and thinking that arrived (images are not counted).
+- Once the answer has arrived, a `model.call` entry is added to the caller's session, so it is committed with the caller's work or not at all ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `chat_inputs(request)`: the SHA-256 of the request as the caller built it, in the ledger's canonical JSON, with each image as its own SHA-256 and only the settings that were set. It is never made from what one server is sent, so a request hashes alike on every server.
+- A call that fails raises a `ModelError` and records nothing.
+- Each call that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation, the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text.
+
 ## The client
 
-`link.py` is internal to the package and the only module that sends a request to a model server: every list, probe and call is to go through it. It reads no proxy, certificate or credential setting from the environment, follows no redirect, asks for answers uncompressed and sends the key, when one is set, as `Authorization: Bearer`. It has 5 s to connect and no read limit of its own on a request. Importing it keeps the `httpx` and `httpcore` loggers at WARNING, below which they write the server's URL, host and port. An error it raises for a failed connection or an unreadable body carries no HTTP library error as its cause, since that can quote the key or the server's bytes.
+`link.py` is internal to the package and the only module that sends a request to a model server: every list, probe and call goes through it. It reads no proxy, certificate or credential setting from the environment, follows no redirect, asks for answers uncompressed and sends the key, when one is set, as `Authorization: Bearer`. It has 5 s to connect and no read limit of its own on a request. Importing it keeps the `httpx` and `httpcore` loggers at WARNING, below which they write the server's URL, host and port. An error it raises for a failed connection or an unreadable body carries no HTTP library error as its cause, since that can quote the key or the server's bytes.
 
 A list or a probe is one GET with 2 s to connect. Made for a call, which has a deadline, each wait for the server's data lasts at most what was left of the call's time when the GET was sent; without a deadline, as `ping()` asks, at most 5 s. 401 or 403 is `ModelUnavailable` (`auth`), no connection or a time-out `unreachable`, any other 5xx `unavailable`; llama.cpp saying its model is loading is asked again once a second until the deadline, and without one is `loading` at once. Any other answer is given back with its status. A body over 64 MiB is `ModelFailed` (`too_large`), one that can't be decoded `unreadable`, a broken connection `broken`.
 
@@ -117,7 +129,7 @@ The answer is read as server-sent events up to `data: [DONE]`. Each event before
 - An `event: error`, or an event with a top-level `error`, fails the answer with what its text means as a refusal at status 200, also when `[DONE]` follows.
 - Leaving a chat early closes the request.
 
-Nothing is refused before sending: an image type the server's kind doesn't take is sent as it is.
+The adapter refuses nothing before sending: an image type the server's kind doesn't take is sent as it is.
 
 ## OpenAI-compatible model lists
 
@@ -151,7 +163,7 @@ A model list is read from `<root>/api/tags` and `<root>/api/ps` into the same `C
 
 - Vision, embedding and thinking come from a model's `capabilities`; one that lists none reads as none of the three. The embedding length is `details.embedding_length`.
 - The context a request gets is `context_length` in `/api/ps`, which names loaded models only: it is unknown until the model is loaded, and the trained length is never used. `loaded` is whether `/api/ps` names it. Whether thinking can be switched off is not said.
-- A model Ollama would run on another host is not among the models: one with a `remote_host` or `remote_model`, or with the tag `cloud` or a tag ending in `-cloud`, in any case of letters. Its id is kept apart (`Catalogue.remote`), to be refused before sending; nothing refuses it yet.
+- A model Ollama would run on another host is not among the models: one with a `remote_host` or `remote_model`, or with the tag `cloud` or a tag ending in `-cloud`, in any case of letters. Its id is kept apart (`Catalogue.remote`); [a chat](#a-chat) that names it is refused as not served, since it is not among the models.
 - A row without a text `name` is left out, and no name refuses the list. A refused key, no server or a server error is [the client's](#the-client) own error; any other status than 200 is `ModelFailed` (`failed`), and a body that is no JSON object, or `models` that is neither a list nor `null`, is `ModelFailed` (`unreadable`).
 - An id without a tag is listed as `<id>:latest` (`listed_as`), as Ollama serves it; a tag follows the last `:` after the last `/`.
 
@@ -178,4 +190,4 @@ An embedding is a POST to `<root>/api/embed` with `model`, `input` and `truncate
 uv run pytest core/models
 ```
 
-No test calls a real model; the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
+No test calls a real model: the chat's tests play a server of each kind with a stand-in transport and record into a SQLite ledger, and the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
