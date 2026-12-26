@@ -148,7 +148,7 @@ The other two llama.cpp roles take the arguments shown above, and `docker exec f
 
 ## Unverified
 
-No test that `just check` or CI runs calls a real model server: a fake plays each kind, and the [live tests](#live-tests) are run by hand. llama.cpp's server and Ollama have been run by hand only against the gateway as it was before it was brought into the repository, and it has been fixed since. vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
+No test that `just check` or CI runs calls a real model server: a fake plays each kind, and the [live tests](#live-tests) are run by hand. On 2026-12-26 llama.cpp's server and Ollama passed them by hand, started natively on a Windows 11 laptop with a GPU ([what ran](../log/2026/12/2026-12-26-wp-wp-md-01-live-tests.md#the-run-on-this-branchs-code)). vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
 
 ## Decisions
 
