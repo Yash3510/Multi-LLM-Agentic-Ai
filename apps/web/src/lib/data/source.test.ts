@@ -41,6 +41,16 @@ describe('chooseSource', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/admin/settings');
   });
 
+  it('lists the base models from the server in a dev build', async () => {
+    const models = [{ id: 'chat-model', context_length: null }];
+    const body = JSON.stringify({ reachable: true, kind: 'generic', models });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(body));
+    vi.stubGlobal('fetch', fetch);
+    const source = chooseSource({ production: false, demo: false });
+    expect(await source.listBaseModels()).toEqual([{ id: 'chat-model', name: 'chat-model' }]);
+    expect(fetch.mock.calls[0][0]).toBe('/api/models');
+  });
+
   it('refuses to start a production build on the fake source', () => {
     expect(() => chooseSource({ production: true, demo: false })).toThrow(
       /fake data source is for dev and demo builds only/,

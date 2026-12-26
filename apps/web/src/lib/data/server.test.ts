@@ -4,6 +4,7 @@ import {
   ServerError,
   serverAccess,
   serverAdminSettings,
+  serverModels,
   serverSession,
   sessionEvents,
 } from './server';
@@ -445,6 +446,39 @@ describe('the sign-up switch on the server', () => {
       serverAdminSettings(fake).saveAdminSettings('authentication', { ENABLE_SIGNUP: true }),
     ).rejects.toMatchObject(error);
     expect(fake.saveAdminSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('the model list on the server', () => {
+  const served = {
+    reachable: true,
+    kind: 'ollama',
+    models: [
+      { id: 'chat-model:latest', context_length: 4096 },
+      { id: 'vision-model:latest', context_length: null },
+    ],
+  };
+
+  it('names each of the model server’s chat models by its id', async () => {
+    const fetch = serve(answer(200, served));
+    expect(await serverModels().listBaseModels()).toEqual([
+      { id: 'chat-model:latest', name: 'chat-model:latest' },
+      { id: 'vision-model:latest', name: 'vision-model:latest' },
+    ]);
+    expect(fetch.mock.calls[0][0]).toBe('/api/models');
+  });
+
+  it('is empty when the model server can’t be used', async () => {
+    serve(answer(200, { reachable: false, kind: null, models: [] }));
+    expect(await serverModels().listBaseModels()).toEqual([]);
+  });
+
+  it('rejects a refusal with the server’s message', async () => {
+    serve(refusal(403, 'approval_pending', 'Waiting for approval.'));
+    await expect(serverModels().listBaseModels()).rejects.toMatchObject({
+      code: 'approval_pending',
+      message: 'Waiting for approval.',
+    });
   });
 });
 
