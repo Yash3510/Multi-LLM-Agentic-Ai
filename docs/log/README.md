@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-27 | [Knowledge: ClamAV as a bundled service](2026/12/2026-12-27-wp-wp-kn-01-clamav.md) | WP-KN-01 |
 | 2026-12-27 | [Knowledge: the malware scanner's client](2026/12/2026-12-27-wp-wp-kn-01-scanner.md) | WP-KN-01 |
 | 2026-12-27 | [Knowledge: uploading documents](2026/12/2026-12-27-wp-wp-kn-01-upload.md) | WP-KN-01 |
 | 2026-12-26 | [Knowledge: creating, listing and viewing collections](2026/12/2026-12-26-wp-wp-kn-01-collections.md) | WP-KN-01 |
