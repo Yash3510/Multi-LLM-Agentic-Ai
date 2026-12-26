@@ -1659,6 +1659,16 @@ describe('fake installed skills', () => {
 });
 
 describe('fake access roles', () => {
+  it("gives the signed-in person's own access roles, and none once they sign out", async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.myAccessRoles()).toEqual(['admin']);
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'skill-approver']);
+    expect(await source.myAccessRoles()).toEqual(['admin', 'skill-approver']);
+    await source.signOut();
+    expect(await source.myAccessRoles()).toEqual([]);
+  });
+
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });
     const [self, other] = await source.listAccess();
