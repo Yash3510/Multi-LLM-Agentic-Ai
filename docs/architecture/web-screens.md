@@ -94,6 +94,8 @@ These are 4CE's own components, rebuilt from their behaviour on the new tokens (
 - **Verdict badge.** A verdict glyph plus its word (PASS, REVIEW, FAIL, NO DATA), never colour alone.
 - **Classification banner.** The level (§7.5) in the pack's words, at the top of anything that carries classified content and on every print.
 
+**Base models in a dev build.** The screens that offer base models (Admin, Models; the model editor's Base Model picker; the task and arena model settings; the automation editor; the playground; the leaderboard and the usage page's names), none of them in this inventory, list the chat models of the configured [model server](models.md) ([WP-UI-09, part 6](frontend.md#wp-ui-09-part-6-the-base-models-from-the-server)). With no model server, or one that can't be used, they list none. The playground's answers, the access preview's models and the usage and leaderboard figures are still stand-in data, beside the server's model names.
+
 ## Route map
 
 Every route in one table. Details follow, grouped by area. `[id]` segments are opaque ids; nothing personal goes into a URL. A link encodes its id as one segment, so any id the server gives opens its page.

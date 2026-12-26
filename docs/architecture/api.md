@@ -214,7 +214,7 @@ What a client and an operator should know about accounts ([ADR-0048](../adr/0048
 
 ## Connecting the web app
 
-The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn`, `signOut`, `setupStatus`, `createFirstAccount`, `signUp`, `listAccess` and `setAccessRoles` from the server today, the last two for the [Access roles tab](frontend.md#wp-ui-15-part-3-access-roles-and-approval-on-the-server), and the [sign-up switch](frontend.md#wp-ui-15-part-4-the-sign-up-switch) through `getAdminSettings` and `saveAdminSettings`; People's Overview and Groups run on stand-in data. For accounts:
+The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to the server call by call ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md)). A dev build takes `currentUser`, `signIn`, `signOut`, `setupStatus`, `createFirstAccount`, `signUp`, `listAccess` and `setAccessRoles` from the server today, the last two for the [Access roles tab](frontend.md#wp-ui-15-part-3-access-roles-and-approval-on-the-server), and the [sign-up switch](frontend.md#wp-ui-15-part-4-the-sign-up-switch) through `getAdminSettings` and `saveAdminSettings`; People's Overview and Groups run on stand-in data. It also takes `listBaseModels` from [the model list](#the-model-list). For accounts:
 
 | `DataSource` call | Endpoint and what differs |
 | --- | --- |
