@@ -36,6 +36,9 @@
 
   async function loadModels() {
     models = await source.listBaseModels();
+    // A model server lists its own models, so the stand-in's may not be one of them. A saved
+    // automation keeps the model it has.
+    if (!start && !models.some((one) => one.id === draft.model)) draft.model = models[0]?.id ?? '';
   }
   void loadModels();
 
