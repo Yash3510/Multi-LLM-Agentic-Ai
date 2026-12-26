@@ -10,6 +10,7 @@ import anyio
 import httpx
 
 from fource.common import Settings
+from fource.ledger import canonical, sha256_hex
 from fource.models.errors import ModelError, ModelTimeout, ModelUnavailable
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
@@ -51,6 +52,36 @@ def _within(seconds: float) -> Generator[None]:
             yield
     except TimeoutError:
         raise ModelTimeout() from None
+
+
+def chat_inputs(request: ChatRequest) -> str:
+    """The SHA-256 of a chat request as the caller built it (design D19): the model id, the
+    messages with each image as its own SHA-256, the settings that were set and whether thinking
+    was allowed. Never the wire body, so one request hashes alike on every server."""
+    messages: list[object] = [
+        {
+            "role": message.role,
+            "text": message.text,
+            "images": [
+                {"media_type": image.media_type, "sha256": sha256_hex(image.data)}
+                for image in message.images
+            ],
+        }
+        for message in request.messages
+    ]
+    named: dict[str, object] = {
+        "max_tokens": request.max_tokens,
+        "temperature": request.temperature,
+        "top_p": request.top_p,
+        "top_k": request.top_k,
+        "min_p": request.min_p,
+        "repetition_penalty": request.repetition_penalty,
+        "seed": request.seed,
+        "stop": list(request.stop) or None,
+    }
+    settings = {name: value for name, value in named.items() if value is not None}
+    form = {"model": request.model, "messages": messages, **settings}
+    return sha256_hex(canonical({**form, "allow_thinking": request.allow_thinking}))
 
 
 class Gateway:
