@@ -49,19 +49,24 @@ Each as its own merge commit, so both histories stay as they were pushed. No cod
 
 ## How it was verified
 
-On Windows 11, at `8240f7b6`, before this entry:
+On Windows 11. At `979142cc`, this entry's first commit, which changes only docs:
 
+- `uv run python tools/docs_check.py --base 1ceb23bc`, the merge that holds all three lines: passed.
+- `uv run python tools/docs_check.py --base bc76a130`, the branch's first merge commit, fails on one rule: it finds two work-log entries, this one and the one the merged map branch brings.
 - `uv run python tools/repo_check.py` and `uv run python tools/repo_check.py --commits 08c5bfae..HEAD`: both exit 0.
+
+At `8240f7b6`, the commit before this entry:
+
 - `just test`: 1332 passed, 112 deselected (the PostgreSQL, Redis and MinIO tests) in 235 s.
-- The web app's lint and unit tests, step by step, with ESLint on all cores: ESLint, Prettier and the design lint clean; svelte-check passed; Vitest 122 files, 827 tests passed; the web tools' tests 3 files, 21 passed.
-- A script for this check, not kept in the repository. It takes as pages every tracked Markdown file that `.obsidian/app.json` shows, and requires each link and file card of the map to resolve (headings included), canvas ids to be unique, no card to overlap another, each card to lie inside one group of its colour, every page to be named on the map's page and canvas or listed by an index named there (a package README may also be reached through the overview's subsystems table), and every node, line and link of the map at `39e872f6` to be still there. Its output:
+- The web app's lint and unit tests, step by step, with ESLint on all cores: ESLint, Prettier and the design lint clean; svelte-check 1592 files, 0 errors, 0 warnings; Vitest 122 files, 827 tests passed; the web tools' tests 3 files, 21 passed.
+- A script for this check, not kept in the repository. It takes as pages every tracked Markdown file that `.obsidian/app.json` shows, and requires each link and file card of the map to resolve (headings included), canvas ids to be unique, no card to overlap another, each card to lie inside one group of its colour, every page to be named on the map's page and canvas or listed by an index named there (a package README may also be reached through the overview's subsystems table), and every node, line and link of the map at `39e872f6` to be still there. Its output at `979142cc`:
 
 ```
-map page: 185 of 185 pages: 26 named, 11 via the overview's subsystems, 22 via docs/adr/README.md, 12 via docs/architecture/README.md, 104 via docs/log/README.md, 1 via docs/research/README.md, 9 via docs/templates/README.md
-canvas: 185 of 185 pages: 49 named, 22 via docs/adr/README.md, 104 via docs/log/README.md, 1 via docs/research/README.md, 9 via docs/templates/README.md
+map page: 186 of 186 pages: 26 named, 11 via the overview's subsystems, 22 via docs/adr/README.md, 12 via docs/architecture/README.md, 105 via docs/log/README.md, 1 via docs/research/README.md, 9 via docs/templates/README.md
+canvas: 186 of 186 pages: 49 named, 22 via docs/adr/README.md, 105 via docs/log/README.md, 1 via docs/research/README.md, 9 via docs/templates/README.md
 group g-why grew from 384 to 480; same place and width
 group g-rules grew from 326 to 396; same place and width
-pages 185; canvas: 9 groups, 43 cards, 3 lines; added ['code-10', 'rules-06', 'why-00']
+pages 186; canvas: 9 groups, 43 cards, 3 lines; added ['code-10', 'rules-06', 'why-00']
 no problems
 ```
 
