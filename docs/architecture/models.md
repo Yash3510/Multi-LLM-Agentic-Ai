@@ -101,7 +101,7 @@ The registry and hardware profiles (WP-MD-02) map roles and capabilities to a se
 
 ## Unverified
 
-No test in the repository calls a real model server: a fake plays each kind. llama.cpp's server and Ollama were run by hand against this code before it was brought into the repository. vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
+No test in the repository calls a real model server: a fake plays each kind. llama.cpp's server and Ollama have been run by hand only against the gateway as it was before it was brought into the repository, and it has been fixed since. vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
 
 ## Decisions
 
