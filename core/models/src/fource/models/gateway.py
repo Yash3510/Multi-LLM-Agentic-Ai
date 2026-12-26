@@ -126,6 +126,17 @@ def _estimate(size: int) -> int:
     return math.ceil(size / 4)
 
 
+def _check_chat(request: ChatRequest, info: ModelInfo, profile: Profile) -> None:
+    """What the server's list says the model can't do is refused before anything is sent."""
+    if info.embedding is True:
+        raise ModelUnsupported("no_chat")
+    images = [image for message in request.messages for image in message.images]
+    if images and info.vision is False:
+        raise ModelUnsupported("no_vision")
+    if any(image.media_type not in profile.image_types for image in images):
+        raise ModelUnsupported("image_type")
+
+
 async def _record(
     session: AsyncSession,
     *,
@@ -282,12 +293,17 @@ class Gateway:
         return listed[2]
 
     async def _info(self, server: ModelServer, model: str, deadline: float) -> ModelInfo:
-        """The served model `model` names; an id the list doesn't hold is refused before
-        anything is sent (`not_served`)."""
+        """The served model `model` names. Refused before anything is sent: an id the list
+        doesn't hold, even fetched again (`not_served`), or one the server would send to
+        another host (`remote`)."""
         listed = server.listed_as(model)
-        for info in (await self._catalogue(server, deadline, again=False)).models:
-            if info.id == listed:
-                return info
+        for again in (False, True):
+            catalogue = await self._catalogue(server, deadline, again=again)
+            if listed in catalogue.remote:
+                raise ModelUnsupported("remote")
+            for info in catalogue.models:
+                if info.id == listed:
+                    return info
         raise ModelUnsupported("not_served")
 
     async def models(self) -> tuple[ModelInfo, ...]:
@@ -322,8 +338,10 @@ class Gateway:
     ) -> tuple[ModelInfo, Profile, Reply]:
         server = await self._ready(deadline)
         info = await self._info(server, request.model, deadline)
+        profile = PROFILES[server.kind]
+        _check_chat(request, info, profile)
         reply = await stack.enter_async_context(server.chat(request, info, deadline=deadline))
-        return info, PROFILES[server.kind], reply
+        return info, profile, reply
 
     @asynccontextmanager
     async def _chat(self, request: ChatRequest, *, hold: bool) -> AsyncGenerator[_Chat]:
