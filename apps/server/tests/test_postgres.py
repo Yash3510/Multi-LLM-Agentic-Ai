@@ -1222,6 +1222,102 @@ async def test_the_app_role_cannot_reach_another_organisations_settings(
         connection.rollback()
 
 
+def test_the_knowledge_tables_are_under_forced_row_level_security(
+    postgres: tuple[str, str],
+) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0010")
+    upgrade(owner)
+    kept = {"SELECT", "INSERT", "UPDATE"}  # ledger entries name these rows
+    with connect(owner) as connection:
+        for table, expected in (
+            ("collections", kept),
+            ("documents", kept),
+            ("document_pages", kept | {"DELETE"}),
+        ):
+            flags = connection.execute(
+                text(
+                    "SELECT relrowsecurity, relforcerowsecurity FROM pg_class"
+                    " WHERE relname = :table"
+                ),
+                {"table": table},
+            ).one()
+            granted = connection.execute(
+                text(
+                    "SELECT privilege_type FROM information_schema.role_table_grants"
+                    " WHERE table_name = :table AND grantee = 'fource_app'"
+                ),
+                {"table": table},
+            ).scalars()
+            assert (tuple(flags), set(granted)) == ((True, True), expected), table
+
+
+async def test_the_app_role_cannot_reach_another_organisations_knowledge(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    collection = text(
+        "INSERT INTO collections (id, org_id, created_at, name, description, owner_id,"
+        " classification) VALUES (:id, :org, now(), :name, '', :user, 'INTERNAL')"
+    )
+    stored = text(
+        "INSERT INTO stored_files (id, org_id, created_at, name, content_type, size, sha256,"
+        " created_by) VALUES (:file, :org, now(), 'a.txt', 'text/plain', 1, :sha, 'system')"
+    )
+    document = text(
+        "INSERT INTO documents (id, org_id, created_at, collection_id, file_id, kind, sha256,"
+        " state, added_by) VALUES (:id, :org, now(), :collection, :file, 'txt', :sha,"
+        " 'scanning', :user)"
+    )
+    page = text(
+        "INSERT INTO document_pages (id, org_id, created_at, document_id, number, width,"
+        " height, source, text, blocks) VALUES (:id, :org, now(), :document, 1, 595, 842,"
+        " 'text', '', '[]')"
+    )
+    with connect(postgres[1]) as connection:
+        set_org(connection, users[1])
+        user = connection.execute(text("SELECT id FROM users")).scalar_one()
+        theirs = {"org": users[1], "user": user, "sha": "0" * 64, "file": new_id()}
+        collection_id, document_id = new_id(), new_id()
+        connection.execute(collection, theirs | {"id": collection_id, "name": "Manuals"})
+        connection.execute(stored, theirs)
+        theirs["collection"] = collection_id
+        connection.execute(document, theirs | {"id": document_id})
+        connection.execute(page, theirs | {"id": new_id(), "document": document_id})
+        connection.commit()
+
+        set_org(connection, users[1])
+        with pytest.raises(DBAPIError, match="documents_live_content"):
+            connection.execute(document, theirs | {"id": new_id()})
+        connection.rollback()
+        for table in ("documents", "collections"):
+            set_org(connection, users[1])
+            with pytest.raises(DBAPIError, match="permission denied"):
+                connection.execute(text(f"DELETE FROM {table}"))
+            connection.rollback()
+
+        set_org(connection, users[0])
+        for table in ("collections", "documents", "document_pages"):
+            count = connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()
+            assert count == 0, table
+        assert connection.execute(text("DELETE FROM document_pages")).rowcount == 0
+        connection.rollback()
+        for insert, values in (
+            (collection, {"id": new_id(), "name": "Other"}),
+            (document, {"id": new_id()}),
+            (page, {"id": new_id(), "document": document_id}),
+        ):
+            set_org(connection, users[0])
+            with pytest.raises(DBAPIError, match="row-level security"):
+                connection.execute(insert, theirs | values)
+            connection.rollback()
+
+        set_org(connection, users[1])  # a failed document leaves its content free
+        connection.execute(text("UPDATE documents SET state = 'failed'"))
+        connection.execute(document, theirs | {"id": new_id()})
+        connection.commit()
+
+
 async def switched_while_locked(
     postgres: tuple[str, str], org: uuid.UUID, client: httpx.AsyncClient, statement: str
 ) -> tuple[httpx.Response, int, list[str]]:
