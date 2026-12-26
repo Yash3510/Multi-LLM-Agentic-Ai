@@ -72,6 +72,16 @@ async def test_a_found_kind_is_kept_for_the_life_of_the_gateway() -> None:
     assert seen == ["/v1/models"] + ["/v1/models", "/props"] * 2
 
 
+async def test_a_cached_list_is_not_fetched_again_and_a_plain_call_still_is() -> None:
+    seen = list[str]()
+    gateway = Gateway(serving(LLAMACPP, seen), kind="vllm")
+    first = await gateway.models(cached=True)  # nothing held yet, so this one fetches
+    assert await gateway.models(cached=True) == first
+    assert seen == ["/v1/models"]
+    await gateway.models()
+    assert seen == ["/v1/models"] * 2
+
+
 async def test_a_failed_search_keeps_nothing_and_the_next_call_searches_again() -> None:
     routes: dict[str, Route] = {"/v1/models": (401, {"error": {"message": "Invalid API Key"}})}
     gateway = Gateway(serving(routes))
