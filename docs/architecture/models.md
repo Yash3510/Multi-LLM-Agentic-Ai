@@ -123,7 +123,7 @@ Set them in the shell. Never write a model's id, file name or tag into a tracked
 
 Keep a server started for these on 127.0.0.1, and run one at a time.
 
-**llama.cpp's server, natively,** serves one model for each instance, so it is started three times, each time with `--alias`:
+**llama.cpp's server, natively,** serves one model when it is started with one model file (`-m`), as here, so it is started three times, each time with `--alias`:
 
 ```
 llama-server --host 127.0.0.1 --port 58080 -m <chat model file> --alias chat-model -c 4096
