@@ -3,7 +3,7 @@ title: Documentation rules
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-24
 covers:
   - docs/templates/
   - .obsidian/
@@ -32,8 +32,9 @@ tags: [4ce, architecture, documentation]
 ## The vault
 
 - **The repository root is the Obsidian vault.**
-- **`.obsidian/` commits only shared settings.** `app.json` hides the source trees so search and the graph show only the knowledge base and keeps links relative; `core-plugins.json` enables only core plugins (Templates, Properties, Backlinks, Graph, Bases, File explorer, Search, Quick switcher and Outline); `templates.json` points Templates at `docs/templates/`. Per-person files are git-ignored.
+- **`.obsidian/` commits only shared settings.** `app.json` hides the source trees, except each package's `README.md`, and the generated `build/` folder, so search and the graph show only the knowledge base; it keeps links relative and hides Obsidian's inline title, since every page opens with its own heading. `core-plugins.json` enables only core plugins (Templates, Properties, Backlinks, Canvas, Graph, Bases, File explorer, Search, Quick switcher and Outline); `templates.json` points Templates at `docs/templates/`. Per-person files are git-ignored.
 - **No community plugins are required.** Everything renders in plain Obsidian and on GitHub.
+- **The look is per person.** Graph colours and forces, CSS snippets and community plugins live in git-ignored files. [The map](../map/README.md) gives the graph settings that match its diagram and canvas.
 - **Links are relative markdown links,** such as `[Repository](repository.md)`, never `[[wikilinks]]`, so they work in Obsidian and on GitHub. Section links use heading anchors.
 
 ## Layout
@@ -41,6 +42,7 @@ tags: [4ce, architecture, documentation]
 | Path | Holds |
 | --- | --- |
 | [`README.md`](../README.md) | The index: "start here", then every page with its type and status, and the tag list |
+| [`map/`](../map/README.md) | The map of the knowledge base: its areas, how they link and how to read the graph, plus the same map as an Obsidian canvas |
 | [`state.md`](../state.md) | What works today, what's in progress, open questions, next up |
 | [`glossary.md`](../glossary.md) | Every 4CE term, one definition each |
 | [`architecture/`](README.md) | One canonical page per subsystem, plus the overview |

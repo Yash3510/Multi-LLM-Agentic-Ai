@@ -1,7 +1,7 @@
 {
   "userIgnoreFilters": [
-    "apps/",
-    "core/",
+    "/^(apps|core)/(?![^/]+/README\\.md$)/",
+    "build/",
     "deploy/",
     "evals/",
     "packs/",
@@ -12,5 +12,6 @@
     ".venv/"
   ],
   "useMarkdownLinks": true,
-  "newLinkFormat": "relative"
+  "newLinkFormat": "relative",
+  "showInlineTitle": false
 }

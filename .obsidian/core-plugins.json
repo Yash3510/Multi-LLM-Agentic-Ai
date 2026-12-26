@@ -9,7 +9,7 @@
   "switcher": true,
   "outline": true,
   "daily-notes": false,
-  "canvas": false,
+  "canvas": true,
   "sync": false,
   "publish": false
 }
