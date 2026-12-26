@@ -107,7 +107,7 @@ async def test_a_found_signature_flags_the_file(clamd: FakeClamd, tmp_path: Path
         (b"", ScannerUnavailable),  # hangs up without a word
         (None, ScannerUnavailable),  # silence past the timeout
     ],
-    ids=["too-deep", "too-long", "error", "closed", "silent"],
+    ids=["over-a-limit", "over-stream-max", "error", "closed", "silent"],
 )
 async def test_an_answer_that_is_no_verdict_is_an_error(
     clamd: FakeClamd, tmp_path: Path, reply: bytes | None, raised: type[Exception]
