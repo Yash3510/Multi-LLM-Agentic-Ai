@@ -1,8 +1,8 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
 It finds the server's kind (design D29), once, reads its model list as the server reports it
 (D31), answers whether the server is up (D23), and sends a chat for its whole answer, with the
-model's thinking kept apart from it (D33), recorded as a hash-only `model.call` entry in the
-caller's session (D19)."""
+model's thinking kept apart from it (D33), drops an answer the counts show was cut or shifted
+(D31) and records the rest as hash-only `model.call` entries in the caller's session (D19)."""
 
 import logging
 import math
@@ -22,7 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings
 from fource.ledger import EntryType, append, canonical, sha256_hex
-from fource.models.errors import ModelError, ModelTimeout, ModelUnavailable, ModelUnsupported
+from fource.models.errors import (
+    ModelContextExceeded,
+    ModelError,
+    ModelTimeout,
+    ModelUnavailable,
+    ModelUnsupported,
+)
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
 from fource.models.openai_api import OpenAICompatible
@@ -159,8 +165,8 @@ async def _record(
 
 
 class _Chat:
-    """A chat answer being read: the thinking taken out (design D33) and what is recorded
-    (D19)."""
+    """A chat answer being read: the thinking taken out (design D33), the checks on its last
+    event (D31) and what is recorded (D19)."""
 
     def __init__(
         self,
@@ -199,6 +205,7 @@ class _Chat:
         while self.ending is None:
             event = await self._pull()
             if isinstance(event, Ending):
+                self._check(event)
                 self.ending = event
                 return self._chunk(*self._splitter.finish())
             text, thinking = self._splitter.feed(event.text)
@@ -206,6 +213,19 @@ class _Chat:
             if chunk is not None:
                 return chunk
         return None
+
+    def _check(self, ending: Ending) -> None:
+        """Where the kind's server can cut a prompt or shift its context without refusing,
+        the reported counts show it (design D31): fewer prompt tokens than one per 8 bytes of
+        the request's text, or more tokens in all than the model's context."""
+        prompt, written = ending.prompt_tokens, ending.completion_tokens
+        if not prompt or written is None:  # zero or missing counts are no report (D34)
+            return
+        context = self._info.context_tokens
+        if self._profile.floor and prompt * 8 < _text_bytes(self._request):
+            raise ModelContextExceeded("cut", prompt_tokens=prompt, context_tokens=context)
+        if self._profile.shift and context is not None and prompt + written > context:
+            raise ModelContextExceeded("shifted", prompt_tokens=prompt, context_tokens=context)
 
     @property
     def finish_reason(self) -> FinishReason:
