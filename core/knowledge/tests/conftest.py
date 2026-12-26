@@ -6,11 +6,13 @@ import pytest
 
 from fource.db import Base, Database, Org
 from fource.jobs import Job
+from fource.knowledge import Collection, Document, DocumentPage
 from fource.ledger import LedgerEntry
+from fource.storage import StoredFile
 
-# Importing them puts their tables on Base.metadata; the knowledge package brings users and
-# stored files with it.
-TABLES = (Job, LedgerEntry)
+# Importing them puts their tables on Base.metadata; the knowledge models bring the users table
+# with them.
+TABLES = (Job, LedgerEntry, StoredFile, Collection, Document, DocumentPage)
 
 
 @pytest.fixture
