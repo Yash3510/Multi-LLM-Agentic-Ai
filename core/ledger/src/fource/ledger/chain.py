@@ -49,6 +49,7 @@ class EntryType(StrEnum):
     FILE_DELETE = "file.delete"
     MODEL_CALL = "model.call"
     KNOWLEDGE_COLLECTION_CREATE = "knowledge.collection.create"
+    KNOWLEDGE_DOCUMENT_ADD = "knowledge.document.add"
 
 
 @dataclass(frozen=True)
