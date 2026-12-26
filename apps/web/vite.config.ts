@@ -42,13 +42,15 @@ const thirdPartyNotices = (include: string[]): Plugin => ({
   },
 });
 
-// The 4CE server refuses an upload from its name or length before it has the body, and a browser
-// reads an answer only once it has sent everything. So the proxy reads the rest and drops it. Its
-// own agent makes it pass the browser's keep-alive on: asked to close, the server resets the
-// connection mid-upload and the answer can be lost.
+// The server is sent its own name as Host, not the dev server's: TLS and name-based routing pick
+// by it. The 4CE server refuses an upload from its name or length before it has the body, and a
+// browser reads an answer only once it has sent everything. So the proxy reads the rest and drops
+// it. Its own agent makes it pass the browser's keep-alive on: asked to close, the server resets
+// the connection mid-upload and the answer can be lost.
 const target = process.env.API_TARGET || 'http://127.0.0.1:8000';
 const api: ProxyOptions = {
   target,
+  changeOrigin: true,
   agent: new (target.startsWith('https:') ? HttpsAgent : HttpAgent)(),
   configure: (proxy) => {
     proxy.on('proxyReq', (sent, request) => {
