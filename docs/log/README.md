@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [Model gateway: streamed answers, time limits and the cap](2026/12/2026-12-26-wp-wp-md-01-streaming.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: refusals before sending, and the checks after an answer](2026/12/2026-12-26-wp-wp-md-01-answer-checks.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: a chat's whole answer and its model.call entry](2026/12/2026-12-26-wp-wp-md-01-complete.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: the server's kind, its model list and health's question](2026/12/2026-12-26-wp-wp-md-01-gateway.md) | WP-MD-01 |
