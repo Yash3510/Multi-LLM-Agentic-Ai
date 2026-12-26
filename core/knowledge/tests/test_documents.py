@@ -1,0 +1,155 @@
+import hashlib
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from fource.common import new_id
+from fource.db import Database
+from fource.identity import User
+from fource.jobs import Job, JobState
+from fource.knowledge import (
+    Added,
+    Classification,
+    Collection,
+    Document,
+    DocumentState,
+    InvalidFileName,
+    Kind,
+    add_document,
+    create_collection,
+)
+from fource.ledger import Entry, read_entries
+from fource.storage import FileTooLarge, Storage, StoredFile
+
+pytestmark = pytest.mark.anyio
+Orgs = tuple[Database, uuid.UUID, uuid.UUID]
+DATA = b"Line 3 stopped at 04:10 for a jam.\n" * 100
+SHA256 = hashlib.sha256(DATA).hexdigest()
+
+
+async def chunked(data: bytes, size: int = 1000) -> AsyncIterator[bytes]:
+    for start in range(0, len(data), size):
+        yield data[start : start + size]
+
+
+async def a_collection(
+    database: Database, org_id: uuid.UUID, name: str = "Handbooks"
+) -> Collection:
+    """A collection and the person who owns it."""
+    owner = new_id()
+    async with database.org_session(org_id) as session:
+        session.add(User(id=owner, email=f"{owner.hex}@example.com", password_hash="x"))
+        await session.flush()
+        return await create_collection(
+            session,
+            name=name,
+            description="",
+            classification=Classification.INTERNAL,
+            owner=owner,
+        )
+
+
+async def add(
+    database: Database,
+    storage: Storage,
+    collection: Collection,
+    data: bytes = DATA,
+    *,
+    name: str = "notes.txt",
+    kind: Kind = "txt",
+    max_bytes: int = 1_000_000,
+) -> Added:
+    async with database.org_session(collection.org_id) as session:
+        return await add_document(
+            session,
+            storage,
+            collection,
+            chunked(data),
+            name=name,
+            kind=kind,
+            max_bytes=max_bytes,
+            actor=collection.owner_id,
+        )
+
+
+async def rows[Row](database: Database, org_id: uuid.UUID, model: type[Row]) -> list[Row]:
+    async with database.org_session(org_id) as session:
+        return list(await session.scalars(select(model)))
+
+
+async def entries(database: Database, org_id: uuid.UUID) -> list[Entry]:
+    """The ledger after the collection was made."""
+    async with database.org_session(org_id) as session:
+        found = [entry async for entry in read_entries(session)]
+    return [entry for entry in found if entry.type != "knowledge.collection.create"]
+
+
+async def nothing_was_kept(database: Database, org_id: uuid.UUID, files: Path) -> None:
+    for model in (StoredFile, Document, Job):
+        assert await rows(database, org_id, model) == []
+    assert await entries(database, org_id) == []
+    assert [path for path in files.rglob("*") if path.is_file()] == []
+
+
+async def test_a_new_document_is_stored_scanning_and_queued(orgs: Orgs, storage: Storage) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    added = await add(database, storage, collection, name="Night shift.TXT")
+
+    assert added.duplicate is False
+    [document] = await rows(database, org_id, Document)
+    assert document.id == added.document.id
+    assert (document.collection_id, document.state) == (collection.id, DocumentState.SCANNING)
+    assert (document.kind, document.sha256) == ("txt", SHA256)
+    assert document.added_by == collection.owner_id
+
+    [file] = await rows(database, org_id, StoredFile)
+    assert (file.id, file.name, file.content_type) == (
+        document.file_id,
+        "Night shift.TXT",
+        "text/plain",
+    )
+
+    [job] = await rows(database, org_id, Job)
+    assert (job.id, job.kind, job.state) == (document.job_id, "knowledge.ingest", JobState.QUEUED)
+    assert job.key == f"knowledge.ingest:{document.id}"
+    assert job.payload == {"document": str(document.id), "actor": str(collection.owner_id)}
+
+    written, recorded = await entries(database, org_id)
+    assert written.type == "file.write"
+    assert (recorded.type, recorded.actor) == (
+        "knowledge.document.add",
+        f"user:{collection.owner_id}",
+    )
+    assert recorded.inputs_sha256 == SHA256
+    assert recorded.refs == {
+        "collection": str(collection.id),
+        "document": str(document.id),
+        "file": str(document.file_id),
+        "outcome": "new",
+    }
+
+
+async def test_over_the_knowledge_cap_nothing_is_recorded(
+    orgs: Orgs, storage: Storage, tmp_path: Path
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    with pytest.raises(FileTooLarge, match="FOURCE_KNOWLEDGE_MAX_FILE_MB"):
+        await add(database, storage, collection, max_bytes=len(DATA) - 1)
+    await nothing_was_kept(database, org_id, tmp_path / "files")
+    assert (await add(database, storage, collection, max_bytes=len(DATA))).duplicate is False
+
+
+@pytest.mark.parametrize("name", ["", "shift\x00.txt", "shift\n.txt", "x" * 252 + ".txt"])
+async def test_a_bad_name_is_refused_before_anything_is_stored(
+    orgs: Orgs, storage: Storage, tmp_path: Path, name: str
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    with pytest.raises(InvalidFileName):
+        await add(database, storage, collection, name=name)
+    await nothing_was_kept(database, org_id, tmp_path / "files")

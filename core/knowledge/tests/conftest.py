@@ -8,7 +8,7 @@ from fource.db import Base, Database, Org
 from fource.jobs import Job
 from fource.knowledge import Collection, Document, DocumentPage
 from fource.ledger import LedgerEntry
-from fource.storage import StoredFile
+from fource.storage import LocalBlobs, Storage, StoredFile
 
 # Importing them puts their tables on Base.metadata; the knowledge models bring the users table
 # with them.
@@ -32,3 +32,11 @@ async def orgs(tmp_path: Path) -> AsyncIterator[tuple[Database, uuid.UUID, uuid.
         await session.commit()
     yield database, first.id, second.id
     await database.dispose()
+
+
+@pytest.fixture
+async def storage(tmp_path: Path) -> AsyncIterator[Storage]:
+    """A file store in this test's folder."""
+    store = Storage(LocalBlobs(tmp_path / "files"), max_bytes=10_000_000)
+    yield store
+    await store.close()
