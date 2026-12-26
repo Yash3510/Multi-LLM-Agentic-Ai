@@ -11,7 +11,7 @@ tags: [4ce, architecture, models, security]
 
 # Model gateway
 
-How 4CE calls a model. The code is [`core/models`](../../core/models/README.md), whose README has the exact behaviour; this page is for setting a server up and knowing what to expect of it. 4CE talks to one model server, whichever it supports: llama.cpp's server, Ollama, vLLM, LM Studio or Bionic (the development server, on `http://localhost:1234/v1`, which serves LM Studio's API), or any other server with the OpenAI-compatible API. Nothing is tied to a model vendor. The server builds the gateway for health and the `models` command; nothing in 4CE calls a model yet.
+How 4CE calls a model. The code is [`core/models`](../../core/models/README.md), whose README has the exact behaviour; this page is for setting a server up and knowing what to expect of it. 4CE talks to one model server, whichever it supports: llama.cpp's server, Ollama, vLLM, LM Studio or Bionic (the development server, on `http://localhost:1234/v1`, which serves LM Studio's API), or any other server with the OpenAI-compatible API. Nothing is tied to a model vendor. The server builds the gateway for health, the `models` command and [the model list](api.md#the-model-list) a signed-in account reads; nothing in 4CE calls a model yet.
 
 ## Configuration
 
@@ -24,6 +24,8 @@ How 4CE calls a model. The code is [`core/models`](../../core/models/README.md),
 | `FOURCE_MODEL_CONCURRENCY` | 4 | Chats and embedding batches in flight per 4CE process (1 to 64); the server sees the sum over every process |
 
 `just models` (`fource-server models`) shows the kind 4CE found (none when an [empty list](#finding-the-servers-kind) leaves it unknown) and each served model with its context and what the server says it can do ([API](api.md#running-it)). `/api/health` reports `"models": "ok"`, `"unavailable"` or `"off"` after one GET of a model list (at most 3 s, never retried, never searching for the kind or waiting for a load), and never answers 503 because of it: a stopped model server leaves the rest of 4CE working. A server still loading its model, or one that refuses the key, shows as `unavailable`.
+
+`GET /api/models` gives a signed-in, approved account the same server's chat models, without its address or key ([API](api.md#the-model-list)). It leaves out the models the server's list marks as embeddings only, which Ollama's, LM Studio's and Bionic's do and llama.cpp's server's, vLLM's and a generic server's don't.
 
 ## Finding the server's kind
 
@@ -56,7 +58,7 @@ A setting not sent is named in the answer's `unapplied`, never assumed. So is th
 - `complete(session, request, *, actor)`: a chat; images on user messages for vision.
 - `stream(session, request, *, actor)`: the same, as it is written. Its text is provisional until the block ends without an error, since usage and the checks arrive with the last event. Leaving the block, or a cancellation, closes the answer, so the server stops writing.
 - `embed(session, request, *, actor)`: up to 2048 texts, sent 32 at a time; the vectors come back in the texts' order, checked within the call and of unit length.
-- `models()` and `ping()`: what the server serves, and health's question. Neither calls a model or records anything.
+- `models()` and `ping()`: what the server serves, and health's question. Neither calls a model or records anything. `models()` reads the list again each time; `models(cached=True)`, which `GET /api/models` uses, gives the one held if it is under a minute old, the same list calls are checked against.
 
 `max_tokens` is required and always sent; every other setting only when set. A model the server doesn't list, or one that can't do what is asked, is refused before anything is sent.
 
@@ -85,7 +87,7 @@ The model's thinking is kept apart from the answer (`ChatResult.thinking`, `Stre
 | `model_context_exceeded` | 413 | The input doesn't fit, or the server cut it or ran past its context (`context`, `cut`, `shifted`): split or shorten it, or use a longer context |
 | `model_unsupported` | 503 | For an administrator: the model isn't served, is named by a file path, would be served from another host, or can't do what was asked (`not_served`, `unnamed`, `remote`, `no_vision`, `image_type`, `no_embeddings`, `no_chat`) |
 
-Each message is fixed for its reason and never quotes the server. No endpoint calls a model yet, so none of these reaches an API client; `fource-server models` prints the message.
+Each message is fixed for its reason and never quotes the server. No endpoint calls a model yet, so none of these reaches an API client; `fource-server models` prints the message, and `GET /api/models` answers `reachable: false`.
 
 ## How it grows
 
@@ -156,4 +158,4 @@ No test that `just check` or CI runs calls a real model server: a fake plays eac
 
 ## Acceptance
 
-`core/models/tests/`: a stand-in transport plays each kind of server, and a small HTTP server on 127.0.0.1 shows what a stand-in can't; `test_live.py` there is the [check against real servers](#live-tests), by hand. `apps/server/tests/test_api.py` and `test_cli.py` cover health and the `models` command with the same stand-in.
+`core/models/tests/`: a stand-in transport plays each kind of server, and a small HTTP server on 127.0.0.1 shows what a stand-in can't; `test_live.py` there is the [check against real servers](#live-tests), by hand. `apps/server/tests/test_api.py`, `test_cli.py` and `test_models.py` cover health, the `models` command and `GET /api/models` with the same stand-in.
