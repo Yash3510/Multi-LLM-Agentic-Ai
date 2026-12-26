@@ -1885,7 +1885,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Out of scope:** retrying or removing a document (part 8); a progress bar for one large file.
 
-**Depends on:** part 6 and the server's upload route (WP-KN-01). **Reviewer:** R3. **Size:** one branch, about 430 changed lines with its tests, docs and log, after the merge.
+**Depends on:** part 6 and the server's upload route (WP-KN-01). **Reviewer:** R3. **Size:** one branch, about 870 changed lines with its tests, docs and log, after the merge: over the plan's 430, mostly by the dev proxy's two fixes, the load's own `fetch` and the fake's new rules.
 
 ## When `apps/web` lands on `4ce-core`
 
