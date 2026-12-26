@@ -6,19 +6,23 @@ FOURCE_TEST_MODEL_VISION. Each test is named for the model it needs, so `-k chat
 and `-k vision` select one server's share; a selected test whose server or model is missing
 fails, it never skips."""
 
+import math
 import os
 import struct
 import uuid
 import zlib
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from typing import cast
 
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import Database
 from fource.models import (
     ChatRequest,
+    EmbedRequest,
     Gateway,
     Image,
     Message,
@@ -167,3 +171,61 @@ async def test_chat_a_text_model_refuses_an_image(orgs: Orgs, gateway: Gateway) 
         with pytest.raises(ModelUnsupported) as refused:
             await gateway.complete(session, request, actor=ACTOR)
     assert refused.value.reason in ("no_vision", "image_type")
+
+
+async def test_chat_ollama_keeps_a_model_another_client_loaded(
+    orgs: Orgs, gateway: Gateway
+) -> None:
+    database, first, _ = orgs
+    chat = needed("FOURCE_TEST_MODEL_CHAT")
+    await gateway.models()
+    if gateway.kind != "ollama":
+        pytest.fail("this check is for Ollama: on other servers deselect it with -k 'not ollama'")
+    root = needed("FOURCE_TEST_MODEL_URL").rstrip("/").removesuffix("/v1")
+    body: dict[str, object] = {"model": chat, "prompt": "Hi", "stream": False}
+    async with httpx.AsyncClient(base_url=root, timeout=TIMEOUT, trust_env=False) as other:
+
+        async def load_duration() -> int:
+            answer = await other.post("/api/generate", json={**body, "options": {"num_predict": 1}})
+            answer.raise_for_status()
+            found = cast(dict[str, object], answer.json()).get("load_duration")
+            return found if isinstance(found, int) else 0
+
+        await load_duration()  # another client loads the model with the server's own settings
+        async with database.org_session(first) as session:
+            await gateway.complete(session, ask(chat, "Hi", 1), actor=ACTOR)
+        after = await load_duration()  # a reload caused by 4CE's call would show here
+        (
+            await other.post("/api/generate", json={"model": chat, "keep_alive": 0})
+        ).raise_for_status()
+        forced = await load_duration()  # a load from nothing, for scale
+    assert after * 4 < forced
+
+
+async def test_embed_vectors_are_unit_length_and_an_over_long_text_is_refused(
+    orgs: Orgs, gateway: Gateway
+) -> None:
+    database, first, _ = orgs
+    embed = needed("FOURCE_TEST_MODEL_EMBED")
+    async with database.org_session(first) as session:
+        result = await gateway.embed(
+            session, EmbedRequest(model=embed, texts=("a cat", "a dog")), actor=ACTOR
+        )
+        assert all(math.isclose(math.fsum(x * x for x in v), 1.0) for v in result.vectors)
+        if gateway.kind in ("llamacpp", "ollama", "vllm"):  # the servers that refuse one (D36)
+            long = EmbedRequest(model=embed, texts=(SENTENCE * 700,))
+            with pytest.raises(ModelContextExceeded):
+                await gateway.embed(session, long, actor=ACTOR)
+
+
+async def test_vision_an_image_is_answered(orgs: Orgs, gateway: Gateway) -> None:
+    database, first, _ = orgs
+    request = ask(
+        needed("FOURCE_TEST_MODEL_VISION"),
+        "What colour is this square? One word.",
+        16,
+        Image("image/png", png()),
+    )
+    async with database.org_session(first) as session:
+        result = await gateway.complete(session, request, actor=ACTOR)
+    assert result.text.strip() or result.finish_reason == "length"
