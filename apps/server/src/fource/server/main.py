@@ -1,5 +1,5 @@
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
 from sqlalchemy import text
@@ -7,6 +7,7 @@ from sqlalchemy import text
 from fource.common import FourceError, Settings
 from fource.db import APP_ROLE, Database
 from fource.live import Live, open_live
+from fource.models import Gateway, open_gateway
 from fource.server.errors import install_error_handlers
 from fource.server.routes import admin, auth, first_run, health
 from fource.storage import Storage, open_storage
@@ -58,13 +59,18 @@ async def check_database_role(database: Database) -> None:
 
 
 def create_app(
-    settings: Settings, *, live: Live | None = None, storage: Storage | None = None
+    settings: Settings,
+    *,
+    live: Live | None = None,
+    storage: Storage | None = None,
+    models: Gateway | None = None,
 ) -> FastAPI:
     """The 4CE API. The engine, the live store (Redis when FOURCE_REDIS_URL is set, else this
-    process's own) and the file store (FOURCE_STORAGE) are created here and closed on shutdown;
-    tests may pass their own `live` and `storage`. On PostgreSQL the lifespan connects at
-    start-up to check the role (not a superuser, not BYPASSRLS, not the owner of a table under
-    row-level security), so an unreachable database fails start-up.
+    process's own), the file store (FOURCE_STORAGE) and the model gateway
+    (FOURCE_MODEL_SERVER_URL) are created here and closed on shutdown; tests may pass their own
+    `live`, `storage` and `models`. On PostgreSQL the lifespan connects at start-up to check the
+    role (not a superuser, not BYPASSRLS, not the owner of a table under row-level security), so
+    an unreachable database fails start-up.
 
     The Swagger and ReDoc pages are off: they load assets from a CDN, and 4CE runs offline.
     """
@@ -72,20 +78,18 @@ def create_app(
     redis_url = None if settings.redis_url is None else settings.redis_url.get_secret_value()
     store = live if live is not None else open_live(redis_url)
     files = storage if storage is not None else open_storage(settings)
+    gateway = models if models is not None else open_gateway(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        try:
+        # Closed in reverse order, each even if one before it fails: the engine last.
+        async with AsyncExitStack() as closing:
+            closing.push_async_callback(database.dispose)
+            closing.push_async_callback(gateway.close)
+            closing.push_async_callback(files.close)
+            closing.push_async_callback(store.close)
             await check_database_role(database)
             yield
-        finally:
-            try:
-                await store.close()
-            finally:
-                try:
-                    await files.close()
-                finally:
-                    await database.dispose()
 
     app = FastAPI(
         title="4CE",
@@ -99,6 +103,7 @@ def create_app(
     app.state.database = database
     app.state.live = store
     app.state.storage = files
+    app.state.models = gateway
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
