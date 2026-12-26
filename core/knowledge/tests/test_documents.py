@@ -14,6 +14,7 @@ from fource.knowledge import (
     Added,
     Classification,
     Collection,
+    CollectionNotFound,
     Document,
     DocumentState,
     InvalidFileName,
@@ -153,3 +154,24 @@ async def test_a_bad_name_is_refused_before_anything_is_stored(
     with pytest.raises(InvalidFileName):
         await add(database, storage, collection, name=name)
     await nothing_was_kept(database, org_id, tmp_path / "files")
+
+
+async def test_another_organisations_collection_takes_no_document(
+    orgs: Orgs, storage: Storage, tmp_path: Path
+) -> None:
+    database, org_id, other_id = orgs
+    theirs = await a_collection(database, other_id)
+    with pytest.raises(CollectionNotFound):
+        async with database.org_session(org_id) as session:
+            await add_document(
+                session,
+                storage,
+                theirs,
+                chunked(DATA),
+                name="notes.txt",
+                kind="txt",
+                max_bytes=1_000_000,
+                actor=theirs.owner_id,
+            )
+    for found in (org_id, other_id):
+        await nothing_was_kept(database, found, tmp_path / "files")
