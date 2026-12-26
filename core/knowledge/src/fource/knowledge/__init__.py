@@ -26,6 +26,8 @@ from fource.knowledge.errors import (
     CollectionNotFound,
     InvalidFileName,
     NotCollectionOwner,
+    ScanLimit,
+    ScannerUnavailable,
     UnsupportedFileType,
 )
 from fource.knowledge.kinds import (
@@ -37,7 +39,7 @@ from fource.knowledge.kinds import (
     kind_of,
 )
 from fource.knowledge.models import Collection, Document, DocumentPage
-from fource.knowledge.scanner import ClamdScanner, Scan, Scanner
+from fource.knowledge.scanner import ClamdScanner, NoScanner, Scan, Scanner, open_scanner
 from fource.knowledge.values import (
     Classification,
     DocumentState,
@@ -65,12 +67,15 @@ __all__ = [
     "InvalidFileName",
     "Kind",
     "KindInfo",
+    "NoScanner",
     "NotCollectionOwner",
     "PageSource",
     "ReasonCode",
     "Scan",
+    "ScanLimit",
     "ScanResult",
     "Scanner",
+    "ScannerUnavailable",
     "UnsupportedFileType",
     "add_document",
     "collection_description",
@@ -86,4 +91,5 @@ __all__ = [
     "list_collections",
     "list_documents",
     "may_manage",
+    "open_scanner",
 ]
