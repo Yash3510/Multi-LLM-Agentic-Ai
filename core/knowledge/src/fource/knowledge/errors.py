@@ -1,0 +1,20 @@
+from fource.common import FourceError
+
+
+class CollectionNotFound(FourceError):
+    """No such collection in this organisation."""
+
+    code = "collection_not_found"
+    status = 404
+
+
+class CollectionNameTaken(FourceError):
+    code = "collection_name_taken"
+    status = 409
+
+
+class NotCollectionOwner(FourceError):
+    """Changing a collection takes its owner or an Admin."""
+
+    code = "not_collection_owner"
+    status = 403
