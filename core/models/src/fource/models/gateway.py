@@ -411,13 +411,14 @@ class Gateway:
             return ModelFailed("failed")
         return error
 
-    async def models(self) -> tuple[ModelInfo, ...]:
-        """What the server serves now, as it reports it. Finds the kind first if needed. Not a
-        call to a model, so it records nothing."""
+    async def models(self, *, cached: bool = False) -> tuple[ModelInfo, ...]:
+        """What the server serves, as it reports it: read now or, with `cached`, the list
+        already held if it is under a minute old, for a caller that asks often. Finds the kind
+        first if needed. Not a call to a model, so it records nothing."""
         deadline = anyio.current_time() + self._timeout
         with _within(self._timeout):
             server = await self._ready(deadline)
-            return (await self._catalogue(server, deadline, again=True)).models
+            return (await self._catalogue(server, deadline, again=not cached)).models
 
     async def ping(self) -> bool:
         """Health's question (design D23): one GET of one model list with the key, within
