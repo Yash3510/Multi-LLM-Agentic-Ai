@@ -50,7 +50,7 @@ All three belong to one organisation and are under its [row-level security](data
 
 - **Never deleted:** collections and documents, because [ledger](ledger.md) entries name them by id. The app role has no `DELETE` on them, and on SQLite, which has no roles, the triggers `collections_no_delete` and `documents_no_delete` refuse one. Removing a document will mark its row (`removed_at`) and delete its pages.
 - **One live document per content.** The partial unique index `documents_live_content` allows one document with a given SHA-256 in a collection while it is neither removed nor `failed`. It has to be the database that refuses a second one: a [job key](jobs.md) only stops two unfinished jobs, and every upload is stored as a file of its own.
-- **Classification is stored, not enforced.** A collection has a level and a document may set its own; where both are set the higher is meant to apply (master plan §7.5). Nothing reads either yet.
+- **Classification is stored, not enforced.** A collection has a level and a document may set its own; where both are set the higher is meant to apply (master plan §7.5). Nothing enforces either yet; the collection routes return a collection's level.
 - **A foreign key doesn't check the organisation.** The code that adds a document, in the upload step, will find the collection in the organisation's session first, as [file storage](storage.md#keys-records-and-the-ledger) finds a file.
 
 ## What is not built yet
