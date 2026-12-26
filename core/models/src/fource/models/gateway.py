@@ -25,6 +25,7 @@ from fource.ledger import EntryType, append, canonical, sha256_hex
 from fource.models.errors import (
     ModelContextExceeded,
     ModelError,
+    ModelFailed,
     ModelTimeout,
     ModelUnavailable,
     ModelUnsupported,
@@ -326,6 +327,19 @@ class Gateway:
                     return info
         raise ModelUnsupported("not_served")
 
+    async def _not_found(
+        self, server: ModelServer, model: str, error: ModelUnsupported, deadline: float
+    ) -> ModelError:
+        """A 404 from LM Studio or a generic server means not served only when the list no
+        longer holds the id: some servers answer every internal error with 404 (design D21)."""
+        if error.reason != "not_served" or server.kind not in ("lmstudio", "generic"):
+            return error
+        catalogue = await self._catalogue(server, deadline, again=True)
+        listed = server.listed_as(model)
+        if any(info.id == listed for info in catalogue.models):
+            return ModelFailed("failed")
+        return error
+
     async def models(self) -> tuple[ModelInfo, ...]:
         """What the server serves now, as it reports it. Finds the kind first if needed. Not a
         call to a model, so it records nothing."""
@@ -360,7 +374,10 @@ class Gateway:
         info = await self._info(server, request.model, deadline)
         profile = PROFILES[server.kind]
         _check_chat(request, info, profile)
-        reply = await stack.enter_async_context(server.chat(request, info, deadline=deadline))
+        try:
+            reply = await stack.enter_async_context(server.chat(request, info, deadline=deadline))
+        except ModelUnsupported as error:
+            raise await self._not_found(server, request.model, error, deadline) from None
         return info, profile, reply
 
     @asynccontextmanager
