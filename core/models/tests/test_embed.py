@@ -11,6 +11,8 @@ from fource.ledger import Entry, read_entries
 from fource.models import (
     EmbedRequest,
     Gateway,
+    ModelFailed,
+    ModelUnsupported,
     ServerKind,
     Usage,
     embed_inputs,
@@ -144,3 +146,46 @@ async def test_zero_counts_are_no_report_and_are_estimated(
         result = await Fake("lmstudio", counts=False).gateway().embed(session, request, actor=ACTOR)
     size = sum(len(text.encode()) for text in request.texts)
     assert result.usage == Usage(math.ceil(size / 4), 0, False)
+
+
+def two_lengths(text: str) -> list[float]:
+    return [1.0] * (2 if text.endswith(" 0") else 3)
+
+
+def not_the_listed_length(text: str) -> list[float]:
+    return [1.0, 1.0, 1.0]
+
+
+def zero(text: str) -> list[float]:
+    return [0.0, 0.0]  # no direction at all
+
+
+@pytest.mark.parametrize(
+    ("kind", "vector"),
+    [("lmstudio", two_lengths), ("llamacpp", not_the_listed_length), ("ollama", zero)],
+)
+async def test_vectors_that_cannot_be_trusted_are_refused(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+    kind: ServerKind,
+    vector: Callable[[str], list[float]],
+) -> None:
+    database, first, _ = orgs
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:2])
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelFailed) as refused:
+            await Fake(kind, vector).gateway().embed(session, request, actor=ACTOR)
+    assert refused.value.reason == "unreadable"
+    assert await entries(database, first) == []
+
+
+@pytest.mark.parametrize("kind", ["ollama", "lmstudio"])
+async def test_a_model_its_list_says_gives_no_embeddings_is_refused_before_sending(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], kind: ServerKind
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind)
+    request = EmbedRequest(model="chat-model", texts=TEXTS[:1])
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelUnsupported) as refused:
+            await fake.gateway().embed(session, request, actor=ACTOR)
+    assert (refused.value.reason, fake.batches) == ("no_embeddings", [])
