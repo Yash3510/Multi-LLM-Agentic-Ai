@@ -10,13 +10,17 @@ from pydantic import AfterValidator, BaseModel
 from fource.knowledge import (
     Classification,
     CollectionSummary,
+    DocumentState,
+    ReasonCode,
+    ScanResult,
     collection_description,
     collection_name,
     collection_summary,
     create_collection,
     list_collections,
+    may_manage,
 )
-from fource.server.deps import Approved, database_of
+from fource.server.deps import Approved, database_of, settings_of
 from fource.server.errors import declared
 from fource.server.routes.auth import migrated
 
@@ -48,6 +52,35 @@ class CollectionIn(BaseModel):
     name: Annotated[str, AfterValidator(collection_name)]
     description: Annotated[str, AfterValidator(collection_description)] = ""
     classification: Classification = Classification.INTERNAL
+
+
+class DocumentOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    kind: str
+    size: int
+    sha256: str
+    state: DocumentState
+    reason_code: ReasonCode | None  # why it failed; null unless it did, as `reason` is
+    reason: str | None
+    scan: ScanResult | None  # null until scanned
+    ocr_pages: int | None  # null until the document is read
+    added_at: datetime
+    added_by: str  # the person's display name
+
+
+class LimitsOut(BaseModel):
+    """What an upload may be: the accepted extensions and the largest size."""
+
+    kinds: list[str]
+    max_bytes: int
+
+
+class CollectionView(BaseModel):
+    collection: CollectionOut
+    documents: list[DocumentOut]
+    limits: LimitsOut
+    may_upload: bool
 
 
 def collection_out(summary: CollectionSummary) -> CollectionOut:
@@ -94,3 +127,25 @@ async def create_collection_route(
             )
             summary = await collection_summary(session, collection.id)
     return collection_out(summary)
+
+
+@router.get(
+    "/{collection_id}",
+    response_model=CollectionView,
+    responses=declared(401, 403, 404, 422, 503),
+)
+async def view_collection_route(
+    collection_id: uuid.UUID, auth: Approved, request: Request
+) -> CollectionView:
+    """One collection, and whether this person may upload to it: its owner or an Admin."""
+    with migrated():
+        async with database_of(request).org_session(auth.payload.org_id) as session:
+            summary = await collection_summary(session, collection_id)
+    # Nothing adds a document yet, so there is none to list and no kind of file to accept.
+    max_bytes = settings_of(request).storage_max_file_mb * 1024 * 1024
+    return CollectionView(
+        collection=collection_out(summary),
+        documents=[],
+        limits=LimitsOut(kinds=[], max_bytes=max_bytes),
+        may_upload=may_manage(summary.collection, auth.user.id, auth.user.roles),
+    )
