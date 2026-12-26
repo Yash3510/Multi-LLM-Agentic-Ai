@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     storage: Literal["local", "s3"] = "local"
     storage_max_file_mb: int = Field(default=512, gt=0, le=65_536)
     knowledge_max_file_mb: int = Field(default=50, gt=0, le=65_536)  # one document
+    knowledge_scanner: Literal["clamav", "none"] = "clamav"  # none: files are not scanned
+    clamav_host: str = "localhost"
+    clamav_port: int = Field(default=3310, gt=0, le=65_535)
+    clamav_timeout_seconds: int = Field(default=120, ge=90, le=3600)  # above clamd's MaxScanTime
+    clamav_max_mb: int = Field(default=100, gt=0, le=65_536)  # clamd's StreamMaxLength
     s3_endpoint: str | None = None
     s3_access_key: str | None = None
     s3_secret_key: SecretStr | None = None
@@ -92,6 +97,16 @@ class Settings(BaseSettings):
     def _long_enough(cls, value: SecretStr) -> SecretStr:
         if len(value.get_secret_value()) < MIN_SECRET_LENGTH:
             raise ValueError(f"FOURCE_SECRET_KEY must be at least {MIN_SECRET_LENGTH} characters")
+        return value
+
+    @field_validator("clamav_host")
+    @classmethod
+    def _host_name(cls, value: str) -> str:
+        if len(value) > 255 or not _HOST.fullmatch(value):
+            raise ValueError(
+                "FOURCE_CLAMAV_HOST is a host name or an IPv4 address: lower-case letters, "
+                "digits and hyphens between dots"
+            )
         return value
 
     @field_validator("s3_endpoint")
@@ -153,15 +168,18 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def _a_document_fits_the_store(self) -> Self:
+    def _a_document_fits(self) -> Self:
+        caps = {"FOURCE_STORAGE_MAX_FILE_MB": self.storage_max_file_mb}
+        if self.knowledge_scanner == "clamav":
+            caps["FOURCE_CLAMAV_MAX_MB"] = self.clamav_max_mb
         if "knowledge_max_file_mb" not in self.model_fields_set:
-            # The default follows a smaller store, so a server that capped its files before
+            # The default follows a smaller cap, so a server that capped its files before
             # documents had a limit of their own still starts.
-            self.knowledge_max_file_mb = min(self.knowledge_max_file_mb, self.storage_max_file_mb)
-        elif self.knowledge_max_file_mb > self.storage_max_file_mb:
-            raise ValueError(
-                "FOURCE_KNOWLEDGE_MAX_FILE_MB may not be above FOURCE_STORAGE_MAX_FILE_MB"
-            )
+            self.knowledge_max_file_mb = min(self.knowledge_max_file_mb, *caps.values())
+            return self
+        for name, cap in caps.items():
+            if self.knowledge_max_file_mb > cap:
+                raise ValueError(f"FOURCE_KNOWLEDGE_MAX_FILE_MB may not be above {name}")
         return self
 
     @model_validator(mode="after")
