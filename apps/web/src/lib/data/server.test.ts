@@ -585,6 +585,15 @@ describe('collections on the server', () => {
     });
   });
 
+  it('lists them with the fetch a load function passes', async () => {
+    const global = serve();
+    const passed = vi.fn<typeof globalThis.fetch>();
+    passed.mockResolvedValue(answer(200, { collections: [], may_create: true }));
+    expect(await serverKnowledge().listCollections(passed)).toMatchObject({ mayCreate: true });
+    expect(passed.mock.calls[0][0]).toBe('/api/collections');
+    expect(global).not.toHaveBeenCalled();
+  });
+
   it('watches one, its documents, limits and whether the person may upload', async () => {
     const fetch = serve(answer(200, VIEW));
     const [view] = await first(serverKnowledge().watchCollection(HANDBOOKS.id));
