@@ -327,3 +327,26 @@ async def test_an_unusable_file_is_refused(
     assert [entry.type for entry in await recorded(app, settings)] == [
         "knowledge.collection.create"
     ]
+
+
+@pytest.mark.parametrize("declares_its_length", [True, False])
+async def test_a_file_over_the_cap_is_413(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, declares_its_length: bool
+) -> None:
+    app.state.settings = settings.model_copy(update={"knowledge_max_file_mb": 1})
+    one = await adas_collection(client)
+    chunk, chunks, pulled = b"x" * 65_536, 17, 0  # just over 1 MiB
+
+    async def body() -> AsyncIterator[bytes]:
+        nonlocal pulled
+        for _ in range(chunks):
+            pulled += 1
+            yield chunk
+
+    headers = {"Content-Length": str(chunks * len(chunk))} if declares_its_length else {}
+    response = await upload(client, one, "notes.txt", body(), **headers)
+    assert refusal(response) == (413, "file_too_large")
+    assert "FOURCE_KNOWLEDGE_MAX_FILE_MB" in response.json()["error"]["message"]
+    # A length that says it is too large is believed before any byte is read.
+    assert (pulled == 0) is declares_its_length
+    assert (await client.get(f"{COLLECTIONS}/{one}")).json()["documents"] == []
