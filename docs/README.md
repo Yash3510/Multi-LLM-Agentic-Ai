@@ -3,7 +3,7 @@ title: 4CE knowledge base
 type: index
 status: active
 owner: R1
-updated: 2026-12-24
+updated: 2026-12-26
 tags: [4ce, index]
 ---
 
@@ -43,6 +43,7 @@ The project's memory: what 4CE does, why it is built this way, what changed and 
 | [Frontend](architecture/frontend.md) | architecture | planned |
 | [Design system](architecture/design-system.md) | architecture | planned |
 | [Web screens](architecture/web-screens.md) | architecture | planned |
+| [Web data contract](architecture/web-data-contract.md) | architecture | planned |
 | [Decision records](adr/README.md) | index | active |
 | [Work log](log/README.md) | index | active |
 | [History](history/README.md) | index | active |

@@ -26,7 +26,7 @@ just dev
 | Path | Holds |
 | --- | --- |
 | `core/` | The sector-neutral Python packages, one folder each |
-| `apps/` | The server and the web UI (not built yet) |
+| `apps/` | The server and the web UI |
 | `packs/` | Industries and departments, mostly as configuration (not built yet) |
 | `deploy/` | The bundled services, installers and third-party notices |
 | `docs/` | The knowledge base, also an Obsidian vault: start at [docs/README.md](docs/README.md) |
