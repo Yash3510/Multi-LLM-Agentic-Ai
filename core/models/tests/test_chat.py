@@ -3,7 +3,9 @@ import json
 import logging
 import math
 import uuid
+from collections.abc import AsyncIterator
 
+import anyio
 import httpx
 import pytest
 
@@ -518,3 +520,70 @@ async def test_thinking_already_named_as_not_applied_is_named_once(
     async with database.org_session(first) as session:
         result = await fake.gateway().complete(session, quiet, actor=ACTOR)
     assert (result.thinking, result.unapplied) == ("Let me see.", ("thinking",))
+
+
+class Paced(httpx.AsyncByteStream):
+    """An answer written piece by piece: `first` seconds before the first, `gap` between the
+    others. Notes when it is closed, which is what makes a server stop writing."""
+
+    def __init__(self, pieces: list[bytes], *, first: float = 0.0, gap: float = 0.0) -> None:
+        self.pieces, self.first, self.gap = pieces, first, gap
+        self.closed = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        await anyio.sleep(self.first)
+        for number, piece in enumerate(self.pieces):
+            if number:
+                await anyio.sleep(self.gap)
+            yield piece
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def events(*texts: str, usage: tuple[int, int] = (12, 4)) -> list[bytes]:
+    """An OpenAI-compatible answer as separate events: the texts, its end, usage, [DONE]."""
+    ending: list[object] = [
+        {"choices": [{"delta": {}, "finish_reason": "stop"}]},
+        {"choices": [], "usage": {"prompt_tokens": usage[0], "completion_tokens": usage[1]}},
+    ]
+    sent: list[object] = [{"choices": [{"delta": {"content": text}}]} for text in texts]
+    sent += ending
+    return [b"data: " + json.dumps(event).encode() + b"\n\n" for event in sent] + [
+        b"data: [DONE]\n\n"
+    ]
+
+
+async def test_a_stream_gives_its_pieces_and_is_recorded_when_its_block_ends(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("vllm", httpx.Response(200, stream=Paced(events("It ", "is ", "4."))))
+    async with database.org_session(first) as session:
+        async with fake.gateway().stream(session, REQUEST, actor=ACTOR) as stream:
+            assert [chunk.text async for chunk in stream] == ["It ", "is ", "4."]
+    assert (stream.finish_reason, stream.usage, stream.failed) == (
+        "stop",
+        Usage(12, 4, True),
+        False,
+    )
+    (entry,) = await entries(database, first)
+    assert (entry.refs["operation"], entry.refs["finish_reason"]) == ("chat.stream", "stop")
+    assert entry.outputs_sha256 == hashlib.sha256(b"It is 4.").hexdigest()
+
+
+async def test_leaving_a_stream_early_stops_the_server_and_records_what_was_read(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    body = Paced(events("It ", "is ", "4."))
+    fake = Fake("vllm", httpx.Response(200, stream=body))
+    async with database.org_session(first) as session:
+        async with fake.gateway().stream(session, REQUEST, actor=ACTOR) as stream:
+            async for _ in stream:
+                break
+    assert body.closed
+    assert (stream.finish_reason, stream.usage and stream.usage.reported) == ("stopped", False)
+    (entry,) = await entries(database, first)
+    assert entry.refs["finish_reason"] == "stopped"
+    assert entry.outputs_sha256 == hashlib.sha256(b"It ").hexdigest()
