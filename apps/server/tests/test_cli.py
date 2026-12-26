@@ -1006,7 +1006,8 @@ def test_models_without_a_model_server_says_how_to_configure_one(
     env: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert cli.main(["models"]) == 1
-    assert "FOURCE_MODEL_SERVER_URL" in capsys.readouterr().out
+    printed = capsys.readouterr().out
+    assert "FOURCE_MODEL_SERVER_URL" in printed and "http://localhost:1234/v1" in printed
 
 
 # An Ollama with a chat model loaded and an embedding model not loaded, as its own routes list them.
