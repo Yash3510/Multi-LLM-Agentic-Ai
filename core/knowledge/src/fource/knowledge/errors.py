@@ -18,3 +18,15 @@ class NotCollectionOwner(FourceError):
 
     code = "not_collection_owner"
     status = 403
+
+
+class InvalidFileName(FourceError):
+    code = "invalid_file_name"
+    status = 422
+
+
+class UnsupportedFileType(FourceError):
+    """The name's extension is none a collection takes, or the bytes aren't what it says."""
+
+    code = "unsupported_file_type"
+    status = 415

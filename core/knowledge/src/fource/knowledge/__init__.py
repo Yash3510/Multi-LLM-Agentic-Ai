@@ -10,7 +10,13 @@ from fource.knowledge.collections import (
     list_collections,
     may_manage,
 )
-from fource.knowledge.errors import CollectionNameTaken, CollectionNotFound, NotCollectionOwner
+from fource.knowledge.errors import (
+    CollectionNameTaken,
+    CollectionNotFound,
+    InvalidFileName,
+    NotCollectionOwner,
+    UnsupportedFileType,
+)
 from fource.knowledge.kinds import (
     KINDS,
     SNIFF_BYTES,
@@ -39,12 +45,14 @@ __all__ = [
     "Document",
     "DocumentPage",
     "DocumentState",
+    "InvalidFileName",
     "Kind",
     "KindInfo",
     "NotCollectionOwner",
     "PageSource",
     "ReasonCode",
     "ScanResult",
+    "UnsupportedFileType",
     "collection_description",
     "collection_name",
     "collection_summary",
