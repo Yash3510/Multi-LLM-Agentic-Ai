@@ -26,6 +26,7 @@ from fource.knowledge import (
     add_document,
     create_collection,
     documents,
+    list_documents,
 )
 from fource.ledger import Entry, read_entries
 from fource.storage import FileTooLarge, Storage, StoredFile
@@ -295,3 +296,24 @@ async def test_content_removed_or_failed_can_be_added_again(
         await session.execute(update(Document).values(gone))
     assert (await add(database, storage, collection)).duplicate is False
     assert len(await rows(database, org_id, Document)) == 2
+
+
+async def test_the_documents_are_listed_newest_first_without_removed_ones(
+    orgs: Orgs, storage: Storage
+) -> None:
+    database, org_id, other_id = orgs
+    collection = await a_collection(database, org_id)
+    first = (await add(database, storage, collection)).document
+    second = (await add(database, storage, collection, b"Plan.\n", name="plan.txt")).document
+    removed = (await add(database, storage, collection, b"Old.\n", name="old.txt")).document
+    async with database.org_session(org_id) as session:
+        gone = update(Document).where(Document.id == removed.id)
+        await session.execute(gone.values(removed_at=now()))
+    async with database.org_session(org_id) as session:
+        listed = await list_documents(session, collection.id)
+    assert [(each.document.id, each.name, each.size) for each in listed] == [
+        (second.id, "plan.txt", 6),
+        (first.id, "notes.txt", len(DATA)),
+    ]
+    async with database.org_session(other_id) as session:
+        assert await list_documents(session, collection.id) == []
