@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-19
+updated: 2026-12-26
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1624,6 +1624,33 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** the pages (later parts); installing (a later part); versions beyond the installed one, and permission diffs on update (the Phase 3 package).
 
 **Depends on:** WP-UI-09, part 5. **Reviewer:** R3. **Size:** one branch, about 660 changed lines with its tests, docs and log, most of them the four stand-in skills and their tests.
+
+### WP-SK-05, part 2: who may open the admin pages
+
+**Built** on `wp/WP-SK-05-admin-access`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-admin-access.md)), stacked on [part 1](#wp-sk-05-part-1-installed-skills-on-the-fake).
+
+**Goal:** a Skill Approver opens the Skills pages and nothing else in the admin area (the owner's decision of 2026-12-18); an Admin still opens every page, and anyone else goes home.
+
+**Interface:**
+
+- `mayOpenAdmin(route, role, roles)` in `routes/admin/access.ts` holds the rule. The admin layout's `load` asks it on every move within the admin pages, by the route's id, and sends a refused person home.
+- `myAccessRoles()` on the data source gives the signed-in person's own access roles, none when signed out ([web data contract](web-data-contract.md)). The layout asks for them only for someone who isn't an Admin.
+- **Not a security boundary:** the guard runs in the browser, on the roles the data source gives. The real backend must enforce the same rule on every call these pages make.
+
+**Acceptance tests:** Vitest:
+
+- `routes/admin/access.test.ts`, five, walking every admin page the route files name: a Skill Approver opens the two Skills pages and no other; an Admin opens all of them; a person with neither role, one waiting for approval and one signed out open none; a path that only starts like the Skills pages is refused.
+- `fake.test.ts`, one: the signed-in person's own access roles, and none once they sign out.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/` (`+layout.ts`, `access.ts`, `access.test.ts`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the web data contract, web-screens.md (who may open the admin pages) and a work-log entry.
+
+**Out of scope:** the Skills page itself (part 3); a Skill Approver's way in to it from the app (part 4).
+
+**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 190 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 

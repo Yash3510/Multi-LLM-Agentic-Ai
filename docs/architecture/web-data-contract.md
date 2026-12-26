@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-18
+updated: 2026-12-26
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -71,6 +71,7 @@ What the web app needs from the 4CE backend, as the screens read it. The screens
 | `listApprovals()` | an `ApprovalQueue`: each pending `Approval` the signed-in person may see, oldest first (the run, its question and subject, the pack it was asked under with its name, version and names for the roles it renames, the classification, the gate role that must decide (under an authority result, the core role of the pack's role it names), named in that pack's words, who asked, since when it waits, its state: pending, needs a second person or needs a higher role, with that role, whether it's the person's to decide and whether they asked for it), and the person's access roles that were checked | the approval queue (`/approvals`) |
 | `listAccess()` | each person's `UserAccess`: id, name, email, access roles (`AccessRole`: Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver, Skill Approver), the names of their groups, last sign-in, and whether they're locked; the signed-in admin first. Until changed, a person's roles start from their account's role (an admin is an Admin, a user an Author) | People's Access roles tab (`/admin/users/access`) |
 | `setAccessRoles(id, roles)` / `setLocked(id, locked)` | the person changed and the `config.change` ledger entry written. Taking Admin from the last unlocked Admin, or locking them, is refused, saying why | the Access roles tab's Edit roles, Lock and Unlock |
+| `myAccessRoles()` | the signed-in person's own `AccessRole`s, none when signed out | the admin pages' guard, which lets a Skill Approver open the Skills pages alone ([WP-SK-05, part 2](frontend.md#wp-sk-05-part-2-who-may-open-the-admin-pages)) |
 | `listNotices(fetch?)` | each bundled component's `Notice`, from the list the build writes beside the app (`third-party-notices.json`): name, version, licence (a package's declared SPDX licence; a service's is named in its notice), how it's used (imported, or a separate, unmodified service), a service's image, where its source is (an https address) and its licence and notice text. A load function passes its own fetch. A list that doesn't load, or isn't shaped as notices, is refused, saying which. It's the build's own list, not stand-in data, so every source reads it the same way | the notices page (`/admin/notices`, planned) |
 | `listCases()` | a `CaseList`: the pack's word for its subject (one and many) and each `CaseSummary` (id, identifier, subject type, pack, latest verdict, whether it awaits sign-off, last activity), newest activity first | the case list (`/cases`) |
 | `getCase(id)` | a `Case`: identifier, subject type, pack, the subject's attributes, its timeline newest first (`CaseEvent`s: evidence added, runs, verdicts and approvals, each with its time and the run or evidence it points at), its evidence (name, `<Document kind>`, pages, observations read), its runs (question, outcome, time), its `CaseObservation`s (the evidence and box each was read from, the parameter, value and unit, and the rule and verdict on it) and its deliverables (`FileInfo`), or `undefined` | the case page (`/cases/[caseId]`) |
