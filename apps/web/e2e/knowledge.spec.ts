@@ -1,6 +1,6 @@
 // Collections on the demo build (web-screens.md, /knowledge and /knowledge/[collectionId]): reached
 // from the shell, with the stand-in collections, each opening from its name; a collection made
-// from New collection opens at once, and joins the list first; a file uploaded into one is
+// from New collection opens at once, and joins the list by name; a file uploaded into one is
 // followed on its card until it is indexed, and the same content again is recognised. The
 // workspace's old knowledge addresses come here, and the model editor offers the collections.
 import { expect, test } from '@playwright/test';
@@ -22,7 +22,9 @@ test("the shell's Knowledge opens the collections, and each opens from its name"
   );
 });
 
-test('New collection opens the new collection, which then heads the list', async ({ page }) => {
+test('New collection opens the new collection, which the list then holds by name', async ({
+  page,
+}) => {
   await page.goto('/knowledge');
   await page.getByRole('button', { name: 'New collection' }).click();
   const dialog = page.getByRole('dialog', { name: 'New collection' });
@@ -32,7 +34,8 @@ test('New collection opens the new collection, which then heads the list', async
   await expect(page.getByRole('heading', { level: 1, name: 'Supplier audits' })).toBeVisible();
   await expect(page.getByText('No documents yet')).toBeVisible();
   await page.getByRole('link', { name: 'Back to Knowledge' }).click();
-  await expect(page.getByRole('row').nth(1)).toContainText('Supplier audits');
+  // After Batch reports and Plant notes, under the heading row.
+  await expect(page.getByRole('row').nth(3)).toContainText('Supplier audits');
 });
 
 test('a file uploaded is followed to Indexed, and the same content again is recognised', async ({

@@ -1701,7 +1701,7 @@ export function createFakeSource({
     user = { id, name, email, role, ...(status ? { status } : {}) };
     return user;
   };
-  // Collections and their documents (WP-UI-09): the seeded ones, then each made here, newest first.
+  // Collections and their documents (WP-UI-09): the seeded ones and each made here, listed by name.
   // A document moves through ingest on this source's own clock whether anyone watches or not, and
   // each change wakes whoever watches.
   type KeptDocument = {
@@ -1757,7 +1757,8 @@ export function createFakeSource({
     }
   }
   const owns = (one: KeptCollection) => one.owner.id === user?.id;
-  const mayCreate = () => holds('admin') || collections.some(owns);
+  // Every approved account, one with a role, may create a collection and then owns it.
+  const mayCreate = () => myRoles().length > 0;
   const summary = (one: KeptCollection): Collection => {
     const mine = kept.filter((doc) => doc.collection === one.id);
     const indexed = mine.filter((doc) => doc.doc.state === 'indexed');
@@ -1771,7 +1772,10 @@ export function createFakeSource({
   };
   const collectionList = async (): Promise<CollectionList> => {
     await hashed;
-    return { collections: collections.map(summary), mayCreate: mayCreate() };
+    const byName = collections.toSorted((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+    );
+    return { collections: byName.map(summary), mayCreate: mayCreate() };
   };
   const collectionView = async (id: string): Promise<CollectionView | undefined> => {
     await hashed;
@@ -2866,8 +2870,7 @@ export function createFakeSource({
       return watching(collectionList, signal);
     },
     async createCollection({ name, description }) {
-      if (!mayCreate())
-        throw new Error("Only an Admin or a collection's owner can create a collection.");
+      if (!mayCreate()) throw new Error('Only an approved account can create a collection.');
       if (!name.trim()) throw new FieldError('name', 'A collection needs a name.');
       made += 1;
       const one: KeptCollection = {
@@ -2876,7 +2879,7 @@ export function createFakeSource({
         description: description.trim(),
         owner: { id: user?.id ?? '', name: user?.name ?? '' },
       };
-      collections.unshift(one);
+      collections.push(one);
       knowledgeChanged();
       return summary(one);
     },

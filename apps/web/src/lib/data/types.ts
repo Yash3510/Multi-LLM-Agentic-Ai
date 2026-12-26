@@ -939,7 +939,7 @@ export interface Collection {
   owner: { id: string; name: string };
 }
 
-/** The collections a person may read, and whether they may create one (an Admin or an owner). */
+/** The collections a person may read, and whether they may create one (any approved account). */
 export interface CollectionList {
   collections: Collection[];
   mayCreate: boolean;
@@ -1298,7 +1298,7 @@ export interface DataSource {
   getWorkingPack(): Promise<Pack>;
   /** Makes an active pack the working pack; an inactive one is refused. */
   setWorkingPack(id: string): Promise<Pack>;
-  /** The collections the person may read, newest first, and whether they may create one. */
+  /** The collections the person may read, by name, and whether they may create one. */
   listCollections(): Promise<CollectionList>;
   /**
    * The collections as `listCollections` gives them, then again after each change (a document
@@ -1306,8 +1306,8 @@ export interface DataSource {
    */
   watchCollections(signal?: AbortSignal): AsyncIterable<CollectionList>;
   /**
-   * Creates a collection the person owns. A blank name is a `FieldError`; a person who is neither
-   * an Admin nor a collection's owner is refused.
+   * Creates a collection the person owns. A blank name is a `FieldError`, as is one the server
+   * says is taken; an account nobody has approved is refused.
    */
   createCollection(input: { name: string; description: string }): Promise<Collection>;
   /**
