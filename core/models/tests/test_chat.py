@@ -14,6 +14,7 @@ from fource.models import (
     Gateway,
     Image,
     Message,
+    ModelContextExceeded,
     ModelError,
     ModelFailed,
     ModelUnsupported,
@@ -383,3 +384,48 @@ async def test_an_unlisted_id_is_looked_up_once_more_before_it_is_refused(
         with pytest.raises(ModelUnsupported):
             await fake.gateway().complete(session, unknown, actor=ACTOR)
     assert [request.url.path for request in fake.requests] == ["/v1/models", "/v1/models"]
+
+
+# A request whose text is far longer than 8 bytes for each of the 258 prompt tokens a server
+# that cut it reports (design D31; L2.m's case: 258 tokens for about 2,115 tokens' worth).
+LONG = ChatRequest(
+    model="chat-model",
+    messages=(Message("user", "A sentence about the facts. " * 600),),
+    max_tokens=64,
+)
+
+
+async def test_a_prompt_the_server_cut_is_refused_where_it_can_cut_silently(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("generic", answer("generic", usage=(258, 4)))
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelContextExceeded) as refused:
+            await fake.gateway().complete(session, LONG, actor=ACTOR)
+    assert (refused.value.reason, refused.value.prompt_tokens) == ("cut", 258)
+    assert await entries(database, first) == []
+
+
+@pytest.mark.parametrize("kind", ["ollama", "vllm"])
+async def test_dense_text_passes_where_the_server_refuses_what_does_not_fit(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], kind: ServerKind
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind, answer(kind, usage=(258, 4)))  # no floor where a server can't cut
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, LONG, actor=ACTOR)
+    assert result.usage == Usage(258, 4, True)
+
+
+@pytest.mark.parametrize("kind", ["llamacpp", "ollama"])
+async def test_an_answer_that_ran_past_the_context_is_refused(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], kind: ServerKind
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind, answer(kind, usage=(4000, 200)))  # 4,200 tokens in a context of 4,096
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelContextExceeded) as refused:
+            await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert (refused.value.reason, refused.value.context_tokens) == ("shifted", 4096)
+    assert await entries(database, first) == []
