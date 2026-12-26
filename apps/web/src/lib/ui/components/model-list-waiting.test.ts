@@ -1,9 +1,10 @@
-// The leaderboard doesn't wait for the base models: a model server still loading its model can keep
-// the list for minutes (api.md, the model list).
+// The screens don't wait for the base models: a model server still loading its model can keep the
+// list for minutes (api.md, the model list).
 import { render, waitFor } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { Feedback, WorkspaceItem } from '$lib/data';
 import { createFakeSource } from '$lib/data/fake';
+import AdminModels from './AdminModels.svelte';
 import Leaderboard from './Leaderboard.svelte';
 
 const rated: Feedback = {
@@ -51,5 +52,15 @@ describe('the leaderboard while the model list is on its way', () => {
     view.arrive([]);
     await waitFor(() => expect(view.getByText('No models found')).toBeTruthy());
     expect(view.queryByText('Loading…')).toBeNull();
+  });
+});
+
+describe('Admin, Models while the model list is on its way', () => {
+  it('reads its stored settings', async () => {
+    const source = createFakeSource({ pace: 0 });
+    source.listBaseModels = () => new Promise<never>(() => {});
+    const read = vi.spyOn(source, 'getAdminSettings');
+    render(AdminModels, { props: { source } });
+    await waitFor(() => expect(read).toHaveBeenCalledWith('models'));
   });
 });
