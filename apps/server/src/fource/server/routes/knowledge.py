@@ -8,9 +8,11 @@ from fastapi import APIRouter, Request
 from pydantic import AfterValidator, BaseModel
 
 from fource.knowledge import (
+    KINDS,
     Classification,
     CollectionSummary,
     DocumentState,
+    DocumentSummary,
     ReasonCode,
     ScanResult,
     collection_description,
@@ -18,6 +20,7 @@ from fource.knowledge import (
     collection_summary,
     create_collection,
     list_collections,
+    list_documents,
     may_manage,
 )
 from fource.server.deps import Approved, database_of, settings_of
@@ -83,6 +86,28 @@ class CollectionView(BaseModel):
     may_upload: bool
 
 
+def _max_bytes(request: Request) -> int:
+    return settings_of(request).knowledge_max_file_mb * 1024 * 1024
+
+
+def document_out(summary: DocumentSummary) -> DocumentOut:
+    document = summary.document
+    return DocumentOut(
+        id=document.id,
+        name=summary.name,
+        kind=document.kind,
+        size=summary.size,
+        sha256=document.sha256,
+        state=DocumentState(document.state),
+        reason_code=None if document.reason_code is None else ReasonCode(document.reason_code),
+        reason=document.reason,
+        scan=None if document.scan is None else ScanResult(document.scan),
+        ocr_pages=document.ocr_pages,
+        added_at=document.created_at,
+        added_by=summary.added_by,
+    )
+
+
 def collection_out(summary: CollectionSummary) -> CollectionOut:
     collection = summary.collection
     return CollectionOut(
@@ -137,15 +162,16 @@ async def create_collection_route(
 async def view_collection_route(
     collection_id: uuid.UUID, auth: Approved, request: Request
 ) -> CollectionView:
-    """One collection, and whether this person may upload to it: its owner or an Admin."""
+    """One collection, its documents, and whether this person may upload to it: its owner
+    or an Admin."""
     with migrated():
         async with database_of(request).org_session(auth.payload.org_id) as session:
             summary = await collection_summary(session, collection_id)
-    # Nothing adds a document yet, so there is none to list and no kind of file to accept.
-    max_bytes = settings_of(request).storage_max_file_mb * 1024 * 1024
+            documents = await list_documents(session, collection_id)
+    extensions = [info.extension for info in KINDS.values()]
     return CollectionView(
         collection=collection_out(summary),
-        documents=[],
-        limits=LimitsOut(kinds=[], max_bytes=max_bytes),
+        documents=[document_out(each) for each in documents],
+        limits=LimitsOut(kinds=extensions, max_bytes=_max_bytes(request)),
         may_upload=may_manage(summary.collection, auth.user.id, auth.user.roles),
     )
