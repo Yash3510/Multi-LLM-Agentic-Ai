@@ -1859,9 +1859,11 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - A name already taken, or a name the server can't use, is a `FieldError` on `name`. An upload sends the file itself as the body; a type, size or permission refusal rejects with the server's message, which the file card shows.
 - A collection call refused because the session ended or the account waits for approval dispatches `change`, as the admin calls do.
 - `listCollections` takes a load function's `fetch`, as `currentUser` does; the model editor's load passes its own.
-- The dev proxy (`vite.config.ts`) keeps the answer to an upload the server refuses before reading it: it keeps the browser's `keep-alive` towards the server, and reads and drops the rest of the body. Without that, a file over the cap showed "Can't reach the 4CE server".
+- The dev proxy (`vite.config.ts`) sends the server its own name as `Host`, so an `API_TARGET` behind TLS or name-based routing is reached. It keeps the answer to an upload the server refuses before reading it: it keeps the browser's `keep-alive` towards the server, and reads and drops the rest of the body. Without that, a file over the cap showed "Can't reach the 4CE server".
 - `IngestState` gains `parsed`, labelled "Parsed": the server has read the document, and nothing indexes it yet.
 - The demo build follows the server's two rules: every approved account may create a collection, and the list is by name.
+
+**Known limit:** an account with no display name, such as one made by `create-user` without `--name`, shows a blank owner and a blank "Added by": the server sends the display name alone ([api.md](api.md#collections)), and the web makes none up. A fallback to the email belongs on the server, in a change of its own.
 
 **Still stand-in:**
 
@@ -1872,12 +1874,12 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Acceptance tests:**
 
-- Vitest: `server.test.ts` (the list and a view mapped; the load's `fetch`; an unknown collection watched once; reading again every 2 seconds; creating, with a taken name on its field; uploading, a duplicate and the refusals; which refusals dispatch `change`); `source.test.ts` (a dev build asks the server, a demo build nothing); `collection.test.ts` (a parsed document); `fake.test.ts` (who may create, and the order). `create-load.test.ts` now gives the new-model page its collections.
+- Vitest: `server.test.ts` (the list and a view mapped; the load's `fetch`; an unknown collection watched once; reading again every 2 seconds; creating, with a taken name on its field; uploading, a duplicate and the refusals; which refusals dispatch `change`); `source.test.ts` (a dev build asks the server, a demo build nothing); `collection.test.ts` (a parsed document); `fake.test.ts` (who may create, and the order). `create-load.test.ts` (the new-model page's load passes its own `fetch` for the collections); `dev-proxy.test.ts` (the proxy sends the server its own name as `Host`).
 - Playwright (`e2e/knowledge-server.spec.ts`, against a real server): a new collection opens empty, and its name again is refused on the field; a text file is "Scanning…" and still there after a reload; the same content again is "Already here as" it; a kind and a size refused with the server's messages. On the demo build, `e2e/knowledge.spec.ts` now looks for a new collection where its name puts it.
 
 **Ledger:** the server writes `knowledge.collection.create`, `file.write` and `knowledge.document.add` ([ledger](ledger.md)). **Neutrality:** no sector terms.
 
-**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `types.ts`, `fake.ts` and tests; the comment in `index.ts`), `apps/web/src/routes/knowledge/`, `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `knowledge-server.spec.ts`, `knowledge.spec.ts`), `apps/web/playwright.config.ts` and `apps/web/vite.config.ts`.
+**Files:** `apps/web/src/dev-proxy.test.ts`, `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `types.ts`, `fake.ts` and tests; the comment in `index.ts`), `apps/web/src/routes/knowledge/`, `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `knowledge-server.spec.ts`, `knowledge.spec.ts`), `apps/web/playwright.config.ts` and `apps/web/vite.config.ts`.
 
 **Docs:** this page, the web data contract, web-screens.md, api.md, state.md and a work-log entry.
 
