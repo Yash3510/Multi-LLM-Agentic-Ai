@@ -1,16 +1,19 @@
 import uuid
 from collections.abc import AsyncIterator
 
+import anyio
 import httpx
 import pytest
 from fastapi import FastAPI
 from sqlalchemy import select
 
 from fource.common import Settings
-from fource.db import Database
+from fource.db import Database, Org
 from fource.identity import Role, User, create_user
+from fource.knowledge import Classification, create_collection
 from fource.ledger import Entry, read_entries
 from fource.server.main import create_app
+from fource.server.migrate import downgrade
 
 pytestmark = pytest.mark.anyio
 PASSWORD = "correct horse battery"
@@ -157,3 +160,76 @@ async def test_creating_needs_the_csrf_header(
     response = await client.post(COLLECTIONS, json={"name": "Handbooks"})
     assert refusal(response) == (403, "csrf_failed")
     assert await recorded(app, settings) == []
+
+
+async def test_the_view_says_who_may_upload(settings: Settings, client: httpx.AsyncClient) -> None:
+    await sign_in(client, "ada")
+    made = (await create(client, "Handbooks")).json()
+    may_upload = {}
+    for name in ("ada", "zoe", "cy"):
+        await sign_in(client, name)
+        view = (await client.get(f"{COLLECTIONS}/{made['id']}")).json()
+        may_upload[name] = view.pop("may_upload")
+        # No file is accepted yet, so no kind is listed; the size is the file store's cap.
+        assert view == {
+            "collection": made,
+            "documents": [],
+            "limits": {"kinds": [], "max_bytes": settings.storage_max_file_mb * 1024 * 1024},
+        }
+    assert may_upload == {"ada": True, "zoe": True, "cy": False}
+
+
+async def test_an_unknown_or_foreign_collection_is_404(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    database: Database = app.state.database
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        eve = await create_user(
+            session, email="eve@example.com", password=PASSWORD, roles=[Role.ADMIN]
+        )
+    async with database.org_session(other.id) as session:
+        theirs = await create_collection(
+            session,
+            name="Theirs",
+            description="",
+            classification=Classification.INTERNAL,
+            owner=eve.id,
+        )
+    await sign_in(client, "zoe")
+    for unknown in (uuid.uuid4(), theirs.id):
+        response = await client.get(f"{COLLECTIONS}/{unknown}")
+        assert refusal(response) == (404, "collection_not_found")
+    response = await client.get(f"{COLLECTIONS}/not-an-id")
+    assert refusal(response) == (422, "validation_failed")
+    assert (await client.get(COLLECTIONS)).json()["collections"] == []
+
+
+async def test_the_contract_declares_the_error_envelope_for_the_knowledge_routes(
+    app: FastAPI,
+) -> None:
+    paths = app.openapi()["paths"]
+    declared = {
+        (COLLECTIONS, "get"): ["401", "403", "503"],
+        (COLLECTIONS, "post"): ["401", "403", "409", "422", "503"],
+        (COLLECTIONS + "/{collection_id}", "get"): ["401", "403", "404", "422", "503"],
+    }
+    for (path, method), statuses in declared.items():
+        for status in statuses:
+            content = paths[path][method]["responses"][status]["content"]
+            assert content["application/json"]["schema"]["$ref"].endswith("/ErrorOut")
+
+
+async def test_before_the_knowledge_tables_exist_the_routes_say_so(
+    settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "ada")
+    url = settings.database_url.get_secret_value()
+    await anyio.to_thread.run_sync(downgrade, url, "0010")
+    one = f"{COLLECTIONS}/{uuid.uuid4()}"
+    for path in (COLLECTIONS, one):
+        assert refusal(await client.get(path)) == (503, "setup_incomplete")
+    assert refusal(await create(client, "Handbooks")) == (503, "setup_incomplete")
