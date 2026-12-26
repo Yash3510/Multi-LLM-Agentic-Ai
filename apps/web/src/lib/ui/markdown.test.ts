@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asWritten, renderMarkdown, renderUntrusted, safeHtml } from './markdown';
+import { renderMarkdown, renderUntrusted, safeHtml } from './markdown';
 
 const dom = (markdown: string) => {
   const box = document.createElement('div');
@@ -103,9 +103,6 @@ describe('renderUntrusted', () => {
     expect(shown(`Re\u200Bad\u202E it.${tag} &#x200B;`).textContent?.trim()).toBe(
       'Re{U+200B}ad{U+202E} it.{U+E0061} &#x200B;',
     );
-    // A conjunct's joiner, an emoji's form, a tab and a line's end are what they seem.
-    const plain = '\u0915\u094D\u200D\u0937 \u26A0\uFE0F\tnext\r\n';
-    expect(asWritten(plain)).toBe(plain);
   });
 });
 

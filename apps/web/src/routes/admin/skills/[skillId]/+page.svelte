@@ -5,6 +5,7 @@
   // Approving, disabling and uninstalling sit here rather than in the list (part 6), so nobody
   // decides on a skill without this in view. The source decides in the end; a refusal says why.
   import type { Snippet } from 'svelte';
+  import { asWritten } from '$lib/as-written';
   import { data as source, type InstalledSkill, type SkillDetail } from '$lib/data';
   import { ago } from '$lib/ui/ago';
   import AnswerBody from '$lib/ui/components/AnswerBody.svelte';
@@ -19,7 +20,7 @@
   import { formatHashFull, MISSING } from '$lib/ui/format';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { fileSize } from '$lib/ui/knowledge';
-  import { asWritten, renderUntrusted } from '$lib/ui/markdown';
+  import { renderUntrusted } from '$lib/ui/markdown';
   import type { PageProps } from './$types';
   import { approvedFor, mayDo, partsOf, SOURCES, statusOf } from '../words';
   import ApproveDialog from './ApproveDialog.svelte';
