@@ -350,3 +350,19 @@ async def test_a_file_over_the_cap_is_413(
     # A length that says it is too large is believed before any byte is read.
     assert (pulled == 0) is declares_its_length
     assert (await client.get(f"{COLLECTIONS}/{one}")).json()["documents"] == []
+
+
+async def test_a_long_file_is_stored_whole(client: httpx.AsyncClient) -> None:
+    """Its first 64 KiB end half way through a character, which is no reason to refuse it."""
+    one = await adas_collection(client)
+    content = b"x" * 65_535 + "\u00e9".encode() * 40_000
+
+    async def body() -> AsyncIterator[bytes]:
+        for start in range(0, len(content), 10_000):
+            yield content[start : start + 10_000]
+
+    document = (await upload(client, one, "long.txt", body())).json()["document"]
+    assert (document["size"], document["sha256"]) == (
+        len(content),
+        hashlib.sha256(content).hexdigest(),
+    )
