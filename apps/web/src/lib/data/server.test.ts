@@ -4,6 +4,7 @@ import {
   ServerError,
   serverAccess,
   serverAdminSettings,
+  serverKnowledge,
   serverModels,
   serverSession,
   sessionEvents,
@@ -523,5 +524,119 @@ describe('a session that changed under the app', () => {
     await serverSession().currentUser();
     await serverSession().signOut();
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+/** The first values of a watch, stopping it after `count`. */
+async function first<T>(watch: AsyncIterable<T>, count = 1) {
+  const values: T[] = [];
+  for await (const value of watch) if (values.push(value) === count) break;
+  return values;
+}
+const HANDBOOKS = {
+  id: '01a2ad78-3292-74ae-a677-7369c733eb0b',
+  name: 'Handbooks',
+  description: 'How the team works.',
+  classification: 'INTERNAL',
+  owner: { id: ADA.id, name: 'Ada Lovelace' },
+  documents: 1,
+  ingesting: 1,
+  last_parsed_at: '2026-12-20T09:00:00Z',
+};
+const LEAVE = {
+  id: '01a2ad90-1111-7000-8000-000000000001',
+  name: 'Leave.txt',
+  kind: 'txt',
+  size: 22,
+  sha256: '4be2a91c07d3',
+  state: 'scanning',
+  reason_code: null,
+  reason: null,
+  scan: null,
+  ocr_pages: null,
+  added_at: '2026-12-27T08:30:00Z',
+  added_by: 'Ada Lovelace',
+};
+const VIEW = {
+  collection: HANDBOOKS,
+  documents: [LEAVE],
+  limits: { kinds: ['.txt', '.md'], max_bytes: 52428800 },
+  may_upload: true,
+};
+
+describe('collections on the server', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('lists them, with no last ingest before the first', async () => {
+    const empty = { ...HANDBOOKS, name: 'Empty', last_parsed_at: null };
+    const fetch = serve(answer(200, { collections: [empty, HANDBOOKS], may_create: true }));
+    const list = await serverKnowledge().listCollections();
+    expect(fetch.mock.calls[0][0]).toBe('/api/collections');
+    expect(list.mayCreate).toBe(true);
+    expect(list.collections[0]).not.toHaveProperty('lastIngest');
+    expect(list.collections[1]).toEqual({
+      id: HANDBOOKS.id,
+      name: 'Handbooks',
+      description: 'How the team works.',
+      documents: 1,
+      ingesting: 1,
+      lastIngest: new Date('2026-12-20T09:00:00Z'),
+      owner: HANDBOOKS.owner,
+    });
+  });
+
+  it('watches one, its documents, limits and whether the person may upload', async () => {
+    const fetch = serve(answer(200, VIEW));
+    const [view] = await first(serverKnowledge().watchCollection(HANDBOOKS.id));
+    expect(fetch.mock.calls[0][0]).toBe(`/api/collections/${HANDBOOKS.id}`);
+    expect(view).toMatchObject({
+      collection: { name: 'Handbooks' },
+      limits: { kinds: ['txt', 'md'], maxBytes: 52428800 },
+      mayUpload: true,
+    });
+    expect(view?.documents).toEqual([
+      {
+        id: LEAVE.id,
+        name: 'Leave.txt',
+        kind: 'txt',
+        size: 22,
+        hash: '4be2a91c07d3',
+        state: 'scanning',
+        added: new Date('2026-12-27T08:30:00Z'),
+        addedBy: 'Ada Lovelace',
+      },
+    ]);
+  });
+
+  it.each([
+    [404, 'collection_not_found'],
+    [422, 'validation_failed'],
+  ])('watches one it answers %i %s for as nothing, once', async (status, code) => {
+    const fetch = serve(refusal(status, code, 'No such collection.'));
+    expect(await first(serverKnowledge().watchCollection('gone'), 2)).toEqual([undefined]);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('reads again every 2 seconds, gives only what changed, and stops when aborted', async () => {
+    vi.useFakeTimers();
+    const list = (ingesting: number) =>
+      answer(200, { collections: [{ ...HANDBOOKS, ingesting }], may_create: true });
+    const fetch = serve(list(1), list(1), list(0));
+    const stop = new AbortController();
+    const seen: number[] = [];
+    const watched = (async () => {
+      for await (const next of serverKnowledge().watchCollections(stop.signal))
+        seen.push(next.collections[0].ingesting);
+    })();
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(fetch).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1);
+    expect([fetch.mock.calls.length, seen]).toEqual([2, [1]]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([fetch.mock.calls.length, seen]).toEqual([3, [1, 0]]);
+    stop.abort();
+    await watched;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
