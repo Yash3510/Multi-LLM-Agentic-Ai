@@ -61,7 +61,7 @@ Then `just check` at `97cc8cd4`, one recipe at a time:
 
 ### 2026-12-26: the test waits until both workers have looked
 
-On the same PC and server, through the same runner. A throwaway module, kept outside the repository with its reports, ran the test's scenario in rounds, each on an emptied `jobs` table and a cold connection pool, alternating the test as it was with the new one in one process:
+On the same PC and server, through the same runner, on `3536a078` with the test change not yet committed (the lines `dd50fbf9` commits). A throwaway module, kept outside the repository with its reports, ran the test's scenario in rounds, each on an emptied `jobs` table and a cold connection pool, alternating the test as it was with the new one in one process:
 
 - **Idle, 150 rounds each:** as it was, 39 failed, each with the extra job due exactly at the done job's `finished_at` plus 1 h, the two workers' first queries having returned 79 to 127 ms apart; the new test, 0 failed, with first queries up to 122 ms apart.
 - **Under load, 150 rounds each:** 14 CPU-bound processes and the non-PostgreSQL suite in a loop, all at below-normal priority, CPU at 52 to 97 %. As it was, 43 failed, all with the next interval's job; the new test, 0 failed (first queries up to 126 ms apart).
@@ -93,4 +93,4 @@ No issue is open for these, as for the earlier entries' follow-ups.
 
 - **One order on purpose:** the test now always takes the order its assertion is about. The other orders have tests of their own: a worker running the occurrence between the other's look and its insert, `test_two_workers_after_downtime_run_a_recurring_job_once_on_postgres`; a later pass queuing the next occurrence, `test_a_recurring_job_runs_once_per_interval_in_each_organisation` on SQLite.
 - **Until this branch is merged** the test still fails now and then on `4ce-core`; an extra job due one interval after the done one finished is this, not a second occurrence. How often it failed on CI's Linux runner is unverified.
-- **ESLint on the Windows PC these runs used** doesn't finish `eslint .` in `apps/web` (30 minutes and more, with linked packages on 2026-12-25 and real ones on 2026-12-26), while svelte-check covers the same files in 17 s. CI's Windows runner, which runs the same `just check`, passed on `d32219fb`, so this looks local to that PC; the cause is unknown.
+- **ESLint on the Windows PC these runs used** doesn't finish `eslint .` in `apps/web`: it hung with linked packages on 2026-12-25, and with real ones on 2026-12-26 it printed nothing in 30 minutes, while svelte-check type-checks the app in 17 s. The cause is unknown. CI's `just check` runs ESLint on a Windows runner too (`.github/workflows/ci.yml`); whether it finishes there wasn't checked here.
