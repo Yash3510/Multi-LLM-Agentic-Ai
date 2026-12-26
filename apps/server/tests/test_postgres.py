@@ -356,6 +356,23 @@ async def test_a_role_change_answers_with_its_ledger_entrys_number_on_postgres(
     assert (repeated.status_code, repeated.json()["ledger"]) == (200, None)
 
 
+async def test_a_collection_is_created_and_listed_through_the_app_role_on_postgres(
+    pg_client: httpx.AsyncClient,
+) -> None:
+    """The organisation's lock, the insert, the ledger entry and the grouped count all run as
+    fource_app under row-level security."""
+    body = {"email": "first@example.com", "password": PASSWORD}
+    assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+    headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+    name = {"name": "Handbooks"}
+    made = await pg_client.post("/api/collections", json=name, headers=headers)
+    again = await pg_client.post("/api/collections", json=name, headers=headers)
+    listed = (await pg_client.get("/api/collections")).json()["collections"]
+    view = await pg_client.get(f"/api/collections/{made.json()['id']}")
+    assert (made.status_code, again.status_code, view.status_code) == (201, 409, 200)
+    assert listed == [made.json()] == [view.json()["collection"]]
+
+
 @pytest.mark.parametrize(
     "email", ["a\x00@example.com", "e" * 320 + "@example.com"], ids=["nul", "too-long"]
 )
