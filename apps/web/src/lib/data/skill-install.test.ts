@@ -100,6 +100,8 @@ Compare each bid.
     const more =
       'network: none\nmetadata:\n  version: 2.0.0\n4ce:\n  permissions:\n    network: data.example.org\n';
     expect(read(skillMd(more))).toMatchObject({ version: '2.0.0', network: ['data.example.org'] });
+    const deeper = 'network:\n  hosts:\n    - data.example.org\n  ports: [443]\nauthor: a\n';
+    expect(read(skillMd(deeper)).network).toEqual(['data.example.org', '443']);
     expect(read(skillMd('collections: none\nnetwork: none\ntools: []\n'))).toMatchObject({
       documents: false,
       tools: [],
@@ -136,6 +138,7 @@ Compare each bid.
     expect(described("'A skill''s table: one row each'").description).toBe(
       "A skill's table: one row each",
     );
+    expect(described('A table\n  - one row each').description).toBe('A table - one row each');
     expect(() => described('a'.repeat(1025))).toThrow(
       "SKILL.md's description is over 1,024 characters.",
     );
@@ -150,6 +153,16 @@ Compare each bid.
       expect(() => read(skillMd(asked))).toThrow(
         /^SKILL\.md asks for “.+”, which 4CE can't read\.$/,
       );
+  });
+
+  it('reads a crafted skill at once, however its files repeat themselves', () => {
+    expect(() => read(skillMd(`compatibility: ${' '.repeat(9000)}#\n`))).toThrow(
+      "SKILL.md's front matter is over 8 KB.",
+    );
+    const started = performance.now();
+    for (const one of ['a.', 'sk-', '[\n', 'password', ' ', 'https://'])
+      scan({ 'resources/a.md': one.repeat(1_000_000 / one.length) });
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 
   it('takes file names in any script', () => {

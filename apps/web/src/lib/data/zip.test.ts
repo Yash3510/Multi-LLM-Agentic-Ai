@@ -61,13 +61,14 @@ describe('reading a zip', () => {
     const own = Array.from({ length: 60 }, (_, n) => `resources/${n}.md`);
     // Finder adds one hidden file for each, which count for nothing.
     const zip = zipOf(
-      ['SKILL.md', ...own].flatMap((path) => [
+      [...own, 'SKILL.md'].flatMap((path) => [
         { path: `compare-bids/${path}`, text: path },
         { path: `__MACOSX/compare-bids/._${path}`, text: '\u0000' },
       ]),
     );
     const files = await readSkill([new File([zip], 'compare-bids.zip')]);
-    expect(files).toEqual(['SKILL.md', ...own].map((path) => ({ path, text: path })));
+    // In path order, whatever the zip's own.
+    expect(files).toEqual(['SKILL.md', ...own.sort()].map((path) => ({ path, text: path })));
   });
 
   it('refuses what is not a zip, or is cut short', async () => {
