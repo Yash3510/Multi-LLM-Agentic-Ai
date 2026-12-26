@@ -116,7 +116,7 @@ Set them in the shell. Never write a model's id, file name or tag into a tracked
 | Run | Tests |
 | --- | --- |
 | `just test-modelserver -k chat` | Six with the chat model: the kind and the list, thinking, a stream, an over-long prompt, `top_k` and an image refused |
-| `just test-modelserver -k embed` | One. Its over-long text is about 11,000 tokens, so the model's limit must be below that |
+| `just test-modelserver -k embed` | One, with the embedding model. On llama.cpp's server, Ollama and vLLM it also sends a text of about 11,000 tokens, which the model's limit must be below |
 | `just test-modelserver -k vision` | One |
 | `just test-modelserver -k ollama` | One, for Ollama only, with the chat model: a call does not reload a model another client loaded. It unloads that model once |
 | `just test-modelserver` | All nine, for an Ollama that has the three models |
