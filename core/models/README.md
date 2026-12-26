@@ -223,7 +223,10 @@ An embedding is a POST to `<root>/api/embed` with `model`, `input` and `truncate
 ## Tests
 
 ```
-uv run pytest core/models
+uv run pytest core/models -m "not modelserver"
+just test-modelserver -k chat     # by hand, against a real model server
 ```
 
-No test calls a real model: the chat's and embeddings' tests play a server of each kind with a stand-in transport and record into a SQLite ledger, and the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
+No test in `just check` or CI calls a real model: there the chat's and embeddings' tests play a server of each kind with a stand-in transport and record into a SQLite ledger, and the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
+
+The `modelserver` tests (`tests/test_live.py`) run the gateway against a real server, by hand only ([how](../../docs/architecture/models.md#live-tests)). The server and the model ids come from `FOURCE_TEST_MODEL_URL`, `FOURCE_TEST_MODEL_KEY` (when the server wants a key), `FOURCE_TEST_MODEL_CHAT` (a model that reads text only), `FOURCE_TEST_MODEL_EMBED` and `FOURCE_TEST_MODEL_VISION`, never from a tracked file. Each test's name says which model or server it needs (`-k chat`, `-k embed`, `-k vision`, and `-k ollama` for the check only Ollama needs), and a selected test that lacks its server or model fails, never skips.
