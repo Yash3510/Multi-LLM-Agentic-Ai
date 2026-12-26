@@ -627,6 +627,23 @@ async def test_the_database_is_closed_even_when_the_live_store_fails_to_close(
     assert disposed == [True]
 
 
+async def test_the_model_gateway_is_closed_even_when_the_live_store_fails_to_close(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway = open_gateway(settings)
+    closed: list[bool] = []
+
+    async def close() -> None:
+        closed.append(True)
+
+    monkeypatch.setattr(gateway, "close", close)
+    app = create_app(settings, live=_CloseFails(), models=gateway)
+    with pytest.raises(RuntimeError, match="would not close"):
+        async with app.router.lifespan_context(app):
+            pass
+    assert closed == [True]
+
+
 class _Down:
     async def hit(self, org: uuid.UUID, key: str, *, limit: int, window: timedelta) -> Hit:
         raise LiveUnavailable("The live store (Redis) can't be reached.")
