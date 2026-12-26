@@ -9,7 +9,7 @@ from fource.db import APP_ROLE, Database
 from fource.live import Live, open_live
 from fource.models import Gateway, open_gateway
 from fource.server.errors import install_error_handlers
-from fource.server.routes import admin, auth, first_run, health
+from fource.server.routes import admin, auth, first_run, health, knowledge
 from fource.server.routes import models as model_list
 from fource.storage import Storage, open_storage
 
@@ -111,6 +111,7 @@ def create_app(
     app.include_router(first_run.router)
     app.include_router(admin.router)
     app.include_router(model_list.router)
+    app.include_router(knowledge.router)
     return app
 
 
