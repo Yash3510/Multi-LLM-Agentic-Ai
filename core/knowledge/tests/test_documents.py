@@ -227,8 +227,8 @@ async def test_two_uploads_racing_end_with_one_document(
         looks += 1
         return None if looks == 1 else await look(session, collection_id, sha256)
 
-    look = documents._live_document
-    monkeypatch.setattr(documents, "_live_document", missing_once)
+    look = documents.live_document
+    monkeypatch.setattr(documents, "live_document", missing_once)
     added = await add(database, storage, collection)
 
     assert (added.duplicate, added.document.id, looks) == (True, rival.id, 2)

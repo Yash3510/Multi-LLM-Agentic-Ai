@@ -5,6 +5,8 @@ import uuid
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import org_of
@@ -12,6 +14,7 @@ from fource.jobs import enqueue
 from fource.knowledge.errors import CollectionNotFound, InvalidFileName
 from fource.knowledge.kinds import KINDS, Kind
 from fource.knowledge.models import Collection, Document
+from fource.knowledge.values import DocumentState
 from fource.ledger import EntryType, append, user_actor
 from fource.storage import FileTooLarge, Storage
 
@@ -62,8 +65,9 @@ async def add_document(
     max_bytes: int,
     actor: uuid.UUID,
 ) -> Added:
-    """Stores the file, records the document as `scanning` and queues its ingest. The caller
-    has checked that `actor` may add to the collection."""
+    """Stores the file, records the document as `scanning` and queues its ingest. Content the
+    collection already holds is answered with that document, and the new copy is deleted. The
+    caller has checked that `actor` may add to the collection."""
     if collection.org_id != org_of(session):
         raise CollectionNotFound("There is no such collection.")
     name = file_name(name)
@@ -76,24 +80,53 @@ async def add_document(
         content_type=KINDS[kind].content_type,
         actor=user_actor(actor),
     )
-    document = Document(
-        collection_id=collection.id,
-        file_id=stored.id,
-        kind=kind,
-        sha256=stored.sha256,
-        added_by=actor,
+    held = await live_document(session, collection.id, stored.sha256)
+    if held is None:
+        document = Document(
+            collection_id=collection.id,
+            file_id=stored.id,
+            kind=kind,
+            sha256=stored.sha256,
+            added_by=actor,
+        )
+        try:
+            # An upload of the same content may have inserted since the look; the savepoint
+            # keeps the stored file when the index refuses this row.
+            async with session.begin_nested():
+                session.add(document)
+                await session.flush()
+                await _record(session, document, file=stored.id, outcome="new", actor=actor)
+        except IntegrityError:
+            held = await live_document(session, collection.id, stored.sha256)
+            if held is None:  # some other constraint
+                raise
+        else:
+            document.job_id = await enqueue(
+                session,
+                INGEST,
+                {"document": str(document.id), "actor": str(actor)},
+                key=f"{INGEST}:{document.id}",
+            )
+            await session.flush()
+            return Added(document, duplicate=False)
+    await storage.delete(session, stored.id, actor=user_actor(actor))
+    await _record(session, held, file=stored.id, outcome="duplicate", actor=actor)
+    return Added(held, duplicate=True)
+
+
+async def live_document(
+    session: AsyncSession, collection_id: uuid.UUID, sha256: str
+) -> Document | None:
+    """The collection's document with this content that is neither removed nor failed."""
+    return await session.scalar(
+        select(Document).where(
+            Document.org_id == org_of(session),
+            Document.collection_id == collection_id,
+            Document.sha256 == sha256,
+            Document.removed_at.is_(None),
+            Document.state != DocumentState.FAILED,
+        )
     )
-    session.add(document)
-    await session.flush()
-    await _record(session, document, file=stored.id, outcome="new", actor=actor)
-    document.job_id = await enqueue(
-        session,
-        INGEST,
-        {"document": str(document.id), "actor": str(actor)},
-        key=f"{INGEST}:{document.id}",
-    )
-    await session.flush()
-    return Added(document, duplicate=False)
 
 
 async def _record(
