@@ -1751,6 +1751,37 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 5. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests, docs and log.
 
+### WP-SK-05, part 7: installing a skill on the fake
+
+**Built** on `wp/WP-SK-05-install-data`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-install-data.md)), stacked on [part 6](#wp-sk-05-part-6-approving-disabling-and-uninstalling-a-skill).
+
+**Goal:** the data the install dialog reads (§7.27, steps 1 to 5; web-screens.md, `/admin/skills`), on the fake until the skills service (WP-SK-01 and WP-SK-02) serves it.
+
+**Interface:**
+
+- In `types.ts`: `installSkill(files, signal)` and `SkillInstallStep`. A skill comes from its folder's files or from one zip, and each step gives its result as it ends: validate, scan, permissions, dependencies, then the draft with its `skill.install` entry. An error is the reason the step under way was refused, and nothing is kept.
+- `SkillPermissions` also says whether a skill reads the documents its user can open and which tools it calls, as §7.27, step 3, asks; the Skills pages say both in words. A test has no result until it has run.
+- `lib/data/skill-install.ts` holds the checks and `lib/data/zip.ts` reads the zip. What the checks take and refuse is in the [web data contract](web-data-contract.md#skills).
+- The stand-in skills are written in the open format, under names it allows, and go through the same checks: what each is and asks for is read from its files alone.
+- `lib/as-written.ts` holds the rule for characters a reader wouldn't see, which the scan now shares with the skill's page.
+
+**Acceptance tests:** Vitest:
+
+- `zip.test.ts`, five: stored and deflated files; a zip as Finder writes it, giving what its folder gives; not a zip, or cut short; too many files, too much in them, or a password; and a file that unpacks larger than it says.
+- `skill-install.test.ts`, 41: what a folder gives and what it refuses; the front matter §7.27 writes, requests found wherever they are, and every kind of line refused because it could hide one; names, descriptions, versions and paths; what the scan flags; packages; and crafted files read at once.
+- `fake.test.ts`, seven more: an install step by step with its entry; four refusals, each at its own step with nothing kept; once only, and for an Admin or a Skill Approver; and an install left before its last step.
+- `as-written.test.ts`, two, moved from `markdown.test.ts`; one more for a finding shown as written; and the words for what a skill may do.
+
+**Ledger:** `skill.install` (refs `skill` and `version`, the skill's hash as the output), one of part 1's proposed names. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`skill-install.ts`, `zip.ts`, `types.ts`, `fake.ts` and their tests), `apps/web/src/lib/as-written.ts` and its test, `apps/web/src/lib/ui/markdown.ts` and its test, `apps/web/src/routes/admin/skills/` (`words.ts`, `[skillId]/+page.svelte` and the tests), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract and a work-log entry.
+
+**Out of scope:** the install dialog (part 8); updating an installed skill, which comes with permission diffs in the Phase 3 package; running a skill's tests, installing its packages and everything else only the server can do.
+
+**Depends on:** part 6. **Reviewer:** R3. **Size:** one branch, about 1,250 changed lines, over half of them tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:

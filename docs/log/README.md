@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [apps/web: installing a skill on the fake](2026/12/2026-12-26-wp-wp-sk-05-install-data.md) | WP-SK-05 (part 7) |
 | 2026-12-26 | [apps/web: approving, disabling and uninstalling a skill](2026/12/2026-12-26-wp-wp-sk-05-skill-actions.md) | WP-SK-05 (part 6) |
 | 2026-12-26 | [apps/web: a skill's page](2026/12/2026-12-26-wp-wp-sk-05-skill-page.md) | WP-SK-05 (part 5) |
 | 2026-12-26 | [apps/web: a Skill Approver's way in](2026/12/2026-12-26-wp-wp-sk-05-approver-way-in.md) | WP-SK-05 (part 4) |
