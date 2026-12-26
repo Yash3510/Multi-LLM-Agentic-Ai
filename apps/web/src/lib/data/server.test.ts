@@ -679,3 +679,36 @@ describe('collections on the server', () => {
     sessionEvents.removeEventListener('change', changed);
   });
 });
+
+describe('uploading to the server', () => {
+  const file = new File(['Twenty days a year.\n'], 'Leave & pay.txt', { type: 'text/plain' });
+
+  it.each([
+    [201, false],
+    [200, true],
+  ])('sends the file itself as the body, answered %i', async (status, duplicate) => {
+    document.cookie = 'fource_csrf=tok-1; path=/';
+    const fetch = serve(answer(status, { document: LEAVE, duplicate }));
+    const sent = await serverKnowledge().uploadDocument(HANDBOOKS.id, file);
+    expect(sent).toMatchObject({ duplicate, document: { id: LEAVE.id, hash: LEAVE.sha256 } });
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init?.method]).toEqual([
+      `/api/collections/${HANDBOOKS.id}/documents?name=Leave%20%26%20pay.txt`,
+      'POST',
+    ]);
+    expect(init?.body).toBe(file);
+    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('tok-1');
+  });
+
+  it.each([
+    [403, 'not_collection_owner', "Only the collection's owner or an Admin may add to it."],
+    [413, 'file_too_large', 'A document may be at most 50 MiB.'],
+    [415, 'unsupported_file_type', 'A collection takes these files: .txt, .md, .csv.'],
+  ])('rejects %i %s with the server’s message', async (status, code, message) => {
+    serve(refusal(status, code, message));
+    await expect(serverKnowledge().uploadDocument(HANDBOOKS.id, file)).rejects.toMatchObject({
+      code,
+      message,
+    });
+  });
+});
