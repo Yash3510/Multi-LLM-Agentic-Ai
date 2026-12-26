@@ -56,9 +56,60 @@ export function renderMarkdown(markdown: string, sources: Source[] = []): SafeHt
   const clean = purify.sanitize(marked.parse(markdown, { async: false }), {
     USE_PROFILES: { html: true },
   });
-  // The one place the brand is applied: the string has just come out of DOMPurify.
+  // The brand is applied only where a string has just come out of DOMPurify.
   return clean as SafeHtml;
 }
+
+// Characters that draw nothing or reorder a line, so a model would read what a person can't see. Left
+// alone: tabs, line ends, the joiners Indian scripts need and the two that pick an emoji's form.
+const UNSEEN = /(?![\uFE0E\uFE0F\t\n\r\u200C\u200D])[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu;
+
+/** Untrusted text as written, with each character a reader couldn't see shown by its number. */
+export const asWritten = (text: string): string =>
+  text.replace(
+    UNSEEN,
+    (one) => `{U+${(one.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}}`,
+  );
+
+// Untrusted markdown, such as an installed skill's SKILL.md, read by the person who decides on it.
+// It is given structure and nothing else: HTML, links, images, definitions, code, tables and
+// entities stay as typed, so nothing in them is hidden (a comment, a link's title, a cell past the
+// last column) and showing them contacts no other host. Its headings sit under the page's own.
+const noMatch = () => undefined;
+const asTyped = ({ raw }: { raw: string }) => `<pre><code>${escape(raw)}</code></pre>`;
+const untrusted = new Marked({
+  gfm: true,
+  tokenizer: {
+    html: noMatch,
+    tag: noMatch,
+    link: noMatch,
+    reflink: noMatch,
+    def: noMatch,
+    autolink: noMatch,
+    url: noMatch,
+  },
+  renderer: {
+    code: asTyped,
+    table: asTyped,
+    checkbox: ({ raw }) => escape(raw),
+    // The parsed text has its entities decoded, so one could still draw nothing; the raw has them.
+    text: (token) => ('tokens' in token && token.tokens ? false : escape(token.raw)),
+  },
+  walkTokens: (token) => {
+    if (token.type === 'heading') token.depth = Math.min(6, token.depth + 2);
+  },
+});
+const STRUCTURE = {
+  ALLOWED_TAGS: 'h3 h4 h5 h6 p br hr blockquote pre code strong em del ul ol li'.split(' '),
+  ALLOWED_ATTR: ['start'],
+  ALLOW_ARIA_ATTR: false,
+  ALLOW_DATA_ATTR: false,
+};
+
+/** Markdown nobody has vouched for, as text with its structure. */
+export const renderUntrusted = (markdown: string): SafeHtml =>
+  // Branded as renderMarkdown's is: the string has just come out of DOMPurify.
+  purify.sanitize(untrusted.parse(asWritten(markdown), { async: false }), STRUCTURE) as SafeHtml;
 
 /** Writes sanitised HTML into an element (a Svelte attachment), in place of {@html}, which the
  * lint rejects for any string: here the type guarantees the string was sanitised. */
