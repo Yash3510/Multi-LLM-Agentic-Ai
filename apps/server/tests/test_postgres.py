@@ -32,6 +32,7 @@ from fource.jobs import (
     listen_for_jobs,
     take,
 )
+from fource.knowledge import documents
 from fource.ledger import EntryType, append, read_entries, verify_ledger
 from fource.server import cli
 from fource.server.main import UnsafeDatabaseRole, create_app
@@ -371,6 +372,42 @@ async def test_a_collection_is_created_and_listed_through_the_app_role_on_postgr
     view = await pg_client.get(f"/api/collections/{made.json()['id']}")
     assert (made.status_code, again.status_code, view.status_code) == (201, 409, 200)
     assert listed == [made.json()] == [view.json()["collection"]]
+
+
+async def test_a_racing_upload_is_answered_as_a_duplicate_on_postgres(
+    postgres: tuple[str, str],
+    users: tuple[uuid.UUID, uuid.UUID],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The index refuses the row as fource_app. The savepoint has to keep the transaction and
+    its organisation, or the new file couldn't be deleted and the winner read."""
+    url = SecretStr(postgres[1])
+    app = create_app(Settings(secret_key=SecretStr(SECRET), database_url=url, data_dir=tmp_path))
+    look, looks = documents.live_document, list[str]()
+
+    async def missing_the_third_time(
+        session: AsyncSession, collection_id: uuid.UUID, sha256: str
+    ) -> object:
+        looks.append(sha256)
+        return None if len(looks) == 3 else await look(session, collection_id, sha256)
+
+    monkeypatch.setattr(documents, "live_document", missing_the_third_time)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        body = {"email": "first@example.com", "password": PASSWORD}
+        assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        name = {"name": "Handbooks"}
+        made = await client.post("/api/collections", json=name, headers=headers)
+        collection = f"/api/collections/{made.json()['id']}"
+        path = f"{collection}/documents?name=notes.txt"
+        answers = [await client.post(path, content=b"Line 3.", headers=headers) for _ in range(3)]
+        view = (await client.get(collection)).json()
+    await app.state.database.dispose()
+    assert [answer.status_code for answer in answers] == [201, 200, 200]
+    assert len(looks) == 4  # the third upload looked again after the refusal
+    assert view["documents"] == [answers[0].json()["document"]]
 
 
 @pytest.mark.parametrize(
