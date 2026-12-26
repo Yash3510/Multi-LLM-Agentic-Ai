@@ -1,7 +1,8 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
 It finds the server's kind (design D29), once, reads its model list as the server reports it
-(D31), answers whether the server is up (D23), and sends a chat for its whole answer, recorded
-as a hash-only `model.call` entry in the caller's session (D19)."""
+(D31), answers whether the server is up (D23), and sends a chat for its whole answer, with the
+model's thinking kept apart from it (D33), recorded as a hash-only `model.call` entry in the
+caller's session (D19)."""
 
 import logging
 import math
@@ -26,7 +27,7 @@ from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
 from fource.models.openai_api import OpenAICompatible
 from fource.models.profiles import PROFILES, Catalogue, Profile, detect
-from fource.models.streams import Ending, Piece, Reply, parse_object
+from fource.models.streams import Ending, Piece, Reply, ThinkSplitter, parse_object
 from fource.models.types import (
     ChatRequest,
     ChatResult,
@@ -147,16 +148,26 @@ async def _record(
 
 
 class _Chat:
-    """A chat answer being read, and what is recorded of it (design D19)."""
+    """A chat answer being read: the thinking taken out (design D33) and what is recorded
+    (D19)."""
 
     def __init__(
-        self, request: ChatRequest, info: ModelInfo, profile: Profile, reply: Reply
+        self,
+        request: ChatRequest,
+        info: ModelInfo,
+        profile: Profile,
+        reply: Reply,
+        *,
+        hold: bool,
     ) -> None:
         self._request, self._info, self._profile = request, info, profile
         self.kind = profile.kind
         self._events = reply.events
         self._unapplied = reply.unapplied
+        self._hold = hold
+        self._splitter = ThinkSplitter(hold=hold)
         self._received = 0
+        self._thought = False
         self.answer: list[str] = []
         self.ending: Ending | None = None
 
@@ -168,6 +179,7 @@ class _Chat:
         return event
 
     def _chunk(self, text: str, thinking: str) -> StreamChunk | None:
+        self._thought = self._thought or bool(thinking)
         self.answer.append(text)
         return StreamChunk(text, thinking) if text or thinking else None
 
@@ -177,8 +189,9 @@ class _Chat:
             event = await self._pull()
             if isinstance(event, Ending):
                 self.ending = event
-                return None
-            chunk = self._chunk(event.text, event.thinking)
+                return self._chunk(*self._splitter.finish())
+            text, thinking = self._splitter.feed(event.text)
+            chunk = self._chunk(text, event.thinking + thinking)
             if chunk is not None:
                 return chunk
         return None
@@ -194,7 +207,12 @@ class _Chat:
         return Usage(_estimate(_text_bytes(self._request)), _estimate(self._received), False)
 
     def unapplied(self) -> tuple[str, ...]:
-        """The settings the server could not apply."""
+        """The settings the server could not apply, and thinking when it arrived although
+        switched off."""
+        if "thinking" in self._unapplied:
+            return self._unapplied
+        if self._thought and not self._request.allow_thinking:
+            return (*self._unapplied, "thinking")
         return self._unapplied
 
     def refs(self) -> dict[str, str]:
@@ -308,12 +326,12 @@ class Gateway:
         return info, PROFILES[server.kind], reply
 
     @asynccontextmanager
-    async def _chat(self, request: ChatRequest) -> AsyncGenerator[_Chat]:
+    async def _chat(self, request: ChatRequest, *, hold: bool) -> AsyncGenerator[_Chat]:
         """A chat sent and ready to read."""
         deadline = anyio.current_time() + self._timeout
         async with AsyncExitStack() as stack:
             info, profile, reply = await self._send(stack, request, deadline)
-            yield _Chat(request, info, profile, reply)
+            yield _Chat(request, info, profile, reply, hold=hold)
 
     async def complete(
         self, session: AsyncSession, request: ChatRequest, *, actor: str
@@ -321,7 +339,7 @@ class Gateway:
         """A chat's whole answer. Recorded in `session`, which the caller commits."""
         started = time.monotonic()
         try:
-            async with self._chat(request) as chat:
+            async with self._chat(request, hold=True) as chat:
                 pieces: list[StreamChunk] = []
                 while (chunk := await chat.next()) is not None:
                     pieces.append(chunk)
