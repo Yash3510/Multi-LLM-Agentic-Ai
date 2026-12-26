@@ -9,7 +9,7 @@ from fource.models.errors import (
     ModelUnsupported,
     Reason,
 )
-from fource.models.gateway import Gateway, ModelServer, chat_inputs, open_gateway
+from fource.models.gateway import ChatStream, Gateway, ModelServer, chat_inputs, open_gateway
 from fource.models.types import (
     ChatRequest,
     ChatResult,
@@ -29,6 +29,7 @@ from fource.models.types import (
 __all__ = [
     "ChatRequest",
     "ChatResult",
+    "ChatStream",
     "EmbedRequest",
     "EmbedResult",
     "FinishReason",

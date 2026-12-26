@@ -1,13 +1,14 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
 It finds the server's kind (design D29), once, reads its model list as the server reports it
-(D31), answers whether the server is up (D23), and sends a chat for its whole answer, with the
-model's thinking kept apart from it (D33), drops an answer the counts show was cut or shifted
-(D31) and records the rest as hash-only `model.call` entries in the caller's session (D19)."""
+(D31), answers whether the server is up (D23), and sends a chat for its whole answer or as it
+is written, with the model's thinking kept apart from it (D33), fails an answer the counts show
+was cut or shifted (D31) and records the rest as hash-only `model.call` entries in the caller's
+session (D19)."""
 
 import logging
 import math
 import time
-from collections.abc import AsyncGenerator, Generator, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Generator, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
     AsyncExitStack,
@@ -240,10 +241,11 @@ class _Chat:
 
     def unapplied(self) -> tuple[str, ...]:
         """The settings the server could not apply, and thinking when it arrived although
-        switched off."""
+        switched off, or stayed in a streamed answer whose template opened the block."""
+        late = not self._hold and self._splitter.late_close
         if "thinking" in self._unapplied:
             return self._unapplied
-        if self._thought and not self._request.allow_thinking:
+        if late or (self._thought and not self._request.allow_thinking):
             return (*self._unapplied, "thinking")
         return self._unapplied
 
@@ -261,11 +263,39 @@ class _Chat:
         return refs
 
 
+class ChatStream:
+    """A streamed answer: iterate it for StreamChunks, whose text is provisional until the
+    block ends without an error. After the block: `finish_reason` (`stopped` when the block was
+    left early), `usage` and `unapplied`; `failed` is true once reading it raised, even if the
+    caller caught the error, and then nothing is recorded."""
+
+    def __init__(self, chat: _Chat) -> None:
+        self._chat = chat
+        self.failed = False
+        self.error: ModelError | None = None
+        self.finish_reason: FinishReason = "stopped"
+        self.usage: Usage | None = None
+        self.unapplied: tuple[str, ...] = ()
+
+    def __aiter__(self) -> AsyncIterator[StreamChunk]:
+        return self
+
+    async def __anext__(self) -> StreamChunk:
+        try:
+            chunk = await self._chat.next()
+        except ModelError as error:
+            self.failed, self.error = True, error
+            raise
+        if chunk is None:
+            raise StopAsyncIteration
+        return chunk
+
+
 class Gateway:
     """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) it is off:
-    models() and complete() raise model_unavailable (`off`) and ping() says no. `kind` is the
-    server's kind, or auto to find it on first need; `timeout` is design D20's limit;
-    `concurrency` is to cap this process's chat and embedding requests in flight."""
+    models(), complete() and stream() raise model_unavailable (`off`) and ping() says no.
+    `kind` is the server's kind, or auto to find it on first need; `timeout` is design D20's
+    limit; `concurrency` is to cap this process's chat and embedding requests in flight."""
 
     def __init__(
         self,
@@ -420,6 +450,36 @@ class Gateway:
         )
         _logged("chat", request.model, chat.kind, "ok", started)
         return result
+
+    @asynccontextmanager
+    async def stream(
+        self, session: AsyncSession, request: ChatRequest, *, actor: str
+    ) -> AsyncGenerator[ChatStream]:
+        """A chat answer as it is written. Leaving the block, or a cancellation, closes the
+        request so the server stops. A block that ends without an error is recorded, `stopped`
+        when it was left early; a failed one records nothing."""
+        started = time.monotonic()
+        try:
+            async with self._chat(request, hold=False) as chat:
+                stream = ChatStream(chat)
+                yield stream
+        except ModelError as error:
+            _logged("chat.stream", request.model, self.kind, _outcome(error), started)
+            raise
+        if stream.error is not None:
+            _logged("chat.stream", request.model, self.kind, _outcome(stream.error), started)
+            return
+        stream.finish_reason, stream.usage = chat.finish_reason, chat.usage()
+        stream.unapplied = chat.unapplied()
+        await _record(
+            session,
+            actor=actor,
+            inputs=chat_inputs(request),
+            outputs=sha256_hex("".join(chat.answer).encode("utf-8")),
+            started=started,
+            refs={"operation": "chat.stream", "model": request.model, **chat.refs()},
+        )
+        _logged("chat.stream", request.model, chat.kind, "ok", started)
 
     async def close(self) -> None:
         if self._link is not None:
