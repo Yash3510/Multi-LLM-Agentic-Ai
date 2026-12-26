@@ -56,9 +56,21 @@ async def test_a_line_or_an_answer_over_its_cap_is_refused(
 async def test_ndjson_is_one_object_per_line() -> None:
     sent = body(b'{"a": 1}\n\n{"b"', b": 2}\n")
     assert [item async for item in ndjson_objects(lines(sent))] == [{"a": 1}, {"b": 2}]
+    pair = body(b'{"a": "\\ud83d\\ude00"}\n')  # both halves are one character
+    assert [item async for item in ndjson_objects(lines(pair))] == [{"a": "\U0001f600"}]
 
 
-@pytest.mark.parametrize("line", [b"[1, 2]\n", b"not json\n", b'{"a": NaN}\n', b"[" * 10_000])
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"[1, 2]\n",
+        b"not json\n",
+        b'{"a": NaN}\n',
+        b"[" * 10_000,
+        b'{"a": ["\\ud83d"]}\n',  # half a surrogate pair: no UTF-8 text can hold it
+        b'{"\\udc00": 1}\n',
+    ],
+)
 async def test_a_line_that_is_not_a_json_object_is_unreadable(line: bytes) -> None:
     with pytest.raises(ModelFailed) as refused:
         [item async for item in ndjson_objects(lines(body(line)))]

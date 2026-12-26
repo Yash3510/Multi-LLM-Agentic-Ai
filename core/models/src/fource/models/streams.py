@@ -25,6 +25,8 @@ def parse_object(text: str | bytes) -> JsonObject:
     """One JSON object, or ModelFailed: never an internal error for a body a server got wrong."""
     try:
         value: object = json.loads(text, parse_constant=_refuse)
+        # A surrogate escaped on its own parses, but no answer, id or hash could hold it.
+        json.dumps(value, ensure_ascii=False).encode("utf-8")
     except (ValueError, RecursionError):  # RecursionError: nested too deep to read
         raise ModelFailed("unreadable") from None
     if not isinstance(value, dict):

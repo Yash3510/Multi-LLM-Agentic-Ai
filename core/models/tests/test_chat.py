@@ -196,3 +196,17 @@ async def test_a_failed_call_records_nothing_and_logs_only_its_class(
     error: ModelError = failed.value
     for private in (PROMPT, KEY, BASE, "models.test"):
         assert private not in caplog.text + error.message
+
+
+async def test_an_answer_with_half_a_character_is_a_failed_call(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    database, first, _ = orgs
+    caplog.set_level(logging.INFO, logger="fource.models")
+    fake = Fake("llamacpp", answer("llamacpp", "half \ud83d"))  # one surrogate of a pair
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelFailed) as failed:
+            await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert failed.value.reason == "unreadable"
+    assert await entries(database, first) == []
+    assert "model call chat chat-model on llamacpp: model_failed (unreadable) in" in caplog.text
