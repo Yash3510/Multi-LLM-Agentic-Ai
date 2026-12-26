@@ -9,6 +9,8 @@ afterEach(() => vi.restoreAllMocks());
 describe('the new-model page load', () => {
   it('does not wait for the base models', async () => {
     vi.spyOn(data, 'listBaseModels').mockReturnValue(new Promise<never>(() => {}));
+    // The Knowledge picker's collections are waited for; a test build would ask a server for them.
+    vi.spyOn(data, 'listCollections').mockResolvedValue({ collections: [], mayCreate: true });
     const loaded = await load({ params: { tab: 'models' } } as unknown as Parameters<
       typeof load
     >[0]);
