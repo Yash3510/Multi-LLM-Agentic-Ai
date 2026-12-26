@@ -8,6 +8,7 @@ call that ends well as a hash-only `model.call` entry in the caller's session (D
 
 import logging
 import math
+import sys
 import time
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Sequence
 from contextlib import (
@@ -325,7 +326,7 @@ def _checked(vectors: list[tuple[float, ...]], info: ModelInfo) -> tuple[tuple[f
     unit: list[tuple[float, ...]] = []
     for vector in vectors:
         norm = math.hypot(*vector)  # squaring the values could overflow or vanish
-        if norm == 0 or not math.isfinite(norm):
+        if norm < sys.float_info.min or not math.isfinite(norm):  # zero and subnormals too
             raise ModelFailed("unreadable")
         unit.append(tuple(value / norm for value in vector))
     return tuple(unit)
