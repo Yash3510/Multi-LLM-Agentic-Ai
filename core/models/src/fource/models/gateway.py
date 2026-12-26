@@ -2,7 +2,9 @@
 It finds the server's kind (design D29), once, reads its model list as the server reports it
 (D31) and answers whether the server is up (D23)."""
 
+import logging
 import math
+import time
 from collections.abc import AsyncGenerator, Generator, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
@@ -14,9 +16,10 @@ from typing import Literal, Protocol
 
 import anyio
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings
-from fource.ledger import canonical, sha256_hex
+from fource.ledger import EntryType, append, canonical, sha256_hex
 from fource.models.errors import ModelError, ModelTimeout, ModelUnavailable, ModelUnsupported
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
@@ -25,6 +28,7 @@ from fource.models.profiles import PROFILES, Catalogue, Profile, detect
 from fource.models.streams import Ending, Piece, Reply, parse_object
 from fource.models.types import (
     ChatRequest,
+    ChatResult,
     FinishReason,
     ModelInfo,
     ServerKind,
@@ -34,6 +38,7 @@ from fource.models.types import (
 
 PING_SECONDS = 3.0
 LIST_SECONDS = 60.0
+_log = logging.getLogger("fource.models")
 
 
 class ModelServer(Protocol):
@@ -65,6 +70,19 @@ def _within(seconds: float) -> Generator[None]:
             yield
     except TimeoutError:
         raise ModelTimeout() from None
+
+
+def _logged(operation: str, model: str, kind: str | None, outcome: str, started: float) -> None:
+    """One line per call: never the prompt, the answer, the URL, the key or the server's text."""
+    milliseconds = round((time.monotonic() - started) * 1000)
+    server = kind or "unknown"  # a call can fail before the kind is found
+    _log.info(
+        "model call %s %s on %s: %s in %d ms", operation, model, server, outcome, milliseconds
+    )
+
+
+def _outcome(error: ModelError) -> str:
+    return f"{error.code} ({error.reason})"
 
 
 def chat_inputs(request: ChatRequest) -> str:
@@ -104,6 +122,27 @@ def _text_bytes(request: ChatRequest) -> int:
 def _estimate(size: int) -> int:
     """Tokens for `size` bytes of text when the server reported none: one per 4 bytes."""
     return math.ceil(size / 4)
+
+
+async def _record(
+    session: AsyncSession,
+    *,
+    actor: str,
+    inputs: str,
+    outputs: str,
+    started: float,
+    refs: dict[str, str],
+) -> None:
+    """The `model.call` entry: hashes and refs only, in the caller's session (design D19)."""
+    duration = str(round((time.monotonic() - started) * 1000))
+    await append(
+        session,
+        EntryType.MODEL_CALL,
+        actor=actor,
+        inputs_sha256=inputs,
+        outputs_sha256=outputs,
+        refs={**refs, "duration_ms": duration},
+    )
 
 
 class _Chat:
@@ -274,6 +313,39 @@ class Gateway:
         async with AsyncExitStack() as stack:
             info, profile, reply = await self._send(stack, request, deadline)
             yield _Chat(request, info, profile, reply)
+
+    async def complete(
+        self, session: AsyncSession, request: ChatRequest, *, actor: str
+    ) -> ChatResult:
+        """A chat's whole answer. Recorded in `session`, which the caller commits."""
+        started = time.monotonic()
+        try:
+            async with self._chat(request) as chat:
+                pieces: list[StreamChunk] = []
+                while (chunk := await chat.next()) is not None:
+                    pieces.append(chunk)
+        except ModelError as error:
+            _logged("chat", request.model, self.kind, _outcome(error), started)
+            raise
+        text = "".join(chunk.text for chunk in pieces)
+        result = ChatResult(
+            model=request.model,
+            text=text,
+            thinking="".join(chunk.thinking for chunk in pieces),
+            finish_reason=chat.finish_reason,
+            usage=chat.usage(),
+            unapplied=chat.unapplied(),
+        )
+        await _record(
+            session,
+            actor=actor,
+            inputs=chat_inputs(request),
+            outputs=sha256_hex(text.encode("utf-8")),
+            started=started,
+            refs={"operation": "chat", "model": request.model, **chat.refs()},
+        )
+        _logged("chat", request.model, chat.kind, "ok", started)
+        return result
 
     async def close(self) -> None:
         if self._link is not None:
