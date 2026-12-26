@@ -672,6 +672,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
   - error: a skill refused at validation or scan, with the step and the finding; an approval refused for a missing second approver.
   - live: an install running through its steps, one step working at a time.
   - decided: approved skills, each with its ledger entry; disabled skills take effect at once.
+- **Built so far** ([WP-SK-05, part 3](frontend.md#wp-sk-05-part-3-the-skills-page)), on the fake source and read-only: the installed skills as a table at default density (the `skill` glyph and name, source, version, status with the approvals a draft still needs, whom it's approved for, what it may do in plain words); skeleton rows while loading; a refusal with its reason; the empty state under the built-in skills; Skills in the admin strip. Not yet: installing, approving, disabling and uninstalling, and the ledger entry each writes.
 - **Milestone:** M2. **Demo step:** —. **Tablet:** no.
 
 ### `/admin/skills/[skillId]`: Skill detail

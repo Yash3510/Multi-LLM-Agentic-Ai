@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [apps/web: the Skills page](2026/12/2026-12-26-wp-wp-sk-05-skills-page.md) | WP-SK-05 (part 3) |
 | 2026-12-26 | [apps/web: who may open the admin pages](2026/12/2026-12-26-wp-wp-sk-05-admin-access.md) | WP-SK-05 (part 2) |
 | 2026-12-19 | [apps/web: installed skills on the fake](2026/12/2026-12-19-wp-wp-sk-05-skills-data.md) | WP-SK-05 (part 1) |
 | 2026-12-19 | [apps/web: the workspace loses its knowledge](2026/12/2026-12-19-wp-wp-ui-09-remove-workspace-knowledge.md) | WP-UI-09 (part 5) |

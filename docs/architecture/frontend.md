@@ -1652,6 +1652,31 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 190 changed lines with its tests, docs and log.
 
+### WP-SK-05, part 3: the Skills page
+
+**Built** on `wp/WP-SK-05-skills-page`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-skills-page.md)), stacked on [part 2](#wp-sk-05-part-2-who-may-open-the-admin-pages).
+
+**Goal:** an Admin or a Skill Approver sees every installed skill: where it came from, whether it's approved and for whom, and what it may do (web-screens.md, `/admin/skills`).
+
+**Interface:**
+
+- `/admin/skills`, inside the admin frame and read-only for now: a table at default density with the skill and its `skill` glyph, its source, version, status, whom it's approved for and what it may do. A draft says how many approvals it still needs.
+- `routes/admin/skills/words.ts` holds the plain words: `SOURCES`, `mayDo`, `approvedFor` and `statusOf`. The skill's page uses them too.
+- States: skeleton rows while the list loads; a refusal with its reason; with only the built-in skills installed, the empty state under them.
+- The admin strip gains Skills, after Users.
+
+**Acceptance tests:** Vitest: `skills.test.ts`, three (each stand-in's row; loading, then a refusal; only the built-in skills) and `words.test.ts`, three (what a skill may do, whom it's approved for, how far a draft has come). Playwright, in `skills.spec.ts`, one: an Admin opens Skills from the admin strip and sees what each skill may do.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`+page.ts`, `+page.svelte`, `words.ts` and their tests), `apps/web/src/routes/admin/+layout.svelte`, `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far) and a work-log entry.
+
+**Out of scope:** a Skill Approver's way in from the app (part 4); the skill's page (part 5); approving, disabling, uninstalling and installing (later parts).
+
+**Depends on:** part 2. **Reviewer:** R3. **Size:** one branch, about 420 changed lines with its tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
