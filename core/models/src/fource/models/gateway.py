@@ -1,6 +1,7 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
 It finds the server's kind (design D29), once, reads its model list as the server reports it
-(D31) and answers whether the server is up (D23)."""
+(D31), answers whether the server is up (D23), and sends a chat for its whole answer, recorded
+as a hash-only `model.call` entry in the caller's session (D19)."""
 
 import logging
 import math
@@ -212,9 +213,9 @@ class _Chat:
 
 class Gateway:
     """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) it is off:
-    models() raises model_unavailable (`off`) and ping() says no. `kind` is the server's kind,
-    or auto to find it on first need; `timeout` is design D20's limit; `concurrency` is to cap
-    this process's chat and embedding requests in flight."""
+    models() and complete() raise model_unavailable (`off`) and ping() says no. `kind` is the
+    server's kind, or auto to find it on first need; `timeout` is design D20's limit;
+    `concurrency` is to cap this process's chat and embedding requests in flight."""
 
     def __init__(
         self,
