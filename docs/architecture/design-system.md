@@ -254,6 +254,8 @@ Search fields sit in a flat tint with a hairline ring (`--field-inset-fill`, `--
 
 **The sign-up switch** is New Sign Ups in Settings, under Admin, Authentication. Where the server's own setting keeps sign-up off, an information row under the switch says so, as the switch can't change that.
 
+**The base models** come from the server in a dev build and can take minutes while a model loads. The new-model page opens without them, and its Base Model picker says "Loading…" until they arrive, then "No results found" where there are none. A list the server refuses shows its message as an error toast.
+
 **4CE's own states:**
 
 - **Working:** violet dots and the light pass.

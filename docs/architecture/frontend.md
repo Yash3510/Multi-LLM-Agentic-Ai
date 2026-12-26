@@ -1826,21 +1826,21 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 - `listBaseModels` sends `GET /api/models` ([the model list](api.md#the-model-list)) and answers each model as `{ id, name: id }`; the context length is shown nowhere.
 - With no model server, or one that can't be used, the list is empty and the screens say none were found. A refusal rejects with the server's message, as other server calls do; it is not an admin call, so it dispatches no `change`.
-- The list can take minutes to come while the model server loads, so the new-model page opens without it and its picker fills when it arrives.
+- The list can take minutes to come while the model server loads, so the new-model page opens without it: its picker says "Loading…" until the list arrives, and a refused list shows the server's message as an error toast.
 - A new automation starts on `4ce-tony` where that is listed, as in a demo build, and on the first listed model otherwise. A saved automation keeps its model.
 - A demo build doesn't change.
 - Still on stand-in data, beside the server's model names: the playground's answers, the access preview's models, the workspace's own models and the check that a new model's ID is free, and the usage and leaderboard rows, which show `4ce-tony` by its ID.
 
 **Acceptance tests:**
 
-- Vitest: `server.test.ts` (each model named by its ID; an unusable model server is an empty list; a refusal rejects); `source.test.ts` (a dev build takes the list from the server); `create-load.test.ts` (the new-model page doesn't wait for the list); `automations-view.test.ts` (a new automation takes the first listed model).
+- Vitest: `server.test.ts` (each model named by its ID; an unusable model server is an empty list; a refusal rejects); `source.test.ts` (a dev build takes the list from the server); `create-load.test.ts` (the new-model page's load doesn't wait for the list); `model-editor-view.test.ts` (the picker says the list is loading); `automations-view.test.ts` (a new automation takes the first listed model).
 - Playwright (`e2e/models.spec.ts`, against a real server with a stand-in model server that `e2e/server.ts` starts): the Base Model picker offers the chat model and not the embedding one.
 
 **Ledger:** nothing new; reading the list writes no entry. **Neutrality:** no sector terms.
 
-**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/components/` (`AutomationEditor.svelte` and its view test), `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `models.spec.ts`) and `apps/web/playwright.config.ts`.
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/components/` (`AutomationEditor.svelte`, `ModelEditor.svelte` and their view tests), `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `models.spec.ts`) and `apps/web/playwright.config.ts`.
 
-**Docs:** this page, the web data contract, web-screens.md, api.md and a work-log entry.
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md, `apps/web/README.md` and a work-log entry.
 
 **Out of scope:** showing whether the model server is reachable, its kind or a context length; the Connections page, which stays stand-in; the chat composer's label, which names a role and not a model.
 
