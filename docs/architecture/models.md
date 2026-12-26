@@ -23,7 +23,7 @@ How 4CE calls a model. The code is [`core/models`](../../core/models/README.md),
 | `FOURCE_MODEL_TIMEOUT_SECONDS` | 300 | The longest wait on the server, never a limit on a whole answer (1 to 3600) |
 | `FOURCE_MODEL_CONCURRENCY` | 4 | Chats and embedding batches in flight per 4CE process (1 to 64); the server sees the sum over every process |
 
-`just models` (`fource-server models`) shows the kind 4CE found and each served model with its context and what the server says it can do ([API](api.md#running-it)). `/api/health` reports `"models": "ok"`, `"unavailable"` or `"off"` after one GET of a model list (at most 3 s, never retried, never searching for the kind or waiting for a load), and never answers 503 because of it: a stopped model server leaves the rest of 4CE working. A server still loading its model, or one that refuses the key, shows as `unavailable`.
+`just models` (`fource-server models`) shows the kind 4CE found (none when an [empty list](#finding-the-servers-kind) leaves it unknown) and each served model with its context and what the server says it can do ([API](api.md#running-it)). `/api/health` reports `"models": "ok"`, `"unavailable"` or `"off"` after one GET of a model list (at most 3 s, never retried, never searching for the kind or waiting for a load), and never answers 503 because of it: a stopped model server leaves the rest of 4CE working. A server still loading its model, or one that refuses the key, shows as `unavailable`.
 
 ## Finding the server's kind
 
