@@ -3,6 +3,7 @@ import math
 import uuid
 from collections.abc import Callable
 
+import anyio
 import httpx
 import pytest
 
@@ -12,6 +13,7 @@ from fource.models import (
     EmbedRequest,
     Gateway,
     ModelFailed,
+    ModelTimeout,
     ModelUnsupported,
     ServerKind,
     Usage,
@@ -189,3 +191,68 @@ async def test_a_model_its_list_says_gives_no_embeddings_is_refused_before_sendi
         with pytest.raises(ModelUnsupported) as refused:
             await fake.gateway().embed(session, request, actor=ACTOR)
     assert (refused.value.reason, fake.batches) == ("no_embeddings", [])
+
+
+class Slow(Fake):
+    """A llama.cpp server that takes `delay` seconds over each batch, noting the most batches it
+    held at once."""
+
+    def __init__(self, delay: float) -> None:
+        super().__init__("llamacpp")
+        self.delay, self.held, self.most = delay, 0, 0
+
+    async def serve(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            self.held += 1
+            self.most = max(self.most, self.held)
+            await anyio.sleep(self.delay)
+            self.held -= 1
+        return self(request)
+
+    def limited(self, timeout: float, concurrency: int = 4) -> Gateway:
+        link = Link(BASE, transport=httpx.MockTransport(self.serve))
+        return Gateway(link, kind=self.kind, timeout=timeout, concurrency=concurrency)
+
+
+async def test_each_batch_has_the_time_limit_to_itself(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    request = EmbedRequest(model="embed-model", texts=TEXTS)
+    async with database.org_session(first) as session:  # three batches, 1.5 s in all
+        result = await Slow(0.5).limited(1.0).embed(session, request, actor=ACTOR)
+    assert len(result.vectors) == 70
+
+
+async def test_a_batch_later_than_the_limit_ends_the_call(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:2])
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelTimeout):
+            await Slow(5.0).limited(0.3).embed(session, request, actor=ACTOR)
+    assert await entries(database, first) == []
+
+
+async def test_a_batch_waits_for_a_free_request_and_the_wait_counts(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    slow = Slow(0.7)
+    gateway = slow.limited(1.0, concurrency=1)
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:1])
+    outcomes: list[str] = []
+
+    async def call() -> None:
+        async with database.org_session(first) as session:
+            try:
+                await gateway.embed(session, request, actor=ACTOR)
+                outcomes.append("ok")
+            except ModelTimeout:  # 0.7 s waiting and 0.7 s of its own
+                outcomes.append("timeout")
+
+    async with anyio.create_task_group() as tasks:
+        tasks.start_soon(call)
+        tasks.start_soon(call)
+    assert (sorted(outcomes), slow.most) == (["ok", "timeout"], 1)
