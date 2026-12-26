@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-19
+updated: 2026-12-26
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -13,7 +13,7 @@ tags: [4ce, architecture, frontend]
 
 Everything needed to build `apps/web`, the 4CE web UI and Pack Studio, independently of the backend work. **Pranay, the frontend owner, develops it.** The backend stream builds the server and the database on `4ce-core` at the same time. The two meet at one contract: the server's OpenAPI document.
 
-The web UI is not built yet; the backend contract below is. This page is the starting point and the working agreement.
+The web UI is built and on `4ce-core`, on stand-in data except where a screen is connected to the server ([what to build, in order](#what-to-build-in-order)). This page is the starting point and the working agreement.
 
 ## What is already decided
 
@@ -48,13 +48,13 @@ apps/web/
 └── tests/
 ```
 
-- **Naming:** Svelte components PascalCase (`SignOffPanel.svelte`), TypeScript modules camelCase (`trustView.ts`), folders kebab-case.
+- **Naming:** Svelte components PascalCase (`SignOffPanel.svelte`), TypeScript modules kebab-case (`trust-view.ts`), folders kebab-case.
 - **No industry words.** The [neutrality check](repository.md#checks) covers `apps/` too: labels such as "Asset" or "Application" come from the active pack's vocabulary, never from the code.
 - **No upstream code.** Components the team wrote in the earlier fork are rebuilt from their behaviour on the new tokens, not copied (ADR-0035 §14).
 
 ## The backend contract
 
-**Status: built (slice 1).** `GET /api/openapi.json` is the source of truth, and the types are generated from it with openapi-typescript at build time.
+**Status: built (slice 1).** `GET /api/openapi.json` is the source of truth. Its types are to be generated from it with openapi-typescript at build time (WP-UI-05, part 2, not built yet); until then `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
 
 **One origin.** The UI and the API are served from the same host; every API path starts with `/api`. In development, the Vite dev server proxies `/api` to the backend, so the browser still sees one origin.
 
@@ -62,12 +62,12 @@ apps/web/
 
 ### User roles and agent roles are different lists
 
-- **User roles** (who a person is): Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver. They come back in `roles` and decide what a person may do.
+- **User roles** (who a person is): Admin, Author, Reviewer, Viewer, Auditor, Pack Author, Pack Approver, Skill Approver. They come back in `roles` and decide what a person may do.
 - **Agent roles** (who did a step of a run): Planner, Reader, Analyst, Author, Challenger, Sign-off (ADR-0035 §5). They label the stage rail.
 
 ## Running the backend locally
 
-First-run setup, sign-up, sign-in, the session, sign-out and access roles come from the server in a dev build, so `npm run dev` needs it running:
+First-run setup, sign-up, sign-in, the session, sign-out, access roles and the sign-up switch come from the server in a dev build, so `npm run dev` needs it running:
 
 ```
 just setup                                     # once: Python, packages, git hooks, a .env with fresh secrets
@@ -80,7 +80,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### The browser tests' servers
 
-`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page, approval and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. The sign-up switch is tested there too, after setup, because turning sign-up off on the other server would close it under that project's tests. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
+`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page, approval, ended-session and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. The sign-up switch is tested there too, after setup, because turning sign-up off on the other server would close it under that project's tests. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
 
 The second server is test set-up only, with no app code, added on `wp/WP-UI-06-first-run-e2e` for Pranay (R3) to review.
 
@@ -1815,7 +1815,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
 
-- [ ] **Node 24 LTS** (ADR-0035 §1) in the README's setup and in CI. The README is done (2026-11-04). CI is not: `ci.yml` must add a Node 24 step and a Playwright browser install before `just check` passes there, and that change is for a human.
+- [x] **Node 24 LTS** (ADR-0035 §1) in the README's setup and in CI. The README is done (2026-11-04), and `ci.yml` sets up Node 24 and installs Playwright's Chromium before `just check` (2026-11-14 and 2026-11-15).
 - [x] **just recipes** for installing (`npm ci`), format, lint and types (prettier, eslint, svelte-check), unit tests (vitest) and browser tests (Playwright), all inside `just check`: `web-install`, `web-format`, `web-lint` (which also runs the design lint), `web-test` (which also runs the icon-generator and design-lint tests), `web-e2e` and `web-dev`. `just setup` runs `npm ci` (2026-11-04).
 - [x] **The repo check learns the frontend's naming:** PascalCase components and their `.test.ts` files, SvelteKit's route files, the web app's formatter config and message project, and colocated or `e2e/` tests are accepted by `tools/repo_check.py`, with tests (2026-11-04). Modules stay kebab-case, so there is no camelCase rule.
 - [ ] **The licence gate reads the npm SBOM:** generate it with `@cyclonedx/cyclonedx-npm` into `build/sbom/` and pass it to `tools/licence_gate.py`, which already checks any CycloneDX SBOM. ADR-0036 must be decided first.
