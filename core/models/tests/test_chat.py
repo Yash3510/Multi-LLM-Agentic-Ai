@@ -1,15 +1,31 @@
 import hashlib
 import json
+import logging
+import uuid
 
 import httpx
+import pytest
 
-from fource.models import ChatRequest, Gateway, Message, ServerKind, chat_inputs
+from fource.db import Database
+from fource.ledger import Entry, EntryType, read_entries
+from fource.models import (
+    ChatRequest,
+    Gateway,
+    Message,
+    ModelError,
+    ModelFailed,
+    ServerKind,
+    Usage,
+    chat_inputs,
+)
 from fource.models.link import Link
 
+pytestmark = pytest.mark.anyio
 BASE = "http://models.test:8080/v1"
 KEY = "model-key-value"
 PROMPT = "a private prompt"
 ANSWER = "A private answer."
+ACTOR = "user:0190a0b1-0000-7000-8000-00000000000a"
 REQUEST = ChatRequest(model="chat-model", messages=(Message("user", PROMPT),), max_tokens=64)
 
 
@@ -123,3 +139,60 @@ class Fake:
     def gateway(self, *, timeout: float = 5.0, concurrency: int = 4) -> Gateway:
         link = Link(BASE, api_key=KEY, transport=httpx.MockTransport(self), pause=0.01)
         return Gateway(link, kind=self.kind, timeout=timeout, concurrency=concurrency)
+
+
+async def entries(database: Database, org: uuid.UUID) -> list[Entry]:
+    async with database.org_session(org) as session:
+        return [entry async for entry in read_entries(session)]
+
+
+async def test_a_chat_is_recorded_with_hashes_only(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    database, first, _ = orgs
+    caplog.set_level(logging.INFO, logger="fource.models")
+    fake = Fake("llamacpp", answer("llamacpp", thinking="Let me see."))
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert (result.model, result.text, result.thinking) == ("chat-model", ANSWER, "Let me see.")
+    assert (result.finish_reason, result.usage, result.unapplied) == (
+        "stop",
+        Usage(12, 4, True),
+        (),
+    )
+    (entry,) = await entries(database, first)
+    assert (entry.type, entry.actor) == (EntryType.MODEL_CALL, ACTOR)
+    assert entry.inputs_sha256 == chat_inputs(REQUEST)
+    assert entry.outputs_sha256 == hashlib.sha256(ANSWER.encode()).hexdigest()  # no thinking
+    refs = dict(entry.refs)
+    assert refs.pop("duration_ms").isdigit()
+    assert refs == {
+        "operation": "chat",
+        "model": "chat-model",
+        "server_kind": "llamacpp",
+        "finish_reason": "stop",
+        "prompt_tokens": "12",
+        "completion_tokens": "4",
+        "usage": "reported",
+    }
+    shown = json.dumps(entry.to_dict()) + caplog.text
+    for private in (PROMPT, ANSWER, "Let me see", KEY, BASE, "models.test"):
+        assert private not in shown
+    assert "model call chat chat-model on llamacpp: ok in" in caplog.text
+
+
+async def test_a_failed_call_records_nothing_and_logs_only_its_class(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    database, first, _ = orgs
+    caplog.set_level(logging.DEBUG)
+    echo = httpx.Response(500, json={"error": {"message": f"failed on: {PROMPT}"}})
+    fake = Fake("llamacpp", echo)
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelFailed) as failed:
+            await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert await entries(database, first) == []
+    assert "model call chat chat-model on llamacpp: model_failed (failed) in" in caplog.text
+    error: ModelError = failed.value
+    for private in (PROMPT, KEY, BASE, "models.test"):
+        assert private not in caplog.text + error.message
