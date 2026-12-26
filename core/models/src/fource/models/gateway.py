@@ -1,9 +1,10 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
 It finds the server's kind (design D29), once, reads its model list as the server reports it
-(D31), answers whether the server is up (D23), and sends a chat for its whole answer or as it
-is written, within time limits and a cap on requests in flight (D20), with the model's thinking
-kept apart from it (D33), fails an answer the counts show was cut or shifted (D31) and records
-the rest as hash-only `model.call` entries in the caller's session (D19)."""
+(D31), answers whether the server is up (D23), sends a chat for its whole answer or as it is
+written and sends texts to be embedded, within time limits and a cap on requests in flight
+(D20). It keeps a model's thinking apart from its answer (D33), fails an answer the counts show
+was cut or shifted (D31), checks vectors and scales them to unit length (D36) and records each
+call that ends well as a hash-only `model.call` entry in the caller's session (D19)."""
 
 import logging
 import math
@@ -39,6 +40,8 @@ from fource.models.streams import Ending, Piece, Reply, ThinkSplitter, parse_obj
 from fource.models.types import (
     ChatRequest,
     ChatResult,
+    EmbedRequest,
+    EmbedResult,
     FinishReason,
     ModelInfo,
     ServerKind,
@@ -48,6 +51,7 @@ from fource.models.types import (
 
 PING_SECONDS = 3.0
 LIST_SECONDS = 60.0
+EMBED_BATCH = 32
 _log = logging.getLogger("fource.models")
 
 
@@ -123,6 +127,14 @@ def chat_inputs(request: ChatRequest) -> str:
     settings = {name: value for name, value in named.items() if value is not None}
     form = {"model": request.model, "messages": messages, **settings}
     return sha256_hex(canonical({**form, "allow_thinking": request.allow_thinking}))
+
+
+def embed_inputs(request: EmbedRequest) -> str:
+    return sha256_hex(canonical({"model": request.model, "texts": list(request.texts)}))
+
+
+def vectors_sha256(vectors: Sequence[Sequence[float]]) -> str:
+    return sha256_hex(canonical({"vectors": [list(vector) for vector in vectors]}))
 
 
 def _text_bytes(request: ChatRequest) -> int:
@@ -303,11 +315,27 @@ class ChatStream:
         return chunk
 
 
+def _checked(vectors: list[tuple[float, ...]], info: ModelInfo) -> tuple[tuple[float, ...], ...]:
+    """The vectors of one call, all of one length (the list's, when it gives one), none all
+    zero, each scaled to unit length (design D36). Nothing is kept across calls."""
+    lengths = {len(vector) for vector in vectors}
+    expected = {info.embedding_length} if info.embedding_length is not None else lengths
+    if len(lengths) != 1 or lengths != expected or 0 in lengths:
+        raise ModelFailed("unreadable")
+    unit: list[tuple[float, ...]] = []
+    for vector in vectors:
+        norm = math.sqrt(math.fsum(value * value for value in vector))
+        if norm == 0 or not math.isfinite(norm):
+            raise ModelFailed("unreadable")
+        unit.append(tuple(value / norm for value in vector))
+    return tuple(unit)
+
+
 class Gateway:
     """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) it is off:
-    models(), complete() and stream() raise model_unavailable (`off`) and ping() says no.
-    `kind` is the server's kind, or auto to find it on first need; `timeout` is design D20's
-    limit; `concurrency` caps this process's chats in flight."""
+    models(), complete(), stream() and embed() raise model_unavailable (`off`) and ping() says
+    no. `kind` is the server's kind, or auto to find it on first need; `timeout` is design D20's
+    limit; `concurrency` caps this process's chats and embedding batches in flight."""
 
     def __init__(
         self,
@@ -501,6 +529,67 @@ class Gateway:
             refs={"operation": "chat.stream", "model": request.model, **chat.refs()},
         )
         _logged("chat.stream", request.model, chat.kind, "ok", started)
+
+    async def _embed(
+        self, request: EmbedRequest
+    ) -> tuple[tuple[tuple[float, ...], ...], Usage, ServerKind]:
+        deadline = anyio.current_time() + self._timeout
+        with _within(self._timeout):
+            server = await self._ready(deadline)
+            info = await self._info(server, request.model, deadline)
+        if info.embedding is False:
+            raise ModelUnsupported("no_embeddings")
+        vectors: list[tuple[float, ...]] = []
+        counts: list[int | None] = []
+        for start in range(0, len(request.texts), EMBED_BATCH):
+            batch = request.texts[start : start + EMBED_BATCH]
+            deadline = anyio.current_time() + self._timeout
+            with _within(self._timeout):
+                async with self._limit:
+                    try:
+                        found, prompt = await server.embed(request.model, batch, deadline=deadline)
+                    except ModelUnsupported as error:
+                        raise await self._not_found(
+                            server, request.model, error, deadline
+                        ) from None
+            vectors.extend(found)
+            counts.append(prompt)
+        if all(counts):  # zero or missing counts are no report (design D34)
+            usage = Usage(sum(count or 0 for count in counts), 0, True)
+        else:
+            usage = Usage(
+                _estimate(sum(len(text.encode("utf-8")) for text in request.texts)), 0, False
+            )
+        return _checked(vectors, info), usage, server.kind
+
+    async def embed(
+        self, session: AsyncSession, request: EmbedRequest, *, actor: str
+    ) -> EmbedResult:
+        """Unit-length vectors for the texts, in their order, in batches of 32. Recorded in
+        `session`, which the caller commits."""
+        started = time.monotonic()
+        try:
+            vectors, usage, kind = await self._embed(request)
+        except ModelError as error:
+            _logged("embed", request.model, self.kind, _outcome(error), started)
+            raise
+        await _record(
+            session,
+            actor=actor,
+            inputs=embed_inputs(request),
+            outputs=vectors_sha256(vectors),
+            started=started,
+            refs={
+                "operation": "embed",
+                "model": request.model,
+                "server_kind": kind,
+                "inputs": str(len(request.texts)),
+                "prompt_tokens": str(usage.prompt_tokens),
+                "usage": "reported" if usage.reported else "estimated",
+            },
+        )
+        _logged("embed", request.model, kind, "ok", started)
+        return EmbedResult(request.model, vectors, usage)
 
     async def close(self) -> None:
         if self._link is not None:

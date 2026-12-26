@@ -9,7 +9,15 @@ from fource.models.errors import (
     ModelUnsupported,
     Reason,
 )
-from fource.models.gateway import ChatStream, Gateway, ModelServer, chat_inputs, open_gateway
+from fource.models.gateway import (
+    ChatStream,
+    Gateway,
+    ModelServer,
+    chat_inputs,
+    embed_inputs,
+    open_gateway,
+    vectors_sha256,
+)
 from fource.models.types import (
     ChatRequest,
     ChatResult,
@@ -50,6 +58,8 @@ __all__ = [
     "StreamChunk",
     "Usage",
     "chat_inputs",
+    "embed_inputs",
     "looks_like_a_path",
     "open_gateway",
+    "vectors_sha256",
 ]
