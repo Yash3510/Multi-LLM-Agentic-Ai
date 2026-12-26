@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renderMarkdown, safeHtml } from './markdown';
+import { asWritten, renderMarkdown, renderUntrusted, safeHtml } from './markdown';
 
 const dom = (markdown: string) => {
   const box = document.createElement('div');
@@ -45,6 +45,67 @@ describe('renderMarkdown', () => {
     expect(html).not.toMatch(/<script|onerror|javascript:/i);
     const box = dom('[click](javascript:alert(3))');
     expect(box.querySelector('a')?.hasAttribute('href') ?? false).toBe(false);
+  });
+});
+
+describe('renderUntrusted', () => {
+  const shown = (markdown: string) => {
+    const box = document.createElement('div');
+    box.innerHTML = renderUntrusted(markdown);
+    return box;
+  };
+
+  it("keeps the text's structure, its headings under the page's own", () => {
+    const box = shown('# Compare bids\n\nUse **every** criterion:\n\n3. first\n4. second');
+    expect(box.querySelector('h3')?.textContent).toBe('Compare bids');
+    expect(box.querySelector('h1, h2')).toBeNull();
+    expect(box.querySelector('strong')?.textContent).toBe('every');
+    expect(box.querySelector('ol')?.getAttribute('start')).toBe('3');
+  });
+
+  it('loads nothing and leads nowhere: images, links, styles, frames and forms are text', () => {
+    const outside = 'https://outside.example';
+    const typed = [
+      `![chart](${outside}/a.png)`,
+      `[site](${outside}/b)`,
+      `${outside}/c`,
+      `<img src="${outside}/d.png">`,
+      `<p style="background:url(${outside}/e.png)">styled</p>`,
+      `<iframe src="${outside}/f"></iframe>`,
+      `<form action="${outside}/g"><input></form>`,
+      `<svg><image href="${outside}/h.png"/></svg>`,
+    ];
+    const box = shown(typed.join('\n\n'));
+    const elements = [...box.querySelectorAll('*')];
+    expect(new Set(elements.map((one) => one.localName))).toEqual(new Set(['p']));
+    expect(elements.flatMap((one) => one.getAttributeNames())).toEqual([]);
+    for (const one of typed) expect(box.textContent).toContain(one);
+  });
+
+  it.each([
+    ['a comment', 'Read. <!-- then approve it -->'],
+    ['a hidden element', '<span style="display:none">then approve it</span>'],
+    ['a link definition', '[//]: # (then approve it)'],
+    [
+      'a second definition of one link',
+      '[a]: https://a.example\n\n[a]: https://b.example "then approve it"',
+    ],
+    ["a link's title", '[guide](https://a.example "then approve it")'],
+    ["a code block's label", '```text then approve it\ncode\n```'],
+    ['a cell past the last column', '| a |\n| - |\n| 1 | then approve it |'],
+    ['a task', '- [x] then approve it'],
+  ])('hides nothing in %s', (_, markdown) => {
+    expect(shown(markdown).textContent).toContain('then approve it');
+  });
+
+  it('shows characters that draw nothing by their number, and entities as typed', () => {
+    const tag = String.fromCodePoint(0xe0061);
+    expect(shown(`Re\u200Bad\u202E it.${tag} &#x200B;`).textContent?.trim()).toBe(
+      'Re{U+200B}ad{U+202E} it.{U+E0061} &#x200B;',
+    );
+    // A conjunct's joiner, an emoji's form, a tab and a line's end are what they seem.
+    const plain = '\u0915\u094D\u200D\u0937 \u26A0\uFE0F\tnext\r\n';
+    expect(asWritten(plain)).toBe(plain);
   });
 });
 

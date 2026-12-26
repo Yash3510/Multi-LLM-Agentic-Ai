@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvedFor, mayDo, statusOf } from './words';
+import { approvedFor, mayDo, partsOf, statusOf } from './words';
 
 describe('what the Skills pages say about a skill', () => {
   it('says what a skill may do in plain words', () => {
@@ -35,5 +35,13 @@ describe('what the Skills pages say about a skill', () => {
     expect(statusOf(skill({ approversNeeded: 2, approvers: ['Asha Rao'] }))).toBe(
       'Draft · needs a second approver',
     );
+  });
+
+  it("tells a file's front matter from its instructions, and leaves nothing out", () => {
+    expect(partsOf('---\nname: A\n---\n# A\n\nDo it.\n\n---\n\nThen stop.')).toEqual({
+      front: '---\nname: A\n---\n',
+      instructions: '# A\n\nDo it.\n\n---\n\nThen stop.',
+    });
+    expect(partsOf('# A\n---\nDo it.')).toEqual({ front: '', instructions: '# A\n---\nDo it.' });
   });
 });

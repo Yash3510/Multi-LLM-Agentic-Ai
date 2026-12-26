@@ -1541,6 +1541,7 @@ describe('fake installed skills', () => {
     const detail = await source.getInstalledSkill('reference-lookup');
     expect(detail?.instructions).toContain('# Look up reference data');
     expect(detail?.files.map((one) => one.path)).toEqual(['SKILL.md', 'scripts/lookup.py']);
+    expect(detail?.files[1]).toMatchObject({ size: 86, text: expect.stringContaining('print(') });
     expect(detail?.findings).toEqual([
       { level: 'flag', file: 'scripts/lookup.py', text: 'Runs a script.' },
       { level: 'flag', file: 'SKILL.md', text: 'Reaches data.example.org over the network.' },
