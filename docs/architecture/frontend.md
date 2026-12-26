@@ -20,11 +20,11 @@ The web UI is built and on `4ce-core`, on stand-in data except where a screen is
 | Record                                                         | Decides                                                                                                                                                                                                                                        | Status                                                                             |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | [ADR-0035](../adr/0035-frontend-foundations.md)                | Stack and exact versions, static serving from the server, live updates, the fake API until the backend lands, roles and labels, devices, languages, theme, accessibility, no glass, icons, quality gates, clean room                           | proposed; accepted by the frontend owner; R1 to accept §2 (serving) and §5 (roles) |
-| [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) | How the licence gate treats MPL-2.0 build and test tools (lightningcss, axe-core) and permissive licences Appendix A doesn't name                                                                                                              | proposed; R4 to accept before `apps/web` lands on `4ce-core`                       |
+| [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) | How the licence gate treats MPL-2.0 build and test tools (lightningcss, axe-core) and permissive licences Appendix A doesn't name                                                                                                              | proposed; R4 to accept; the npm side of the licence gate waits on it                       |
 | [ADR-0041](../adr/0041-exact-match-look.md)                    | The look matches the running 4CE app, measured; its amendment sets premium base components (the running app's Phosphor icons, hairline depth, soft focus glow). Supersedes ADR-0035's theme, colour values, no-glass rule and design-lint part | proposed; accepted by the frontend owner; R1 to accept                             |
 | [Design system](design-system.md)                              | Tokens, type, spacing, depth, motion, states, numbers, keyboard, tables, print, icons                                                                                                                                                          | planned                                                                            |
 
-Frontend work can proceed against these now. The parts R1 and R4 decide take effect when `apps/web` is merged into `4ce-core`.
+Frontend work can proceed against these now. `apps/web` is on `4ce-core`; the parts R1 and R4 decide still wait to be accepted.
 
 A polish pass on `wp/WP-F-10-polish` departs from the exact-match finish on purpose: softer, rounder corners through new radius tokens, full-pill buttons and search fields, and a flat finish with no added depth ([log](../log/2026/11/2026-11-11-wp-wp-f-10-polish.md)).
 
@@ -1812,6 +1812,8 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 **Depends on:** WP-UI-15, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
+
+`apps/web` landed through PR #5; the unticked items are what is left.
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
 
