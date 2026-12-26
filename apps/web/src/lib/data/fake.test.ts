@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
-import type { CollectionView, DataSource, Notice, RunEvent } from './types';
+import type { CollectionView, DataSource, Notice, RunEvent, SkillInstallStep } from './types';
 
 const collect = async <T>(events: AsyncIterable<T>) => {
   const seen: T[] = [];
@@ -1524,7 +1524,10 @@ describe('fake installed skills', () => {
         approversNeeded: 1,
       },
     ]);
+    expect(skills.map((one) => one.permissions.documents)).toEqual([true, true, false, false]);
     expect(skills[2].permissions).toEqual({
+      documents: false,
+      tools: [],
       packs: [],
       scripts: ['scripts/lookup.py'],
       network: ['data.example.org'],
@@ -1656,6 +1659,136 @@ describe('fake installed skills', () => {
       'reference-lookup',
     );
     expect(await source.getInstalledSkill('reference-lookup')).toBeUndefined();
+  });
+
+  // A skill's folder, as the browser hands it over once it's chosen.
+  const folder = (more: Record<string, string> = {}, asks = 'collections: read') =>
+    Object.entries({
+      'SKILL.md': `---\nname: compare-bids\ndescription: A table of bids.\nversion: 1.0.0\nlicense: MIT\n${asks}\n---\n\nCompare each bid.\n`,
+      ...more,
+    }).map(([path, text]) => {
+      const file = new File([text], path);
+      Object.defineProperty(file, 'webkitRelativePath', { value: `compare-bids/${path}` });
+      return file;
+    });
+  // The steps an install finishes, and why the next one was refused, if it was.
+  const install = async (source: DataSource, files: File[]) => {
+    const steps: SkillInstallStep[] = [];
+    try {
+      for await (const step of source.installSkill(files)) steps.push(step);
+    } catch (error) {
+      return { steps, refused: error instanceof Error ? error.message : String(error) };
+    }
+    return { steps };
+  };
+
+  it('installs a skill as a draft, one step at a time, writing skill.install', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const files = folder(
+      { 'scripts/table.py': 'print(1)\n', 'tests/gaps.md': 'Every gap is flagged.\n' },
+      'collections: read\ntools: sheets.read\npacks: core',
+    );
+    const { steps, refused } = await install(source, files);
+    expect(refused).toBeUndefined();
+    const findings = [{ level: 'flag', file: 'scripts/table.py', text: 'Runs a script.' }];
+    expect(steps).toEqual([
+      { step: 'validate', name: 'compare-bids', version: '1.0.0', files: 3 },
+      { step: 'scan', findings },
+      {
+        step: 'permissions',
+        permissions: {
+          documents: true,
+          tools: ['sheets.read'],
+          packs: [{ id: 'core', title: 'Core', tier: 1 }],
+          scripts: ['scripts/table.py'],
+          network: [],
+        },
+      },
+      { step: 'dependencies' },
+      {
+        step: 'draft',
+        skill: expect.objectContaining({
+          id: 'compare-bids',
+          source: 'third-party',
+          status: 'draft',
+          approversNeeded: 2,
+          approvers: [],
+          installedBy: 'Asha Rao',
+        }),
+        ledger: expect.any(Number),
+      },
+    ]);
+    const detail = await source.getInstalledSkill('compare-bids');
+    expect(detail).toMatchObject({ findings, tests: [{ name: 'tests/gaps.md' }] });
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      type: 'skill.install',
+      group: 'skills',
+      refs: { skill: 'compare-bids', version: '1.0.0' },
+      outputs: detail?.skill.hash,
+    });
+    expect((await source.listInstalledSkills()).map((one) => one.id)).toEqual([
+      'cite-sources',
+      'summarise-document',
+      'compare-bids',
+      'reference-lookup',
+      'weekly-summary',
+    ]);
+  });
+
+  it.each([
+    ['no SKILL.md', [], [new File(['a'], 'a.md')], 'There is no SKILL.md at the top of the skill.'],
+    [
+      'a password in its files',
+      ['validate'],
+      folder({ 'scripts/a.py': `password = "${'x'.repeat(12)}"` }),
+      'scripts/a.py holds what looks like a key or a password.',
+    ],
+    [
+      'a pack that is not installed',
+      ['validate', 'scan'],
+      folder({}, 'packs: missing'),
+      "compare-bids needs the pack missing, which isn't installed.",
+    ],
+    [
+      'packages it does not bring',
+      ['validate', 'scan', 'permissions'],
+      folder({ 'requirements.txt': 'tables==1.0\n' }),
+      "requirements.txt names packages the skill doesn't bring with it.",
+    ],
+  ])('refuses a skill with %s at the step that finds it, and keeps nothing', async (...given) => {
+    const [, done, files, reason] = given;
+    const source = createFakeSource({ pace: 0 });
+    const before = (await source.listLedger()).entries.length;
+    const { steps, refused } = await install(source, files);
+    expect(steps.map((one) => one.step)).toEqual(done);
+    expect(refused).toBe(reason);
+    expect(await source.listInstalledSkills()).toHaveLength(4);
+    expect((await source.listLedger()).entries).toHaveLength(before);
+  });
+
+  it('installs a skill once, and for an Admin or a Skill Approver only', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await install(source, folder());
+    expect(await install(source, folder())).toEqual({
+      steps: [],
+      refused: 'compare-bids is already installed.',
+    });
+    await source.uninstallSkill('compare-bids');
+    const other = await source.signIn('ravi@example.test', 'demo-only-1');
+    expect(await install(source, folder())).toEqual({
+      steps: [],
+      refused: 'Installing a skill needs the Admin or Skill Approver role.',
+    });
+    await source.setAccessRoles(other.id, ['skill-approver']);
+    expect((await install(source, folder())).steps).toHaveLength(5);
+  });
+
+  it('keeps nothing of an install left before its last step', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const leaving = new AbortController();
+    for await (const { step } of source.installSkill(folder(), leaving.signal))
+      if (step === 'dependencies') leaving.abort();
+    expect(await source.getInstalledSkill('compare-bids')).toBeUndefined();
   });
 });
 

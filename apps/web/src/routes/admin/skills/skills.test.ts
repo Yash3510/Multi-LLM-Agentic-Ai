@@ -16,14 +16,21 @@ describe('the Skills page', () => {
     );
     expect(rows).toEqual([
       ['Skill', 'Source', 'Version', 'Status', 'Approved for', 'What it may do'],
-      ['cite-sources', 'Built-in', '1.0.0', 'Approved', 'The organisation', 'Instructions only'],
+      [
+        'cite-sources',
+        'Built-in',
+        '1.0.0',
+        'Approved',
+        'The organisation',
+        'Reads documents its user can open',
+      ],
       [
         'summarise-document',
         'Built-in',
         '1.0.0',
         'Approved',
         'The organisation',
-        'Instructions only',
+        'Reads documents its user can open',
       ],
       [
         'reference-lookup',

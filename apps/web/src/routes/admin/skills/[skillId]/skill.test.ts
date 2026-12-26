@@ -44,6 +44,13 @@ describe("a skill's page", () => {
     expect(scan.textContent).toContain('Reaches data.example.org over the network.');
   });
 
+  it('shows a finding as written, as it may quote the skill', async () => {
+    const quoted = { level: 'flag' as const, file: 'SKILL.md', text: 'It says “do\u202E it”.' };
+    const { findByRole } = page(Promise.resolve({ ...(await detail()), findings: [quoted] }));
+    const scan = await findByRole('region', { name: 'What the scan found' });
+    expect(scan.textContent).toContain('It says “do{U+202E} it”.');
+  });
+
   it('shows its instructions as text with their front matter, or the file as written', async () => {
     const found = await detail();
     const instructions = `${found.instructions}\n<img src="https://outside.example/a.png">\n`;
@@ -61,7 +68,11 @@ describe("a skill's page", () => {
     const { findByRole, getByRole } = page(
       Promise.resolve({
         ...found,
-        tests: [...found.tests, { name: 'Refuses an unknown name', passed: false }],
+        tests: [
+          ...found.tests,
+          { name: 'Refuses an unknown name', passed: false },
+          { name: 'tests/gaps.md' },
+        ],
         ledger: [
           { seq: 1043, type: 'skill.approve', at: new Date().toISOString(), actor: 'Asha Rao' },
         ],
@@ -80,6 +91,9 @@ describe("a skill's page", () => {
     expect(
       within(tests).getByRole('row', { name: /^Refuses an unknown name/ }).textContent,
     ).toContain('Failed');
+    expect(within(tests).getByRole('row', { name: /^tests\/gaps\.md/ }).textContent).toContain(
+      'Not run',
+    );
     expect((await open('Versions')).textContent).toContain(formatHashFull(found.versions[0].hash));
     const entry = within(await open('Ledger')).getByRole('link', { name: '1043' });
     expect(entry.getAttribute('href')).toBe('/ledger?at=1043');

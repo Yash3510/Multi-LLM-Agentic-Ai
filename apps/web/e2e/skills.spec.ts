@@ -36,7 +36,9 @@ test('an Admin opens Skills from the admin strip and sees what each skill may do
   const draft = page.getByRole('row', { name: /^reference-lookup/ });
   for (const part of ['Third-party', 'Draft · needs two approvers', 'Reaches data.example.org'])
     await expect(draft).toContainText(part);
-  await expect(page.getByRole('row', { name: /^cite-sources/ })).toContainText('Instructions only');
+  await expect(page.getByRole('row', { name: /^cite-sources/ })).toContainText(
+    'Reads documents its user can open',
+  );
 });
 
 test('a draft can be read in full: its flags, its files and its instructions as written', async ({

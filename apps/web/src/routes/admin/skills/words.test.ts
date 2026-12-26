@@ -3,15 +3,22 @@ import { approvedFor, mayDo, partsOf, statusOf } from './words';
 
 describe('what the Skills pages say about a skill', () => {
   it('says what a skill may do in plain words', () => {
-    expect(mayDo({ packs: [], scripts: [], network: [] })).toBe('Instructions only');
+    const nothing = { documents: false, tools: [], packs: [], scripts: [], network: [] };
+    expect(mayDo(nothing)).toBe('Instructions only');
     expect(
       mayDo({
+        documents: true,
+        tools: ['sheets.read', 'deliver.xlsx'],
         packs: [{ id: 'core', title: 'Core', tier: 1 }],
         scripts: ['scripts/a.py', 'scripts/b.py'],
         network: ['data.example.org', 'files.example.org'],
       }),
-    ).toBe('Needs Core (tier 1) · Runs 2 scripts · Reaches data.example.org, files.example.org');
-    expect(mayDo({ packs: [], scripts: ['scripts/a.py'], network: [] })).toBe('Runs a script');
+    ).toBe(
+      'Needs Core (tier 1) · Reads documents its user can open · Uses the tools sheets.read, deliver.xlsx · Runs 2 scripts · Reaches data.example.org, files.example.org',
+    );
+    expect(mayDo({ ...nothing, tools: ['sheets.read'], scripts: ['scripts/a.py'] })).toBe(
+      'Uses the tool sheets.read · Runs a script',
+    );
   });
 
   it('names whom a skill is approved for, or a dash before anyone has', () => {
