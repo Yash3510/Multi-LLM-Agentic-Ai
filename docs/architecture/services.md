@@ -65,7 +65,7 @@ clamd takes a file over TCP and says whether it matches a signature. 4CE speaks 
 
 `deploy/third-party/<image name>/` holds each service's `LICENSE` and `NOTICE` (from upstream, at the exact commit; ClamAV's differ, below), `VERSION` (the image in use, then the upstream version) and `SOURCE` (the upstream tag, commit and source archive). `just licences` fails when a service has no image name, when an image has no complete folder, when `VERSION` doesn't name the image in use, when a pulled image isn't pinned by digest, when a built image's build file records no `ARG <NAME>_COMMIT=` or its `SOURCE` doesn't record that commit, or when a folder belongs to no service.
 
-**ClamAV's folder** is `clamav-debian/`. Its `LICENSE` is the GPL version 2 as the Free Software Foundation publishes it and its `NOTICE` is 4CE's own: neither was taken from ClamAV's source, so comparing `LICENSE` with the tag's `COPYING.txt` is still to do. The licences of the libraries ClamAV bundles (its `COPYING/` folder) are not in the folder.
+**ClamAV's folder** is `clamav-debian/`. Its `LICENSE` is the GPL version 2 as the Free Software Foundation publishes it and its `NOTICE` is 4CE's own: neither was taken from ClamAV's source, so comparing `LICENSE` with the tag's `COPYING.txt`, and the `NOTICE`'s copyright line, which names Cisco without years, with the source's own notices, is still to do. The licences of the libraries ClamAV bundles (its `COPYING/` folder) are not in the folder.
 
 ## Measured
 
