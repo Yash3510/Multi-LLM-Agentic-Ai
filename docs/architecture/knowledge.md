@@ -30,7 +30,7 @@ All three belong to one organisation and are under its [row-level security](data
 
 | Table | One row is | Holds |
 | --- | --- | --- |
-| `collections` | a named set of documents | name (1 row per name in an organisation), description, owner (its creator), classification (`INTERNAL` unless set) |
+| `collections` | a named set of documents | name (unique in its organisation), description, owner (its creator), classification (`INTERNAL` unless set) |
 | `documents` | one file in a collection | the stored file, its kind and SHA-256, its own classification (optional), state and why it failed, the scan's result, the reader and its version, page counts, the OCR model, the text's SHA-256, its job, who added and removed it and when |
 | `document_pages` | one page of a document as read | number, size, source, text, and the text in positioned blocks (JSON), which chunking and provenance need |
 
