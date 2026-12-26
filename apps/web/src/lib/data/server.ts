@@ -406,7 +406,7 @@ function onTheName(error: unknown): unknown {
 
 export function serverKnowledge(): Pick<
   DataSource,
-  'listCollections' | 'watchCollections' | 'createCollection' | 'watchCollection'
+  'listCollections' | 'watchCollections' | 'createCollection' | 'watchCollection' | 'uploadDocument'
 > {
   return {
     listCollections: readCollections,
@@ -428,6 +428,17 @@ export function serverKnowledge(): Pick<
         yield view;
         if (!view) return;
       }
+    },
+    async uploadDocument(id, file) {
+      // The file itself is the body, so the server can refuse it before reading it all.
+      const path = `/api/collections/${encodeURIComponent(id)}/documents`;
+      const response = await sendSignedIn(`${path}?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': csrfToken() },
+        body: file,
+      });
+      const sent: { document: ServerDocument; duplicate: boolean } = await response.json();
+      return { document: collectionDocument(sent.document), duplicate: sent.duplicate };
     },
   };
 }
