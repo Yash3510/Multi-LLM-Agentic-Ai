@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import uuid
 from collections.abc import Callable
@@ -256,3 +257,56 @@ async def test_a_batch_waits_for_a_free_request_and_the_wait_counts(
         tasks.start_soon(call)
         tasks.start_soon(call)
     assert (sorted(outcomes), slow.most) == (["ok", "timeout"], 1)
+
+
+async def test_one_batch_without_a_count_leaves_the_whole_call_estimated(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    counted, silent = Fake("llamacpp"), Fake("llamacpp", counts=False)
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        last = request.method == "POST" and len(json.loads(request.read())["input"]) < 32
+        return (silent if last else counted)(request)
+
+    link = Link(BASE, transport=httpx.MockTransport(serve))
+    request = EmbedRequest(model="embed-model", texts=TEXTS)
+    async with database.org_session(first) as session:
+        result = await Gateway(link, kind="llamacpp").embed(session, request, actor=ACTOR)
+    size = sum(len(text.encode()) for text in TEXTS)
+    assert result.usage == Usage(math.ceil(size / 4), 0, False)
+
+
+async def test_a_404_for_a_model_still_listed_is_a_failed_call(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("lmstudio")
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        return fake(request) if request.method == "GET" else httpx.Response(404, text="oops")
+
+    link = Link(BASE, transport=httpx.MockTransport(serve))
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:1])
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelFailed) as refused:
+            await Gateway(link, kind="lmstudio").embed(session, request, actor=ACTOR)
+    assert refused.value.reason == "failed"
+
+
+async def test_each_call_writes_one_line_without_a_text(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
+) -> None:
+    database, first, _ = orgs
+    caplog.set_level(logging.INFO, logger="fource.models")
+    request = EmbedRequest(model="embed-model", texts=TEXTS[:2])
+    async with database.org_session(first) as session:
+        await Fake("llamacpp").gateway().embed(session, request, actor=ACTOR)
+        with pytest.raises(ModelFailed):
+            await Fake("llamacpp", zero).gateway().embed(session, request, actor=ACTOR)
+    ok, failed = [r.getMessage() for r in caplog.records if r.name == "fource.models"]
+    assert ok.startswith("model call embed embed-model on llamacpp: ok in ")
+    assert failed.startswith(
+        "model call embed embed-model on llamacpp: model_failed (unreadable) in "
+    )
+    assert "private" not in caplog.text
