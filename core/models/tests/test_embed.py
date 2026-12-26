@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import math
@@ -107,6 +108,14 @@ class Fake:
 async def entries(database: Database, org: uuid.UUID) -> list[Entry]:
     async with database.org_session(org) as session:
         return [entry async for entry in read_entries(session)]
+
+
+def test_the_hashes_are_of_the_request_and_the_vectors_in_canonical_json() -> None:
+    request = EmbedRequest(model="embed-model", texts=("caf\u00e9", "two"))
+    inputs = '{"model":"embed-model","texts":["caf\u00e9","two"]}'.encode()
+    assert embed_inputs(request) == hashlib.sha256(inputs).hexdigest()
+    outputs = b'{"vectors":[[0.6,0.8],[0.0,1.0]]}'
+    assert vectors_sha256(((0.6, 0.8), (0.0, 1.0))) == hashlib.sha256(outputs).hexdigest()
 
 
 @pytest.mark.parametrize("kind", ["llamacpp", "ollama"])
