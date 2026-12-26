@@ -1,7 +1,7 @@
 <script lang="ts">
   // The leaderboard (admin look §13b, F95 to F108): every model with its Elo rating, wins and
   // losses (shares on hover), sortable and searchable; a row opens the model's details.
-  import type { DataSource } from '$lib/data';
+  import type { DataSource, WorkspaceItem } from '$lib/data';
   import { baseModelsFrom } from '$lib/ui/base-models';
   import {
     type BoardColumn,
@@ -29,9 +29,15 @@
   let open = $state<BoardRow>();
 
   async function load() {
-    const [models, entries] = await Promise.all([baseModelsFrom(source), source.leaderboard()]);
-    rows = leaderboardRows(models, entries);
-    oncount?.(rows.length);
+    const listing = baseModelsFrom(source);
+    const entries = await source.leaderboard();
+    const show = (models: WorkspaceItem[]) => {
+      rows = leaderboardRows(models, entries);
+      oncount?.(rows.length);
+    };
+    // The list can take minutes while a model loads: the rated models show first, by their IDs.
+    if (entries.length) show([]);
+    show(await listing);
   }
   void load();
 
@@ -124,6 +130,8 @@
       <Icon name="info" size={12} /> The evaluation leaderboard is based on the Elo rating system and
       is updated in real-time.
     </p>
+  {:else}
+    <p class="empty">Loading…</p>
   {/if}
 </div>
 

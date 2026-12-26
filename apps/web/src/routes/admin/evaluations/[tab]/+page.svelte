@@ -13,12 +13,13 @@
   let models = $state<number>();
   let feedback = $state<number>();
 
-  void Promise.all([baseModelsFrom(source), source.leaderboard(), source.listFeedback()]).then(
-    ([all, entries, records]) => {
-      models = leaderboardRows(all, entries).length;
-      feedback = records.length;
-    },
-  );
+  // Neither count waits for the model list, which can take minutes while a model loads.
+  const listing = baseModelsFrom(source);
+  void source.leaderboard().then(async (entries) => {
+    if (entries.length) models = leaderboardRows([], entries).length;
+    models = leaderboardRows(await listing, entries).length;
+  });
+  void source.listFeedback().then((records) => (feedback = records.length));
 </script>
 
 <AdminSection
