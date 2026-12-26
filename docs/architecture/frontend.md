@@ -1848,7 +1848,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 ### WP-UI-09, part 7: collections and uploads from the server
 
-**Planned** on `wp/WP-UI-09-collections-on-server`, stacked on [part 6](#wp-ui-09-part-6-the-base-models-from-the-server), with the upload branch of the server's ingest (`wp/WP-KN-01-upload`) merged in. For the frontend owner, Pranay (R3), to review.
+**Built** on `wp/WP-UI-09-collections-on-server`, with no pull request, stacked on [part 6](#wp-ui-09-part-6-the-base-models-from-the-server), with the upload branch of the server's ingest (`wp/WP-KN-01-upload`) merged in. The owner of the backend stream built it at his direction (2026-12-26), for the frontend owner, Pranay (R3), to review.
 
 **Goal:** a dev build keeps real collections and real files: it lists, creates, views and uploads on the [server](knowledge.md).
 
@@ -1858,6 +1858,8 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - The server has no stream route, so a watch reads again every 2 seconds, gives only what changed, and stops when its signal aborts. A collection it doesn't have, or an address that isn't an id, is `undefined`, once. A read that fails ends the watch.
 - A name already taken, or a name the server can't use, is a `FieldError` on `name`. An upload sends the file itself as the body; a type, size or permission refusal rejects with the server's message, which the file card shows.
 - A collection call refused because the session ended or the account waits for approval dispatches `change`, as the admin calls do.
+- `listCollections` takes a load function's `fetch`, as `currentUser` does; the model editor's load passes its own.
+- The dev proxy (`vite.config.ts`) keeps the answer to an upload the server refuses before reading it: it keeps the browser's `keep-alive` towards the server, and reads and drops the rest of the body. Without that, a file over the cap showed "Can't reach the 4CE server".
 - `IngestState` gains `parsed`, labelled "Parsed": the server has read the document, and nothing indexes it yet.
 - The demo build follows the server's two rules: every approved account may create a collection, and the list is by name.
 
@@ -1870,12 +1872,12 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Acceptance tests:**
 
-- Vitest: `server.test.ts` (the list and a view mapped; an unknown collection watched once; reading again every 2 seconds; creating, with a taken name on its field; uploading, a duplicate and the refusals; which refusals dispatch `change`); `source.test.ts` (a dev build asks the server, a demo build nothing); `collection.test.ts` (a parsed document); `fake.test.ts` (who may create, and the order).
-- Playwright (`e2e/knowledge-server.spec.ts`, against a real server): a new collection opens empty, and its name again is refused on the field; a text file is "Scanning…" and still there after a reload; the same content again is "Already here as" it; a kind and a size refused with the server's messages.
+- Vitest: `server.test.ts` (the list and a view mapped; the load's `fetch`; an unknown collection watched once; reading again every 2 seconds; creating, with a taken name on its field; uploading, a duplicate and the refusals; which refusals dispatch `change`); `source.test.ts` (a dev build asks the server, a demo build nothing); `collection.test.ts` (a parsed document); `fake.test.ts` (who may create, and the order). `create-load.test.ts` now gives the new-model page its collections.
+- Playwright (`e2e/knowledge-server.spec.ts`, against a real server): a new collection opens empty, and its name again is refused on the field; a text file is "Scanning…" and still there after a reload; the same content again is "Already here as" it; a kind and a size refused with the server's messages. On the demo build, `e2e/knowledge.spec.ts` now looks for a new collection where its name puts it.
 
 **Ledger:** the server writes `knowledge.collection.create`, `file.write` and `knowledge.document.add` ([ledger](ledger.md)). **Neutrality:** no sector terms.
 
-**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `types.ts`, `fake.ts` and tests; the comment in `index.ts`), `apps/web/src/routes/knowledge/`, `apps/web/e2e/` (`server.ts`, `knowledge-server.spec.ts`, `knowledge.spec.ts`) and `apps/web/playwright.config.ts`.
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `types.ts`, `fake.ts` and tests; the comment in `index.ts`), `apps/web/src/routes/knowledge/`, `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `knowledge-server.spec.ts`, `knowledge.spec.ts`), `apps/web/playwright.config.ts` and `apps/web/vite.config.ts`.
 
 **Docs:** this page, the web data contract, web-screens.md, api.md, state.md and a work-log entry.
 
