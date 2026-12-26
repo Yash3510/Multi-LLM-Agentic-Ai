@@ -1811,6 +1811,41 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** WP-UI-15, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
 
+### WP-UI-09, part 6: the base models from the server
+
+**Built** on `wp/WP-UI-09-models-on-server`, with no pull request, stacked on `wp/WP-UI-06-session-end`, with the model gateway's `wp/WP-MD-01-model-list` merged in. The owner of the backend stream built it at his direction (2026-12-26), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** wherever a screen offers base models, a dev build offers the chat models of the configured [model server](models.md), not the stand-in's.
+
+**Interface:**
+
+- `serverModels()` in `server.ts` gives `listBaseModels`; a dev build takes it from the server.
+- The screens that read it: the model editor's Base Model picker, Admin, Models, the task and arena model settings, the automation editor, the playground, the leaderboard and the usage page.
+
+**Inputs and outputs:**
+
+- `listBaseModels` sends `GET /api/models` ([the model list](api.md#the-model-list)) and answers each model as `{ id, name: id }`; the context length is shown nowhere.
+- With no model server, or one that can't be used, the list is empty and the screens say none were found. A refusal rejects with the server's message, as other server calls do; it is not an admin call, so it dispatches no `change`.
+- The list can take minutes to come while the model server loads, so the new-model page opens without it and its picker fills when it arrives.
+- A new automation starts on `4ce-tony` where that is listed, as in a demo build, and on the first listed model otherwise. A saved automation keeps its model.
+- A demo build doesn't change.
+- Still on stand-in data, beside the server's model names: the playground's answers, the access preview's models, the workspace's own models and the check that a new model's ID is free, and the usage and leaderboard rows, which show `4ce-tony` by its ID.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (each model named by its ID; an unusable model server is an empty list; a refusal rejects); `source.test.ts` (a dev build takes the list from the server); `create-load.test.ts` (the new-model page doesn't wait for the list); `automations-view.test.ts` (a new automation takes the first listed model).
+- Playwright (`e2e/models.spec.ts`, against a real server with a stand-in model server that `e2e/server.ts` starts): the Base Model picker offers the chat model and not the embedding one.
+
+**Ledger:** nothing new; reading the list writes no entry. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/components/` (`AutomationEditor.svelte` and its view test), `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `models.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, api.md and a work-log entry.
+
+**Out of scope:** showing whether the model server is reachable, its kind or a context length; the Connections page, which stays stand-in; the chat composer's label, which names a role and not a model.
+
+**Depends on:** the model gateway's model list (WP-MD-01) and WP-UI-06, part 5. **Reviewer:** R3. **Size:** one branch.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
