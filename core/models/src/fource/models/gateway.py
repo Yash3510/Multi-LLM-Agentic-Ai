@@ -324,7 +324,7 @@ def _checked(vectors: list[tuple[float, ...]], info: ModelInfo) -> tuple[tuple[f
         raise ModelFailed("unreadable")
     unit: list[tuple[float, ...]] = []
     for vector in vectors:
-        norm = math.sqrt(math.fsum(value * value for value in vector))
+        norm = math.hypot(*vector)  # squaring the values could overflow or vanish
         if norm == 0 or not math.isfinite(norm):
             raise ModelFailed("unreadable")
         unit.append(tuple(value / norm for value in vector))
