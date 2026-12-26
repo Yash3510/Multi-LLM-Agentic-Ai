@@ -1,3 +1,4 @@
+import hashlib
 import uuid
 from collections.abc import AsyncIterator
 
@@ -18,6 +19,7 @@ from fource.server.migrate import downgrade
 pytestmark = pytest.mark.anyio
 PASSWORD = "correct horse battery"
 COLLECTIONS = "/api/collections"
+DATA = b"Line 3 stopped at 04:10 for a jam.\n"
 
 
 @pytest.fixture
@@ -79,6 +81,27 @@ async def user_id(app: FastAPI, settings: Settings, name: str) -> uuid.UUID:
 
 def refusal(response: httpx.Response) -> tuple[int, str]:
     return response.status_code, response.json()["error"]["code"]
+
+
+async def upload(
+    client: httpx.AsyncClient,
+    collection: object,
+    name: str | None,
+    content: bytes | AsyncIterator[bytes] = DATA,
+    **headers: str,
+) -> httpx.Response:
+    return await client.post(
+        f"{COLLECTIONS}/{collection}/documents",
+        params={} if name is None else {"name": name},
+        content=content,
+        headers={"X-CSRF-Token": client.cookies["fource_csrf"], **headers},
+    )
+
+
+async def adas_collection(client: httpx.AsyncClient) -> str:
+    """A collection Ada owns; she stays signed in."""
+    await sign_in(client, "ada")
+    return (await create(client, "Handbooks")).json()["id"]
 
 
 async def test_a_viewer_creates_a_collection_and_owns_it(
@@ -170,11 +193,11 @@ async def test_the_view_says_who_may_upload(settings: Settings, client: httpx.As
         await sign_in(client, name)
         view = (await client.get(f"{COLLECTIONS}/{made['id']}")).json()
         may_upload[name] = view.pop("may_upload")
-        # No file is accepted yet, so no kind is listed; the size is the file store's cap.
+        cap = settings.knowledge_max_file_mb * 1024 * 1024
         assert view == {
             "collection": made,
             "documents": [],
-            "limits": {"kinds": [], "max_bytes": settings.storage_max_file_mb * 1024 * 1024},
+            "limits": {"kinds": [".txt", ".md", ".csv"], "max_bytes": cap},
         }
     assert may_upload == {"ada": True, "zoe": True, "cy": False}
 
@@ -216,6 +239,9 @@ async def test_the_contract_declares_the_error_envelope_for_the_knowledge_routes
         (COLLECTIONS, "get"): ["401", "403", "503"],
         (COLLECTIONS, "post"): ["401", "403", "409", "422", "503"],
         (COLLECTIONS + "/{collection_id}", "get"): ["401", "403", "404", "422", "503"],
+        (COLLECTIONS + "/{collection_id}/documents", "post"): [
+            *["401", "403", "404", "413", "415", "422", "503"]
+        ],
     }
     for (path, method), statuses in declared.items():
         for status in statuses:
@@ -233,3 +259,71 @@ async def test_before_the_knowledge_tables_exist_the_routes_say_so(
     for path in (COLLECTIONS, one):
         assert refusal(await client.get(path)) == (503, "setup_incomplete")
     assert refusal(await create(client, "Handbooks")) == (503, "setup_incomplete")
+    assert refusal(await upload(client, uuid.uuid4(), "notes.txt")) == (503, "setup_incomplete")
+
+
+async def test_an_upload_is_stored_and_listed_newest_first(client: httpx.AsyncClient) -> None:
+    one = await adas_collection(client)
+    first = await upload(client, one, "notes.txt")
+    assert first.status_code == 201
+    document = first.json()["document"]
+    assert first.json() == {
+        "document": {
+            "id": document["id"],
+            "name": "notes.txt",
+            "kind": "txt",
+            "size": len(DATA),
+            "sha256": hashlib.sha256(DATA).hexdigest(),
+            "state": "scanning",
+            "reason_code": None,
+            "reason": None,
+            "scan": None,
+            "ocr_pages": None,
+            "added_at": document["added_at"],
+            "added_by": "Ada",
+        },
+        "duplicate": False,
+    }
+    again = await upload(client, one, "copy.md")
+    assert (again.status_code, again.json()) == (200, {"document": document, "duplicate": True})
+    second = (await upload(client, one, "plan.md", b"# Plan\n")).json()["document"]
+    view = (await client.get(f"{COLLECTIONS}/{one}")).json()
+    assert view["documents"] == [second, document]
+    assert view["collection"]["ingesting"] == 2
+
+
+async def test_only_the_owner_or_an_admin_uploads(client: httpx.AsyncClient) -> None:
+    one = await adas_collection(client)
+    await sign_in(client, "cy")
+    assert refusal(await upload(client, one, "notes.txt")) == (403, "not_collection_owner")
+    unknown = await upload(client, uuid.uuid4(), "notes.txt")
+    assert refusal(unknown) == (404, "collection_not_found")
+    await sign_in(client, "zoe")
+    without = await client.post(f"{COLLECTIONS}/{one}/documents?name=notes.txt", content=DATA)
+    assert refusal(without) == (403, "csrf_failed")
+    assert (await upload(client, one, "notes.txt")).status_code == 201
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "status", "code"),
+    [
+        ("tool.exe", DATA, 415, "unsupported_file_type"),
+        ("notes.txt", b"not\x00text", 415, "unsupported_file_type"),
+        ("", DATA, 422, "invalid_file_name"),
+        (None, DATA, 422, "validation_failed"),
+    ],
+)
+async def test_an_unusable_file_is_refused(
+    app: FastAPI,
+    settings: Settings,
+    client: httpx.AsyncClient,
+    name: str | None,
+    content: bytes,
+    status: int,
+    code: str,
+) -> None:
+    one = await adas_collection(client)
+    assert refusal(await upload(client, one, name, content)) == (status, code)
+    assert [entry.type for entry in await recorded(app, settings)] == [
+        "knowledge.collection.create"
+    ]
