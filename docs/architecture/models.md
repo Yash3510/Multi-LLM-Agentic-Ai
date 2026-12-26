@@ -58,7 +58,7 @@ A setting not sent is named in the answer's `unapplied`, never assumed. So is th
 - `complete(session, request, *, actor)`: a chat; images on user messages for vision.
 - `stream(session, request, *, actor)`: the same, as it is written. Its text is provisional until the block ends without an error, since usage and the checks arrive with the last event. Leaving the block, or a cancellation, closes the answer, so the server stops writing.
 - `embed(session, request, *, actor)`: up to 2048 texts, sent 32 at a time; the vectors come back in the texts' order, checked within the call and of unit length.
-- `models()` and `ping()`: what the server serves, and health's question. Neither calls a model or records anything. `models()` reads the list again each time; `models(cached=True)`, which `GET /api/models` uses, gives the one held if it is under a minute old, the same list calls are checked against.
+- `models()` and `ping()`: what the server serves, and health's question. Neither calls a model or records anything. `models()` reads the list again each time; `models(cached=True)`, which `GET /api/models` uses, gives the one held if it is under a minute old, the same list calls are checked against. A failed read holds nothing, and a server whose [kind isn't kept](#finding-the-servers-kind) is searched and read again each time.
 
 `max_tokens` is required and always sent; every other setting only when set. A model the server doesn't list, or one that can't do what is asked, is refused before anything is sent.
 

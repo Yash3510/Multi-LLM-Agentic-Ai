@@ -84,8 +84,9 @@ Details the table leaves out:
 - **`id`** is the server's own name for the model. **`context_length`** is the context a request gets, or `null` while the server doesn't say ([where each kind says it](models.md#what-differs-per-server)).
 - **Embedding models are left out** where the server marks them: Ollama, LM Studio and Bionic do. llama.cpp's server, vLLM and a generic server don't say, so theirs are listed with the chat models. A model Ollama would run on another host is never listed.
 - **`kind`** is `llamacpp`, `ollama`, `vllm`, `lmstudio` or `generic`; it is also `null` when an empty list leaves the [kind unknown](models.md#finding-the-servers-kind), with `reachable` still true.
-- **The list may be up to a minute old:** the gateway holds what it last read, so asking often costs the server one request a minute, and a server stopped within that minute still shows. No model is called and no ledger entry is written.
-- **It can take a while.** When no list is held, the answer waits for the model server within `FOURCE_MODEL_TIMEOUT_SECONDS`, and a llama.cpp server still loading its model is waited out. Show the rest of the screen without it.
+- **The list may be up to a minute old:** the gateway holds the list it last read, and while that is under a minute old a request asks the model server nothing, so a server stopped within that minute still shows. Reading the list takes one or two requests to the model server, by kind. No model is called and no ledger entry is written.
+- **Not every answer is held.** A read that fails holds nothing: once no list under a minute old is left, a server that is down or refuses the key is asked on every request. And with `FOURCE_MODEL_SERVER_KIND=auto`, a server whose [kind isn't kept](models.md#finding-the-servers-kind) (a generic one that lists no model) is searched and read again on every request.
+- **It can take a while.** When no list that new is held, the answer waits for the model server within `FOURCE_MODEL_TIMEOUT_SECONDS`, and a llama.cpp server still loading its model is waited out. Show the rest of the screen without it.
 
 ## Roles and the guard
 
