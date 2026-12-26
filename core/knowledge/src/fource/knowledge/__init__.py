@@ -11,6 +11,14 @@ from fource.knowledge.collections import (
     may_manage,
 )
 from fource.knowledge.errors import CollectionNameTaken, CollectionNotFound, NotCollectionOwner
+from fource.knowledge.kinds import (
+    KINDS,
+    SNIFF_BYTES,
+    Kind,
+    KindInfo,
+    first_bytes_match,
+    kind_of,
+)
 from fource.knowledge.models import Collection, Document, DocumentPage
 from fource.knowledge.values import (
     Classification,
@@ -21,6 +29,8 @@ from fource.knowledge.values import (
 )
 
 __all__ = [
+    "KINDS",
+    "SNIFF_BYTES",
     "Classification",
     "Collection",
     "CollectionNameTaken",
@@ -29,6 +39,8 @@ __all__ = [
     "Document",
     "DocumentPage",
     "DocumentState",
+    "Kind",
+    "KindInfo",
     "NotCollectionOwner",
     "PageSource",
     "ReasonCode",
@@ -37,7 +49,9 @@ __all__ = [
     "collection_name",
     "collection_summary",
     "create_collection",
+    "first_bytes_match",
     "get_collection",
+    "kind_of",
     "list_collections",
     "may_manage",
 ]
