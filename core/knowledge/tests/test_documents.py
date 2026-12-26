@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import new_id
 from fource.db import Database
@@ -21,6 +23,7 @@ from fource.knowledge import (
     Kind,
     add_document,
     create_collection,
+    documents,
 )
 from fource.ledger import Entry, read_entries
 from fource.storage import FileTooLarge, Storage, StoredFile
@@ -175,3 +178,83 @@ async def test_another_organisations_collection_takes_no_document(
             )
     for found in (org_id, other_id):
         await nothing_was_kept(database, found, tmp_path / "files")
+
+
+async def test_the_same_content_again_is_answered_with_the_first_document(
+    orgs: Orgs, storage: Storage
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    first = (await add(database, storage, collection)).document
+    again = await add(database, storage, collection, name="copy of notes.txt")
+
+    assert (again.duplicate, again.document.id) == (True, first.id)
+    assert [each.id for each in await rows(database, org_id, Document)] == [first.id]
+    # The second copy is deleted again, its bytes left to the erase job.
+    files = {file.id: file for file in await rows(database, org_id, StoredFile)}
+    [copy] = [file for file in files.values() if file.id != first.file_id]
+    assert copy.deleted_at is not None
+    assert files[first.file_id].deleted_at is None
+    jobs = sorted(job.kind for job in await rows(database, org_id, Job))
+    assert jobs == ["knowledge.ingest", "storage.erase"]
+    *_, written, deleted, recorded = await entries(database, org_id)
+    assert (written.type, deleted.type) == ("file.write", "file.delete")
+    assert (recorded.type, recorded.inputs_sha256) == ("knowledge.document.add", SHA256)
+    assert recorded.refs == {
+        "collection": str(collection.id),
+        "document": str(first.id),
+        "file": str(copy.id),
+        "outcome": "duplicate",
+    }
+    # Another collection holds the same content as a document of its own.
+    other = await a_collection(database, org_id, "Standards")
+    assert (await add(database, storage, other)).duplicate is False
+
+
+async def test_two_uploads_racing_end_with_one_document(
+    orgs: Orgs, storage: Storage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    rival = (await add(database, storage, collection)).document
+    looks = 0
+
+    async def missing_once(session: AsyncSession, collection_id: uuid.UUID, sha256: str) -> object:
+        """The first look comes before the rival's row is there."""
+        nonlocal looks
+        looks += 1
+        return None if looks == 1 else await look(session, collection_id, sha256)
+
+    look = documents._live_document
+    monkeypatch.setattr(documents, "_live_document", missing_once)
+    added = await add(database, storage, collection)
+
+    assert (added.duplicate, added.document.id, looks) == (True, rival.id, 2)
+    assert [each.id for each in await rows(database, org_id, Document)] == [rival.id]
+    deleted = [file.id for file in await rows(database, org_id, StoredFile) if file.deleted_at]
+    assert len(deleted) == 1 and deleted != [rival.file_id]
+    outcomes = [
+        entry.refs["outcome"]
+        for entry in await entries(database, org_id)
+        if entry.type == "knowledge.document.add"
+    ]
+    assert outcomes == ["new", "duplicate"]
+
+
+async def test_another_clash_is_not_taken_for_a_duplicate(orgs: Orgs, storage: Storage) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    with pytest.raises(IntegrityError):  # nobody has this id
+        async with database.org_session(org_id) as session:
+            await add_document(
+                session,
+                storage,
+                collection,
+                chunked(DATA),
+                name="notes.txt",
+                kind="txt",
+                max_bytes=1_000_000,
+                actor=new_id(),
+            )
+    for model in (StoredFile, Document, Job):
+        assert await rows(database, org_id, model) == []
