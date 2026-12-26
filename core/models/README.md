@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer, recorded as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway gives no streamed answer and sends no embedding yet.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer, refusing what it can't serve and recording what it returns as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway gives no streamed answer and sends no embedding yet.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -38,9 +38,11 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 `complete(session, request, actor=)` sends a `ChatRequest` and gives back the whole answer as a `ChatResult`. It reads it as a stream, as both adapters always ask for it, so a whole answer ends well by the same rule as a streamed one.
 
-- The model id must be on the server's list, compared as the server lists it (Ollama serves `<id>` as `<id>:latest`), or the call is `ModelUnsupported` (`not_served`) before anything is sent. A list up to a minute old is used and is not asked for again when the id is missing.
+- What the server's list rules out is refused as `ModelUnsupported` before anything is sent. An id is compared as the server lists it (Ollama serves `<id>` as `<id>:latest`); one that a list up to a minute old doesn't hold is looked for once more in a fresh one, and then is `not_served`. A model Ollama would run on another host is `remote`, a chat to an embedding model `no_chat`, images to a model without vision `no_vision`, and an image of a type the server's kind doesn't take (the [table below](#server-kinds)) `image_type`.
+- LM Studio and generic servers may answer any internal error with 404, so when one of them refuses a chat as not served, the list is fetched again: the call is `not_served` only if the id has gone from it, else `ModelFailed` (`failed`).
 - `FOURCE_MODEL_TIMEOUT_SECONDS` limits the waits of the search and the list and the pauses before another try. The request itself and its answer have no time limit yet.
-- The result holds the requested id, the answer's text, apart from it the thinking the server sent in its own field, the finish reason and the settings the server could not apply. The token counts are the server's when it gives a prompt count above zero and an answer count; otherwise both are estimated at one token per 4 bytes, of the messages' text and of the text and thinking that arrived (images are not counted).
+- The result holds the requested id, the answer's text, apart from it the thinking, the finish reason and the settings the server could not apply. The thinking is what the server sent in its own field and what it wrote into the text as [a `<think>` block](#reading-answers), one its template opened included; thinking that arrives although `allow_thinking=False` adds `thinking` to the settings not applied. The token counts are the server's when it gives a prompt count above zero and an answer count; otherwise both are estimated at one token per 4 bytes, of the messages' text and of the text and thinking that arrived (images are not counted).
+- Some servers can cut an over-long prompt, or shift their context while answering, without refusing ([the kinds](#server-kinds) with a floor or shift check). For them, when the prompt count is above zero and the answer count is given: fewer prompt tokens than one per 8 bytes of the messages' text is `ModelContextExceeded` (`cut`), and prompt and answer tokens together above the model's known context `ModelContextExceeded` (`shifted`). The answer is dropped.
 - Once the answer has arrived, a `model.call` entry is added to the caller's session, so it is committed with the caller's work or not at all ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `chat_inputs(request)`: the SHA-256 of the request as the caller built it, in the ledger's canonical JSON, with each image as its own SHA-256 and only the settings that were set. It is never made from what one server is sent, so a request hashes alike on every server.
 - A call that fails raises a `ModelError` and records nothing.
 - Each call that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation, the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text.
@@ -61,7 +63,7 @@ Leaving the answer early closes it, so the server stops writing. Each of those t
 
 ## Reading answers
 
-`streams.py` is internal to the package: what the adapters read every answer with. There are two adapters: the [OpenAI-compatible](#openai-compatible-chats) one reads server-sent events and whole answers, [Ollama's](#ollamas-own-api) JSON lines and whole answers. The `<think>` splitter has no reader yet.
+`streams.py` is internal to the package: what the adapters read every answer with. There are two adapters: the [OpenAI-compatible](#openai-compatible-chats) one reads server-sent events and whole answers, [Ollama's](#ollamas-own-api) JSON lines and whole answers. The gateway reads each chat's text through the `<think>` splitter, holding the whole answer.
 
 - Lines may end in LF, CRLF or CR, also split between two reads. A line over 1 MiB or a body over 64 MiB is `ModelFailed` (`too_large`).
 - A whole answer, one that is not streamed, is held to the same 64 MiB.
@@ -91,7 +93,7 @@ A phrase is looked for anywhere in the text, so a server that quotes the request
 
 ## Server kinds
 
-`profiles.py` is internal to the package. `PROFILES` holds what differs between the servers, one row of data for each `ServerKind`. Both adapters' requests are built from it; the checks are not built yet.
+`profiles.py` is internal to the package. `PROFILES` holds what differs between the servers, one row of data for each `ServerKind`. Both adapters' requests are built from it, and the gateway's checks follow it.
 
 | Kind | Top-k, min-p and the repetition penalty go as | Thinking is switched off with | Image types | Checks after an answer |
 | --- | --- | --- | --- | --- |
@@ -101,7 +103,7 @@ A phrase is looked for anywhere in the text, so a server that quotes the request
 | `lmstudio` | `top_k`, no name for min-p, `repeat_penalty` | `reasoning_effort: "none"` | PNG, JPEG | floor, shift |
 | `generic` | no names | nothing | PNG, JPEG | floor, shift |
 
-A setting with no name is not sent, and the reply names it as not applied. The floor and shift checks are for the kinds whose server can cut a prompt, or shift its context, without refusing; neither check is made yet.
+A setting with no name is not sent, and the reply names it as not applied. The floor and shift checks are for the kinds whose server can cut a prompt, or shift its context, without refusing; the gateway makes them [after an answer](#a-chat), and refuses an image of a type the kind doesn't take.
 
 `detect` finds the kind with GET requests only, in this order, where `<base>` is the server's URL and `<root>` the same without a trailing `/v1`:
 
@@ -125,12 +127,12 @@ A chat is a POST to `<base>/chat/completions` with:
 
 The answer is read as server-sent events up to `data: [DONE]`. Each event before it must hold one JSON object, else the answer is `ModelFailed` (`unreadable`):
 
-- The first choice's content and its thinking (`reasoning_content`, or else `reasoning`) are passed on as pieces as they arrive. Comment lines and anything after `[DONE]` carry nothing. A `<think>` block written into the content is passed on as it is.
+- The first choice's content and its thinking (`reasoning_content`, or else `reasoning`) are passed on as pieces as they arrive. Comment lines and anything after `[DONE]` carry nothing. The adapter passes on a `<think>` block written into the content as it is; the gateway takes it out.
 - An answer ends well only with a finish reason and `[DONE]`; otherwise it is `ModelFailed` (`ended`). Its ending gives the finish reason and the prompt and completion token counts, as [above](#reading-answers).
 - An `event: error`, or an event with a top-level `error`, fails the answer with what its text means as a refusal at status 200, also when `[DONE]` follows.
 - Leaving a chat early closes the request.
 
-The adapter refuses nothing before sending: an image type the server's kind doesn't take is sent as it is.
+The adapter itself refuses nothing before sending; the [gateway](#a-chat) does.
 
 ## OpenAI-compatible model lists
 
@@ -164,7 +166,7 @@ A model list is read from `<root>/api/tags` and `<root>/api/ps` into the same `C
 
 - Vision, embedding and thinking come from a model's `capabilities`; one that lists none reads as none of the three. The embedding length is `details.embedding_length`.
 - The context a request gets is `context_length` in `/api/ps`, which names loaded models only: it is unknown until the model is loaded, and the trained length is never used. `loaded` is whether `/api/ps` names it. Whether thinking can be switched off is not said.
-- A model Ollama would run on another host is not among the models: one with a `remote_host` or `remote_model`, or with the tag `cloud` or a tag ending in `-cloud`, in any case of letters. Its id is kept apart (`Catalogue.remote`); [a chat](#a-chat) that names it is refused as not served, since it is not among the models.
+- A model Ollama would run on another host is not among the models: one with a `remote_host` or `remote_model`, or with the tag `cloud` or a tag ending in `-cloud`, in any case of letters. Its id is kept apart (`Catalogue.remote`), and [a chat](#a-chat) that names it is refused (`remote`).
 - A row without a text `name` is left out, and no name refuses the list. A refused key, no server or a server error is [the client's](#the-client) own error; any other status than 200 is `ModelFailed` (`failed`), and a body that is no JSON object, or `models` that is neither a list nor `null`, is `ModelFailed` (`unreadable`).
 - An id without a tag is listed as `<id>:latest` (`listed_as`), as Ollama serves it; a tag follows the last `:` after the last `/`.
 
@@ -178,7 +180,7 @@ A chat is a POST to `<root>/api/chat` with:
 
 The answer is read one JSON line at a time:
 
-- A line's `message.content` and `message.thinking` are passed on as a piece. A `<think>` block written into the content is passed on as it is.
+- A line's `message.content` and `message.thinking` are passed on as a piece. The adapter passes on a `<think>` block written into the content as it is; the gateway takes it out.
 - An answer ends well only with a line that says `done: true`, which gives the finish reason and the prompt and completion token counts; without one it is `ModelFailed` (`ended`). Nothing after it is read.
 - A line with an `error` fails the answer with what its text means as a refusal at status 200.
 - Leaving a chat early closes the request.
