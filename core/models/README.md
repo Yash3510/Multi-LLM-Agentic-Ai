@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer or [as it is written](#streamed-answers), refusing what it can't serve, [within limits](#time-limits-and-the-cap) on time and on chats in flight, and recording each call that ends well as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway sends no embedding yet.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer or [as it is written](#streamed-answers) and [texts to be embedded](#embeddings), refusing what it can't serve, [within limits](#time-limits-and-the-cap) on time and on requests in flight, and recording each call that ends well as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -8,9 +8,10 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 
 | Name | What it is |
 | --- | --- |
-| `Gateway(link, *, kind, timeout, concurrency)`, `open_gateway(settings, *, transport=None)` | The [gateway](#the-gateway) to one model server: `complete()`, `stream()`, `models()`, `ping()`, `kind`, `configured` and `close()`. `open_gateway` builds it from the settings; `transport` is for tests |
+| `Gateway(link, *, kind, timeout, concurrency)`, `open_gateway(settings, *, transport=None)` | The [gateway](#the-gateway) to one model server: `complete()`, `stream()`, `embed()`, `models()`, `ping()`, `kind`, `configured` and `close()`. `open_gateway` builds it from the settings; `transport` is for tests |
 | `ChatStream` | What [`stream()`](#streamed-answers) gives: iterate it for `StreamChunk`s. After its block it has `finish_reason`, `usage` and `unapplied`, and `failed` with its `error` |
 | `chat_inputs(request)` | The SHA-256 a [`model.call` entry](#a-chat) holds for a chat request, so whoever holds the request can recompute it |
+| `embed_inputs(request)`, `vectors_sha256(vectors)` | The two SHA-256s a [`model.call` entry](#embeddings) holds for an embedding call: of the request, and of the vectors it gave back |
 | `ModelServer` | The protocol both wire adapters meet (`kind`, `listed_as`, `catalogue`, `chat`, `embed`): the OpenAI-compatible API with a profile per server kind, or Ollama's own API |
 | `Message(role, text, images=())`, `Image(media_type, data)` | One turn of a chat: `system`, `user` or `assistant` (`Role`), with text or images (images on `user` messages only). An image is PNG, JPEG, WebP or GIF, 1 byte to 20 MiB, and its first bytes must match its type |
 | `ChatRequest(model, messages, max_tokens, *, temperature, top_p, top_k, min_p, repetition_penalty, seed, stop, allow_thinking)` | A chat of at least one message. `max_tokens` is required (1 to 2³¹−1); every other setting may be left unset, and one that servers would treat differently is refused when the request is built: temperature 0 to 2, top-p above 0 up to 1, top-k 1 to 2³¹−1, min-p 0 to 1, the repetition penalty above 0 up to 2, the seed 0 to 2³¹−1, up to 4 non-empty stop strings. `allow_thinking=False` marks a request whose model should not think |
@@ -28,12 +29,12 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 ## The gateway
 
-`gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()`, `complete()` and `stream()` raise `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
+`gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()`, `complete()`, `stream()` and `embed()` raise `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
 
-- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()`, `complete()` or `stream()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
-- `models()` gives the server's models, one `ModelInfo` each, asked for afresh and within the time limit (`ModelTimeout` past it). It raises whatever ends the search or the list. It calls no model and records nothing. The last list is kept, and a chat uses it while it is no more than a minute old.
+- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()`, `complete()`, `stream()` or `embed()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
+- `models()` gives the server's models, one `ModelInfo` each, asked for afresh and within the time limit (`ModelTimeout` past it). It raises whatever ends the search or the list. It calls no model and records nothing. The last list is kept, and a chat or an embedding call uses it while it is no more than a minute old.
 - `ping()` is one GET of one model list with the key: `<root>/api/tags` once the kind is `ollama`, else `<base>/models`, also while the kind is unknown. It never searches, waits for a load or tries again. It is true for a 200 whose body is a JSON object, and false for anything else, for no answer within 3 s and without a server.
-- Chats are held to the [cap](#time-limits-and-the-cap) on requests in flight; `models()` and `ping()` are not.
+- Chats and embedding batches are held to the [cap](#time-limits-and-the-cap) on requests in flight; `models()` and `ping()` are not.
 
 ## A chat
 
@@ -45,7 +46,7 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 - Some servers can cut an over-long prompt, or shift their context while answering, without refusing ([the kinds](#server-kinds) with a floor or shift check). For them, when the prompt count is above zero and the answer count is given: fewer prompt tokens than one per 8 bytes of the messages' text is `ModelContextExceeded` (`cut`), and prompt and answer tokens together above the model's known context `ModelContextExceeded` (`shifted`). The answer is dropped.
 - Once a whole answer has arrived, a `model.call` entry is added to the caller's session, so it is committed with the caller's work or not at all ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `chat_inputs(request)`: the SHA-256 of the request as the caller built it, in the ledger's canonical JSON, with each image as its own SHA-256 and only the settings that were set. It is never made from what one server is sent, so a request hashes alike on every server.
 - A call that fails raises a `ModelError` and records nothing, [within the time limit](#time-limits-and-the-cap) or past it.
-- Each `complete()` that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation (`chat`, or `chat.stream` for a stream), the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text. A stream's line follows how the call ends: a chat refused before the block is written with that error; a block that ends without an error writes `ok`, or the error of a stream that failed; a `ModelError` that leaves the block is written as the call's, even one that other code in the block raised; and a block that raises anything else, a cancellation included, writes no line, even if the stream had failed.
+- Each `complete()` or `embed()` that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation (`chat`, `chat.stream` for a stream, or `embed`), the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text. A stream's line follows how the call ends: a chat refused before the block is written with that error; a block that ends without an error writes `ok`, or the error of a stream that failed; a `ModelError` that leaves the block is written as the call's, even one that other code in the block raised; and a block that raises anything else, a cancellation included, writes no line, even if the stream had failed.
 
 ## Streamed answers
 
@@ -57,6 +58,17 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 - A stream that failed records nothing, even when the caller caught the error: `failed` is then true and `error` holds the `ModelError`. A block that raises records nothing either.
 - A `<think>` block is taken out as it comes. One the model's template opened shows only its closing tag, and taking it out would hold every answer back, so it stays in the text and `unapplied` names `thinking`.
 
+## Embeddings
+
+`embed(session, request, actor=)` sends an `EmbedRequest` and gives back an `EmbedResult`: one vector for each text, in the order of the texts, each scaled to unit length.
+
+- The texts go in batches of 32, one request each, one after another.
+- Refused before anything is sent: a model the list says gives no embeddings (`no_embeddings`: an Ollama model without the `embedding` capability, an LM Studio model of another `type`), and, [as for a chat](#a-chat), an id the list doesn't hold or one Ollama would run on another host. The other kinds' lists don't say what a model is for. A 404 from LM Studio or a generic server is read as for a chat too.
+- The vectors of one call must all have one length, which is the list's embedding length where the server gives one, and none may be all zero or too long for a float to hold its length; otherwise the call is `ModelFailed` (`unreadable`). Nothing is kept from one call to the next, so a model swapped behind the same id is never held to the old length.
+- A text the server refuses as too long fails its whole batch, so the call. LM Studio and generic servers document no such refusal, and no check is made after an embedding, so there a caller keeps each text below the model's context.
+- The token count is the sum of the batches' counts when every batch gave one above zero; otherwise it is estimated for all the texts at one token per 4 bytes (`reported` False). There are no answer tokens.
+- Once every batch has arrived, a `model.call` entry is added to the caller's session, as for a chat ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `embed_inputs(request)`, of `{"model", "texts"}`, and its `outputs_sha256` is `vectors_sha256` of the scaled vectors, of `{"vectors"}`: both in the ledger's canonical JSON, with each number as Python writes it (`0.0`, `1e-07`), which for such numbers differs from RFC 8785. A failure in any batch ends the call: nothing is recorded and no vector is given.
+
 ## Time limits and the cap
 
 `FOURCE_MODEL_TIMEOUT_SECONDS` limits each wait on the server, never the whole answer, so a long answer that keeps coming is not cut. Past it the call is `ModelTimeout`, the answer is closed and nothing is recorded.
@@ -64,8 +76,9 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 - Finding the kind, the list, waiting for a free request and for the server to accept the request come within one limit. The first piece of the answer must come within what is left of it, and each later piece within the limit of the one before.
 - Only text or thinking is progress: a keep-alive line never extends the limit.
 - Only the time spent waiting for the server counts, not the time a caller takes over a piece.
+- An [embedding call](#embeddings) has one limit to find the kind and the list, and then one for each batch, the wait for a free request included; the call as a whole has none.
 
-Each gateway holds at most `FOURCE_MODEL_CONCURRENCY` chats in flight. A chat takes its place before it is sent and gives it back once its answer is closed, so a stream holds it until its block ends; waiting for one counts against the limit.
+Each gateway holds at most `FOURCE_MODEL_CONCURRENCY` chats and embedding batches in flight. A chat takes its place before it is sent and gives it back once its answer is closed, so a stream holds it until its block ends; a batch holds one for its one request. Waiting for a place counts against the limit.
 
 ## The client
 
@@ -176,7 +189,7 @@ LM Studio's ids are looked up in its own list, among the loaded instances' ids f
 
 An embedding is a POST to `<base>/embeddings` with `model` and `input` only: no `dimensions`, which servers treat differently, and no `encoding_format`. [The client](#the-client) sends it, retries it and classes its refusals like any other request.
 
-The answer's vectors are matched to the texts by their `index`, whatever order the server used, and each index from 0 to one less than the number of texts must appear once: a missing, repeated or unknown one is `ModelFailed` (`unreadable`), and so is a vector that is not one ([above](#reading-answers)). The prompt tokens the server reported go back with the vectors, zero included; a count that is no whole number in range is none. The vectors are as the server sent them: not scaled, and their lengths are not compared.
+The answer's vectors are matched to the texts by their `index`, whatever order the server used, and each index from 0 to one less than the number of texts must appear once: a missing, repeated or unknown one is `ModelFailed` (`unreadable`), and so is a vector that is not one ([above](#reading-answers)). The prompt tokens the server reported go back with the vectors, zero included; a count that is no whole number in range is none. The vectors are as the server sent them: not scaled, and their lengths are not compared. [The gateway](#embeddings) does both.
 
 ## Ollama's own API
 
@@ -213,4 +226,4 @@ An embedding is a POST to `<root>/api/embed` with `model`, `input` and `truncate
 uv run pytest core/models
 ```
 
-No test calls a real model: the chat's tests play a server of each kind with a stand-in transport and record into a SQLite ledger, and the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
+No test calls a real model: the chat's and embeddings' tests play a server of each kind with a stand-in transport and record into a SQLite ledger, and the client's tests run a small HTTP server on 127.0.0.1 where a stand-in transport can't show the behaviour.
