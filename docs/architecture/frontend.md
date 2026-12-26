@@ -1844,7 +1844,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Out of scope:** showing whether the model server is reachable, its kind or a context length; the Connections page, which stays stand-in; the chat composer's label, which names a role and not a model.
 
-**Depends on:** the model gateway's model list (WP-MD-01) and WP-UI-06, part 5. **Reviewer:** R3. **Size:** one branch.
+**Depends on:** the model gateway's model list (WP-MD-01) and WP-UI-06, part 5. **Reviewer:** R3. **Size:** one branch, about 300 changed lines with its tests and docs, after the merge.
 
 ## When `apps/web` lands on `4ce-core`
 
