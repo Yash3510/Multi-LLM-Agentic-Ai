@@ -683,6 +683,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the skill's files, permissions, findings, tests, versions and ledger entries.
 - **Depends on:** WP-SK-02, WP-SK-04.
 - **States:** empty: n/a. loading: skeletons. error: failed to load. live: tests running. decided: the approved version, read-only.
+- **Built so far** ([WP-SK-05, part 5](frontend.md#wp-sk-05-part-5-a-skills-page)), on the fake source and read-only: the skill's source, version, status, approvals and what it may do; what the scan found; then tabs for its instructions (as text, or the file as written), every file, its tests, versions with full hashes and ledger entries. Its text stays as typed apart from headings, lists, quotes and emphasis, so nothing in it loads, links or hides. Skeletons, no such skill, and a refusal with its reason. Not yet: approving, disabling and uninstalling, and tests running live.
 - **Milestone:** M2; permission diffs on update and usage signals later (Phase 3). **Demo step:** —. **Tablet:** no.
 
 ## Admin

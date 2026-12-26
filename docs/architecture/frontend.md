@@ -1700,6 +1700,32 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 250 changed lines with its tests, docs and log.
 
+### WP-SK-05, part 5: a skill's page
+
+**Built** on `wp/WP-SK-05-skill-page`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-skill-page.md)), stacked on [part 4](#wp-sk-05-part-4-a-skill-approvers-way-in).
+
+**Goal:** a person reads everything about a skill before anyone approves it (web-screens.md, `/admin/skills/[skillId]`), without the skill's own text running, loading or hiding anything.
+
+**Interface:**
+
+- `/admin/skills/[skillId]`, read-only for now, opened from its name on the Skills page: its source, version, status, whom it's approved for and by, and what it may do; what the scan found, each finding flagged or a note; then tabs for its instructions, files, tests, versions with full hashes, and ledger entries, each opening the ledger at that entry.
+- Its instructions show as text or as written; each file opens to its text, as written. `SkillDetail`'s files carry their text for this ([web data contract](web-data-contract.md#skills)).
+- `renderUntrusted(markdown)` in `lib/ui/markdown.ts`, for text nobody has vouched for: headings (under the page's own), lists, quotes and emphasis, and everything else as typed. Nothing in it is a link, loads from another host or is dropped: not a comment, a link's title, a code block's label or a table's extra cell.
+- `asWritten(text)` shows each character that draws nothing, or reorders a line, by its number.
+- States: skeleton rows while it loads; no such skill; a refusal with its reason.
+
+**Acceptance tests:** Vitest: `markdown.test.ts`, eleven more (structure kept; images, links, styles, frames and forms as text; eight ways of hiding a line; characters that draw nothing, and entities), `skill.test.ts`, five (the facts and the scan; the instructions as text and as written; files, tests, versions and ledger; a skill with nothing flagged; loading, not found and refused) and `words.test.ts`, one more (the front matter told from the instructions). Playwright, in `skills.spec.ts`, one: from the Skills page to a draft's page, its flags, its script and its file as written.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`[skillId]/`, `+page.svelte`, `words.ts` and their tests), `apps/web/src/lib/ui/markdown.ts` and its test, `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far) and a work-log entry.
+
+**Out of scope:** approving, disabling and uninstalling (part 6); a skill's tests running live; `renderMarkdown`, which answers still use and which lets a remote image through (see the log's follow-ups).
+
+**Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 760 changed lines with its tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
