@@ -3153,6 +3153,7 @@ export function createFakeSource({
         files: one.files.map(({ path, text }) => ({
           path,
           size: new TextEncoder().encode(text).length,
+          text,
         })),
         findings: structuredClone(one.findings),
         tests: structuredClone(one.tests),

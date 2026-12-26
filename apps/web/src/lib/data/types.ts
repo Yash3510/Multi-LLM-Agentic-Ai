@@ -1036,7 +1036,8 @@ export interface SkillDetail {
   skill: InstalledSkill;
   /** Its SKILL.md as installed: untrusted text, shown only once sanitised. */
   instructions: string;
-  files: { path: string; size: number }[];
+  /** Every file as installed, as untrusted as its instructions. */
+  files: { path: string; size: number; text: string }[];
   /** What the scan noticed: a flag is for the approver to weigh, a note is for information. */
   findings: { level: 'flag' | 'note'; file: string; text: string }[];
   tests: { name: string; passed: boolean }[];

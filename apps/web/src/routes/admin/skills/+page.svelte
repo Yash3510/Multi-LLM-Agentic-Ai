@@ -3,6 +3,7 @@
   // version, whether it's approved and for whom, and what it may do. An Admin or a Skill Approver
   // opens it; the backend decides who may change anything.
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
+  import Link from '$lib/ui/components/Link.svelte';
   import Skeleton from '$lib/ui/components/Skeleton.svelte';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import type { PageProps } from './$types';
@@ -41,7 +42,11 @@
           {#each list.skills as one (one.id)}
             <tr>
               <th scope="row"
-                ><span class="name"><Icon name="skill" size={16} />{one.name}</span></th
+                ><span class="name"
+                  ><Icon name="skill" size={16} /><Link
+                    href={`/admin/skills/${encodeURIComponent(one.id)}`}>{one.name}</Link
+                  ></span
+                ></th
               >
               <td>{SOURCES[one.source]}</td>
               <td><code>{one.version}</code></td>

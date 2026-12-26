@@ -30,3 +30,9 @@ export function statusOf(
   if (skill.approversNeeded === 1) return 'Draft';
   return skill.approvers.length ? 'Draft · needs a second approver' : 'Draft · needs two approvers';
 }
+
+/** A SKILL.md's front matter, if it has any, and the instructions after it. */
+export function partsOf(file: string): { front: string; instructions: string } {
+  const front = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(file)?.[0] ?? '';
+  return { front, instructions: file.slice(front.length) };
+}
