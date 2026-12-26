@@ -1846,6 +1846,43 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** the model gateway's model list (WP-MD-01) and WP-UI-06, part 5. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests and docs, after the merge.
 
+### WP-UI-09, part 7: collections and uploads from the server
+
+**Planned** on `wp/WP-UI-09-collections-on-server`, stacked on [part 6](#wp-ui-09-part-6-the-base-models-from-the-server), with the upload branch of the server's ingest (`wp/WP-KN-01-upload`) merged in. For the frontend owner, Pranay (R3), to review.
+
+**Goal:** a dev build keeps real collections and real files: it lists, creates, views and uploads on the [server](knowledge.md).
+
+**Interface:**
+
+- `serverKnowledge()` in `server.ts` gives `listCollections`, `watchCollections`, `createCollection`, `watchCollection` and `uploadDocument`; a dev build takes all five from the server ([api.md](api.md#collections)).
+- The server has no stream route, so a watch reads again every 2 seconds, gives only what changed, and stops when its signal aborts. A collection it doesn't have, or an address that isn't an id, is `undefined`, once. A read that fails ends the watch.
+- A name already taken, or a name the server can't use, is a `FieldError` on `name`. An upload sends the file itself as the body; a type, size or permission refusal rejects with the server's message, which the file card shows.
+- A collection call refused because the session ended or the account waits for approval dispatches `change`, as the admin calls do.
+- `IngestState` gains `parsed`, labelled "Parsed": the server has read the document, and nothing indexes it yet.
+- The demo build follows the server's two rules: every approved account may create a collection, and the list is by name.
+
+**Still stand-in:**
+
+- ingest's progress and outcomes: nothing on the server reads an upload yet, so it stays "Scanning…" (part 8);
+- `indexed` and citations (WP-KN-02 and WP-KN-03);
+- classification (M2): the server stores `INTERNAL` and no screen sets it;
+- the admin access preview's collections, saved models' knowledge, chat attachments, the Documents settings and the ledger screen, which have no endpoint yet. The model editor's Knowledge picker does show the server's collections, because it calls `listCollections`.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the list and a view mapped; an unknown collection watched once; reading again every 2 seconds; creating, with a taken name on its field; uploading, a duplicate and the refusals; which refusals dispatch `change`); `source.test.ts` (a dev build asks the server, a demo build nothing); `collection.test.ts` (a parsed document); `fake.test.ts` (who may create, and the order).
+- Playwright (`e2e/knowledge-server.spec.ts`, against a real server): a new collection opens empty, and its name again is refused on the field; a text file is "Scanning…" and still there after a reload; the same content again is "Already here as" it; a kind and a size refused with the server's messages.
+
+**Ledger:** the server writes `knowledge.collection.create`, `file.write` and `knowledge.document.add` ([ledger](ledger.md)). **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `types.ts`, `fake.ts` and tests; the comment in `index.ts`), `apps/web/src/routes/knowledge/`, `apps/web/e2e/` (`server.ts`, `knowledge-server.spec.ts`, `knowledge.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, api.md, state.md and a work-log entry.
+
+**Out of scope:** retrying or removing a document (part 8); a progress bar for one large file.
+
+**Depends on:** part 6 and the server's upload route (WP-KN-01). **Reviewer:** R3. **Size:** one branch, about 430 changed lines with its tests, docs and log, after the merge.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
