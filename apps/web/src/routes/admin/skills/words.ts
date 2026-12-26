@@ -9,10 +9,12 @@ export const SOURCES: Record<InstalledSkill['source'], string> = {
   'third-party': 'Third-party',
 };
 
-/** The packs it needs, the scripts it runs and the hosts it reaches, or that it only instructs. */
-export function mayDo({ packs, scripts, network }: SkillPermissions): string {
+/** The packs it needs, what it reads, calls, runs and reaches, or that it only instructs. */
+export function mayDo({ documents, tools, packs, scripts, network }: SkillPermissions): string {
   const parts = [
     packs.length ? `Needs ${packs.map((one) => `${one.title} (tier ${one.tier})`).join(', ')}` : '',
+    documents ? 'Reads documents its user can open' : '',
+    tools.length ? `Uses the ${tools.length === 1 ? 'tool' : 'tools'} ${tools.join(', ')}` : '',
     scripts.length === 1 ? 'Runs a script' : scripts.length ? `Runs ${scripts.length} scripts` : '',
     network.length ? `Reaches ${network.join(', ')}` : '',
   ].filter(Boolean);

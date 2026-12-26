@@ -68,6 +68,15 @@ import type {
 } from './types';
 import { FieldError } from './errors';
 import { ends, sleep } from './runs';
+import {
+  checkDependencies,
+  kindOf,
+  readSkill,
+  scanSkill,
+  validateSkill,
+  type SkillFile,
+  type SkillManifest,
+} from './skill-install';
 import { deriveRun } from './stages';
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
@@ -1165,44 +1174,27 @@ const COLLECTION_DOCUMENTS: [collection: string, name: string, size: number, tex
   ],
   ['plant-notes', 'MEC-014_notes.txt', 1331, 'Notes on the unit 101B readings.'],
 ];
-// A file's kind, from its name: the extension, in lower case.
-const kindOf = (name: string) =>
-  name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
-
 // The installed skills (WP-SK-05): two built-in, a third-party draft that runs a script and reaches
 // the network, so it needs two approvers, and one the organisation added, now disabled. Each is in
-// the open skill format with 4CE's own block (§7.27). A skill's scripts are its files under
-// scripts/, and its hash is worked out from its files, never written.
+// the open skill format with 4CE's own block (§7.27). What a skill is and asks for is read from its
+// files by the installer's own checks, its scripts are its code files, and its hash is worked out.
 const SKILL_SEED: {
-  id: string;
-  name: string;
-  description: string;
   source: SkillSource;
-  version: string;
   status: SkillStatus;
   scope?: SkillScope;
   approvals: { id: string; name: string }[];
   installedBy: string;
   daysAgo: number;
-  packs: string[];
-  network: string[];
-  files: { path: string; text: string }[];
-  findings: SkillDetail['findings'];
+  files: SkillFile[];
   tests: SkillDetail['tests'];
 }[] = [
   {
-    id: 'cite-sources',
-    name: 'cite-sources',
-    description: 'Answers from the documents a person may read, citing each one.',
     source: 'built-in',
-    version: '1.0.0',
     status: 'approved',
     scope: 'organisation',
     approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
     installedBy: '4CE Administrator',
     daysAgo: 90,
-    packs: [],
-    network: [],
     files: [
       {
         path: 'SKILL.md',
@@ -1221,22 +1213,15 @@ Answer only from the collections the person may read. After each statement, cite
 `,
       },
     ],
-    findings: [],
     tests: [{ name: 'Cites each statement', passed: true }],
   },
   {
-    id: 'summarise-document',
-    name: 'summarise-document',
-    description: 'A short summary of one document, its numbers kept as written.',
     source: 'built-in',
-    version: '1.0.0',
     status: 'approved',
     scope: 'organisation',
     approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
     installedBy: '4CE Administrator',
     daysAgo: 90,
-    packs: [],
-    network: [],
     files: [
       {
         path: 'SKILL.md',
@@ -1255,21 +1240,14 @@ Summarise the document in five lines or fewer. Keep every number, unit and date 
 `,
       },
     ],
-    findings: [],
     tests: [{ name: 'Keeps numbers as written', passed: true }],
   },
   {
-    id: 'reference-lookup',
-    name: 'reference-lookup',
-    description: 'Fetches a reference value from a published table.',
     source: 'third-party',
-    version: '0.3.0',
     status: 'draft',
     approvals: [],
     installedBy: 'Asha Rao',
     daysAgo: 2,
-    packs: [],
-    network: ['data.example.org'],
     files: [
       {
         path: 'SKILL.md',
@@ -1294,25 +1272,15 @@ Run \`scripts/lookup.py\` with a value's name to fetch its reference value from 
         text: '# Prints the reference value for the name it is given.\nimport sys\n\nprint(sys.argv[1])\n',
       },
     ],
-    findings: [
-      { level: 'flag', file: 'scripts/lookup.py', text: 'Runs a script.' },
-      { level: 'flag', file: 'SKILL.md', text: 'Reaches data.example.org over the network.' },
-    ],
     tests: [{ name: 'Finds a value by its name', passed: true }],
   },
   {
-    id: 'weekly-summary',
-    name: 'weekly-summary',
-    description: "A summary of the week's decided runs, by case.",
     source: 'organisation',
-    version: '1.1.0',
     status: 'disabled',
     scope: 'organisation',
     approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
     installedBy: '4CE Administrator',
     daysAgo: 30,
-    packs: ['core'],
-    network: [],
     files: [
       {
         path: 'SKILL.md',
@@ -1331,7 +1299,6 @@ List the week's decided runs by case, each with its outcome and who decided it.
 `,
       },
     ],
-    findings: [],
     tests: [{ name: 'Groups runs by case', passed: true }],
   },
 ];
@@ -1947,20 +1914,32 @@ export function createFakeSource({
     await hashed;
     return { collections: collections.map(summary), mayCreate: mayCreate() };
   };
-  // Installed skills (WP-SK-05), as installed or since approved, disabled or uninstalled here.
-  type KeptSkill = Omit<(typeof SKILL_SEED)[number], 'daysAgo'> & { installed: Date };
+  // Installed skills (WP-SK-05), as installed or since approved, disabled or uninstalled here. What
+  // one is and asks for is what its own files say; its name is its id, as in the open format.
+  type KeptSkill = Omit<(typeof SKILL_SEED)[number], 'daysAgo'> &
+    SkillManifest & {
+      id: string;
+      version: string;
+      installed: Date;
+      findings: SkillDetail['findings'];
+    };
+  const readFrom = (files: SkillFile[]) => {
+    const manifest = validateSkill(files);
+    return { ...manifest, id: manifest.name, version: manifest.version ?? '0.0.0' };
+  };
   let installedSkills: KeptSkill[] = SKILL_SEED.map(({ daysAgo, ...one }) => ({
     ...structuredClone(one),
+    ...readFrom(one.files),
     installed: new Date(Date.now() - daysAgo * 86_400_000),
+    // Only a skill from outside is scanned: the others come signed, or from the organisation.
+    findings: one.source === 'third-party' ? scanSkill(one.files, validateSkill(one.files)) : [],
   }));
   const skillOf = async (one: KeptSkill): Promise<InstalledSkill> => {
     const needed = one.packs.map((id) => {
       const pack = packs.find((each) => each.id === id);
       return { id, title: pack?.title ?? id, tier: pack?.tier ?? 1 };
     });
-    const scripts = one.files
-      .map((file) => file.path)
-      .filter((path) => path.startsWith('scripts/'));
+    const scripts = one.files.map((file) => file.path).filter((path) => kindOf(path) === 'py');
     // Tier-3 packs, scripts or network access need a second approver (§7.27).
     const risky = needed.some((pack) => pack.tier === 3) || scripts.length || one.network.length;
     return {
@@ -1972,7 +1951,13 @@ export function createFakeSource({
       hash: await sha256(one.files.map((file) => `${file.path}\n${file.text}`).join('\n')),
       status: one.status,
       ...(one.scope ? { scope: structuredClone(one.scope) } : {}),
-      permissions: { packs: needed, scripts, network: [...one.network] },
+      permissions: {
+        documents: one.documents,
+        tools: [...one.tools],
+        packs: needed,
+        scripts,
+        network: [...one.network],
+      },
       approversNeeded: risky ? 2 : 1,
       approvers: one.approvals.map((approval) => approval.name),
       installedBy: one.installedBy,
@@ -3192,6 +3177,53 @@ export function createFakeSource({
           .map(({ seq, type, at, actor }) => ({ seq, type, at, actor })),
         mayApprove: holds('skill-approver'),
       };
+    },
+    // Each step takes a moment at this source's pace, and what it finds wrong ends the install there.
+    async *installSkill(chosen, signal) {
+      if (!holds('admin') && !holds('skill-approver'))
+        throw new Error('Installing a skill needs the Admin or Skill Approver role.');
+      const working = () => sleep(700 * pace, signal);
+      await working();
+      const files = await readSkill(chosen);
+      const read = readFrom(files);
+      if (installedSkills.some((one) => one.id === read.id))
+        throw new Error(`${read.name} is already installed.`);
+      yield { step: 'validate', name: read.name, version: read.version, files: files.length };
+      await working();
+      const findings = scanSkill(files, validateSkill(files));
+      yield { step: 'scan', findings: structuredClone(findings) };
+      await working();
+      const missing = read.packs.find((id) => !packs.some((pack) => pack.id === id));
+      if (missing)
+        throw new Error(`${read.name} needs the pack ${missing}, which isn't installed.`);
+      const made: KeptSkill = {
+        ...read,
+        source: 'third-party',
+        status: 'draft',
+        approvals: [],
+        installedBy: user?.name ?? 'system',
+        installed: new Date(),
+        files,
+        findings,
+        // They have yet to run, which only the server can do.
+        tests: files
+          .filter((file) => file.path.startsWith('tests/'))
+          .map((file) => ({ name: file.path })),
+      };
+      yield { step: 'permissions', permissions: (await skillOf(made)).permissions };
+      await working();
+      checkDependencies(files);
+      yield { step: 'dependencies' };
+      await working();
+      if (signal?.aborted) return;
+      installedSkills.push(made);
+      const skill = await skillOf(made);
+      const ledger = write(
+        'skill.install',
+        { skill: made.id, version: made.version },
+        { outputs: skill.hash },
+      );
+      yield { step: 'draft', skill, ledger };
     },
     // A second approval covers what the first did; a disabled skill starts its approvals again.
     async approveSkill(id, scope) {

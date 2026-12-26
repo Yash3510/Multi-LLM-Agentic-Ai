@@ -994,10 +994,13 @@ export type SkillStatus = 'draft' | 'approved' | 'disabled';
 export type SkillScope = 'organisation' | string[];
 
 /**
- * What a skill may do, as its SKILL.md declares it: the packs it needs, each with its risk tier,
- * the scripts it may run and the hosts it may reach.
+ * What a skill may do, as its SKILL.md declares it: whether it reads the documents its user may
+ * open, the tools it may call, the packs it needs, each with its risk tier, the scripts it may run
+ * and the hosts it may reach.
  */
 export interface SkillPermissions {
+  documents: boolean;
+  tools: string[];
   packs: { id: string; title: string; tier: number }[];
   scripts: string[];
   network: string[];
@@ -1024,6 +1027,14 @@ export interface InstalledSkill {
   installed: Date;
 }
 
+/** An install's steps (§7.27), each with its result once it's done. The last leaves a draft. */
+export type SkillInstallStep =
+  | { step: 'validate'; name: string; version: string; files: number }
+  | { step: 'scan'; findings: SkillDetail['findings'] }
+  | { step: 'permissions'; permissions: SkillPermissions }
+  | { step: 'dependencies' }
+  | { step: 'draft'; skill: InstalledSkill; ledger: number };
+
 /** Everything about one skill before anyone approves it (web-screens.md, /admin/skills/[skillId]). */
 export interface SkillDetail {
   skill: InstalledSkill;
@@ -1033,7 +1044,8 @@ export interface SkillDetail {
   files: { path: string; size: number; text: string }[];
   /** What the scan noticed: a flag is for the approver to weigh, a note is for information. */
   findings: { level: 'flag' | 'note'; file: string; text: string }[];
-  tests: { name: string; passed: boolean }[];
+  /** Its tests, each with its result once it has run. */
+  tests: { name: string; passed?: boolean }[];
   /** Its versions, newest first. */
   versions: { version: string; hash: string; installed: Date }[];
   /** Its ledger entries, oldest first. */
@@ -1382,6 +1394,12 @@ export interface DataSource {
   listInstalledSkills(): Promise<InstalledSkill[]>;
   /** One installed skill in full, or undefined. */
   getInstalledSkill(id: string): Promise<SkillDetail | undefined>;
+  /**
+   * Installs a skill from its folder's files, or from one zip, as a draft, for an Admin or a Skill
+   * Approver, writing `skill.install`. Each step comes with its result; an error is the reason the
+   * step under way was refused, and nothing is kept. Aborting before the last step keeps nothing.
+   */
+  installSkill(files: File[], signal?: AbortSignal): AsyncIterable<SkillInstallStep>;
   /**
    * A Skill Approver's approval of a draft or disabled skill, for the organisation or chosen groups
    * (by id), writing `skill.approve`. A skill needing two approvers waits for someone else's; the

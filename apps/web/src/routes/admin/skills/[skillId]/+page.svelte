@@ -187,7 +187,7 @@
                   : 'Note'}</span
               >
               <code>{one.file}</code>
-              <span>{one.text}</span>
+              <span>{asWritten(one.text)}</span>
             </li>
           {/each}
         </ul>
@@ -247,7 +247,11 @@
             {#each tests as one (one.name)}
               <tr>
                 <th scope="row">{one.name}</th>
-                <td class={one.passed ? 'ok' : 'stop'}>{one.passed ? 'Passed' : 'Failed'}</td>
+                {#if one.passed === undefined}
+                  <td>Not run</td>
+                {:else}
+                  <td class={one.passed ? 'ok' : 'stop'}>{one.passed ? 'Passed' : 'Failed'}</td>
+                {/if}
               </tr>
             {/each}
           {/snippet}

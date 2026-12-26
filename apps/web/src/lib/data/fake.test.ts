@@ -1774,7 +1774,7 @@ describe('fake installed skills', () => {
       refused: 'compare-bids is already installed.',
     });
     await source.uninstallSkill('compare-bids');
-    const other = await source.signIn('ravi@example.test', 'demo-only-1');
+    const other = await source.signUp('Ravi', 'ravi@example.test', 'demo-only-1');
     expect(await install(source, folder())).toEqual({
       steps: [],
       refused: 'Installing a skill needs the Admin or Skill Approver role.',
