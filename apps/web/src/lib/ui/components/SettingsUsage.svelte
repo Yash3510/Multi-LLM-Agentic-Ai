@@ -2,6 +2,7 @@
   // Usage (chat-composer look §9.12, F101): the overview, the token activity heat map (daily,
   // weekly or running totals, coloured by each day's top model), insights, top models and tools.
   import type { DataSource, Usage } from '$lib/data';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import {
     compact,
     duration,
@@ -32,7 +33,7 @@
     } catch {
       failed = true;
     }
-    const models = await source.listBaseModels();
+    const models = await baseModelsFrom(source);
     names = new Map(models.map((one) => [one.id, one.name]));
   }
   void load();

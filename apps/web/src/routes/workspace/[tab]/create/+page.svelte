@@ -6,12 +6,12 @@
   import { page } from '$app/state';
   import { data as source, type WorkspaceItem } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import CreatePromptDialog from '$lib/ui/components/CreatePromptDialog.svelte';
   import ModelEditor from '$lib/ui/components/ModelEditor.svelte';
   import PromptList from '$lib/ui/components/PromptList.svelte';
   import SkillEditor from '$lib/ui/components/SkillEditor.svelte';
   import ToolEditor from '$lib/ui/components/ToolEditor.svelte';
-  import { toast } from '$lib/ui/toast.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
@@ -21,13 +21,7 @@
   let baseModels = $state<WorkspaceItem[]>();
   $effect(() => {
     if (data.tab !== 'models') return;
-    void source.listBaseModels().then(
-      (all) => (baseModels = all),
-      (error: Error) => {
-        baseModels = [];
-        toast(error.message, 'error');
-      },
-    );
+    void baseModelsFrom(source).then((all) => (baseModels = all));
   });
 
   const back = (tab: 'models' | 'prompts' | 'skills' | 'tools') =>

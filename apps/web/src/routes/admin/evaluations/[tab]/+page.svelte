@@ -1,6 +1,7 @@
 <script lang="ts">
   // Evaluations (admin look §13a): Leaderboard and Feedback with their counts.
   import { data as source } from '$lib/data';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import { leaderboardRows } from '$lib/ui/evaluations';
   import AdminSection from '$lib/ui/components/AdminSection.svelte';
   import FeedbackList from '$lib/ui/components/FeedbackList.svelte';
@@ -12,7 +13,7 @@
   let models = $state<number>();
   let feedback = $state<number>();
 
-  void Promise.all([source.listBaseModels(), source.leaderboard(), source.listFeedback()]).then(
+  void Promise.all([baseModelsFrom(source), source.leaderboard(), source.listFeedback()]).then(
     ([all, entries, records]) => {
       models = leaderboardRows(all, entries).length;
       feedback = records.length;

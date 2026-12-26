@@ -3,6 +3,7 @@
   // switch, search, and the Actions menu (Export, Enable All, Disable All, Show All, Hide All,
   // Reset). Reset needs RESET typed and can be undone; changes save with Save and are logged.
   // Import and Manage (pulling models onto a server) wait for the 4CE server.
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import { toast } from '$lib/ui/toast.svelte';
   import { DropdownMenu } from 'bits-ui';
   import type { DataSource } from '$lib/data';
@@ -36,8 +37,13 @@
   let typed = $state('');
   let undo = $state<Prefs>();
 
+  // Apart, so the stored settings don't wait for the list.
+  async function loadModels() {
+    models = [...(await baseModelsFrom(source))].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  void loadModels();
+
   async function load() {
-    models = [...(await source.listBaseModels())].sort((a, b) => a.name.localeCompare(b.name));
     const stored = (await source.getAdminSettings('models')) as Partial<Prefs>;
     prefs = { disabled: stored.disabled ?? [], hidden: stored.hidden ?? [] };
     saved = $state.snapshot(prefs);
