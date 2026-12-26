@@ -470,3 +470,51 @@ async def test_any_other_refusal_is_not_checked_against_the_list(
             await fake.gateway().complete(session, REQUEST, actor=ACTOR)
     assert refused.value.reason == reason
     assert fake.posts == fake.requests[-1:]  # the list is not fetched again after the chat
+
+
+async def test_no_shift_is_looked_for_where_the_server_does_not_shift(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("vllm", answer("vllm", usage=(4000, 200)))  # 4,200 tokens in a context of 4,096
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert result.usage == Usage(4000, 200, True)
+
+
+async def test_counts_exactly_at_the_floor_and_at_the_context_pass(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("generic", answer("generic", usage=(100, 3996)))  # 4,096 in all
+    full = ChatRequest(  # 800 bytes of text: 8 for each of the 100 prompt tokens
+        model="chat-model", messages=(Message("user", "x" * 800),), max_tokens=4096
+    )
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, full, actor=ACTOR)
+    assert result.usage == Usage(100, 3996, True)
+
+
+async def test_an_image_is_sent_when_the_list_does_not_say_whether_the_model_reads_it(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("generic", answer("generic"))  # its list says nothing about vision
+    png = Image("image/png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 8)
+    seen = ChatRequest(model="chat-model", messages=(Message("user", "?", (png,)),), max_tokens=8)
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, seen, actor=ACTOR)
+    assert (result.text, len(fake.posts)) == (ANSWER, 1)
+
+
+async def test_thinking_already_named_as_not_applied_is_named_once(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("generic", answer("generic", thinking="Let me see."))  # no switch to send
+    quiet = ChatRequest(
+        model="chat-model", messages=REQUEST.messages, max_tokens=64, allow_thinking=False
+    )
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, quiet, actor=ACTOR)
+    assert (result.thinking, result.unapplied) == ("Let me see.", ("thinking",))
