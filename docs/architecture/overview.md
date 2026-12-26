@@ -3,7 +3,7 @@ title: Architecture overview
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-25
+updated: 2026-12-26
 tags: [4ce, architecture]
 ---
 
@@ -69,7 +69,7 @@ PostgreSQL, Redis, MinIO, Prometheus and Grafana run as unmodified separate serv
 | [`core/db`](database.md) | Engines, sessions, organisation scoping, row-level security | built |
 | [`core/packs`](../../core/packs/README.md) | Pack spec, loader, validator, signing, registry, namespacing | draft specs built; the rest _planned_ |
 | [`apps/server`](api.md) | The API, the `fource-server` command, migrations | built |
-| [`apps/web`](frontend.md) | The web UI; Pack Studio later | built: sign-in, the session and sign-out on the server, every other screen on stand-in data ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), proposed) |
+| [`apps/web`](frontend.md) | The web UI and Pack Studio | built: in a dev build first-run setup, sign-up, sign-in, the session, sign-out, access roles and the sign-up switch are on the server, and every other screen, Pack Studio included, is on stand-in data ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), proposed) |
 | `core/domain` | Subjects, cases, evidence, observations, assessments | _planned_ |
 | [`core/identity`](identity.md) | Users, passwords, tokens, lockout, first-run setup, sign-up, the role guard, the people list, role changes and taking over a waiting account; the rest of managing accounts next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout, setup, sign-up, the role guard, the people list, role changes, takeover) |
 | `core/policy` | Policy store, evaluator, decisions, risk tiers | _planned_ |

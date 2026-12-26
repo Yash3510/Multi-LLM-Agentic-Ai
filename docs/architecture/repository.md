@@ -3,7 +3,7 @@ title: Repository layout and working rules
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-25
+updated: 2026-12-26
 covers:
   - justfile
   - pyproject.toml
@@ -36,8 +36,8 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | --- | --- | --- |
 | `.github/` | `CODEOWNERS`, `pull_request_template.md`, `ISSUE_TEMPLATE/`, `dependabot.yml`, `workflows/` | partly built |
 | `.obsidian/` | shared vault settings only: `app.json`, `core-plugins.json`, `templates.json` | built |
-| `apps/server/` | the FastAPI app: thin wiring, no business logic, and the one Alembic migration history | package, migrations and the health and sign-in routes built; other routes _planned_ |
-| `apps/web/` | the SvelteKit UI and Pack Studio ([frontend](frontend.md)) | the UI built, developed by Pranay, the frontend owner: sign-in on the server, every other screen on stand-in data; Pack Studio _planned_ |
+| `apps/server/` | the FastAPI app: thin wiring, no business logic, and the one Alembic migration history | package, migrations and the health, setup, sign-up, sign-in and admin routes built; other routes _planned_ |
+| `apps/web/` | the SvelteKit UI and Pack Studio ([frontend](frontend.md)) | the UI built, developed by Pranay, the frontend owner: the account screens on the server in a dev build, every other screen, Pack Studio included, on stand-in data |
 | `core/<package>/` | sector-neutral Python packages, all uv workspace members | `common`, `db`, `identity`, `jobs`, `ledger`, `live`, `packs` and `storage` built; `models` holds the model gateway's types, errors, server-kind detection, model list and health question, answer readers, refusal classing, client for the model server, server profiles and chat requests and answers, model lists and embeddings over the OpenAI-compatible API and Ollama's own, a chat's whole and streamed answers and embeddings of texts, with their time limits, cap and `model.call` entry so far |
 | `packs/sector/<pack-id>/`, `packs/cross/<pack-id>/` | one industry or one department each | _planned_ |
 | `skills/<skill-name>/` | 4CE's built-in skills | _planned_ |
@@ -229,7 +229,7 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | `just web-format` | The web app: rewrite its files in prettier's format |
 | `just web-lint` | The web app: prettier and eslint, the design lint, then svelte-check for types |
 | `just web-test` | The web app's unit tests (vitest), plus the icon generator's and the design lint's |
-| `just web-e2e` | The web app's browser tests (Playwright): a demo build, and sign-in against a throwaway server; run `npx --prefix apps/web playwright install chromium` once first |
+| `just web-e2e` | The web app's browser tests (Playwright): a demo build, and the account screens against throwaway servers; run `npx --prefix apps/web playwright install chromium` once first |
 | `just web-dev` | Run the web app with live reload on http://localhost:5173, sending `/api` to the server `just dev` runs |
 | `just check` | Every check, as CI's `just check` job runs it |
 
