@@ -1,7 +1,9 @@
 // The Skills pages on the demo build (web-screens.md, /admin/skills): from the admin strip to the
-// installed skills, each with its source, its status and what it may do in plain words; a draft read
-// in full, approved by two people, disabled and uninstalled; and a Skill Approver who isn't an
-// Admin, who opens them and no other admin page.
+// installed skills, each with its source, its status and what it may do in plain words; one more
+// installed from its folder; a draft read in full, approved by two people, disabled and
+// uninstalled; and a Skill Approver who isn't an Admin, who opens them and no other admin page.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
 // An Admin gives a person Skill Approver, on People's Access roles tab.
@@ -38,6 +40,51 @@ test('an Admin opens Skills from the admin strip and sees what each skill may do
     await expect(draft).toContainText(part);
   await expect(page.getByRole('row', { name: /^cite-sources/ })).toContainText(
     'Reads documents its user can open',
+  );
+});
+
+test('a skill is installed from its folder step by step, once the folder is a skill', async ({
+  page,
+}, info) => {
+  const folder = info.outputPath('compare-bids');
+  await mkdir(join(folder, 'scripts'), { recursive: true });
+  await writeFile(join(folder, 'scripts', 'table.py'), 'print(1)\n');
+  await page.goto('/admin/skills');
+  const install = page.getByRole('button', { name: 'Install a skill' });
+  const dialog = page.getByRole('dialog', { name: 'Install a skill' });
+  const choice = dialog.getByRole('button', { name: 'Choose a folder' });
+  const choose = async () => {
+    const choosing = page.waitForEvent('filechooser');
+    await choice.click();
+    await (await choosing).setFiles(folder);
+  };
+  await install.click();
+  await choose();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'There is no SKILL.md at the top of the skill. Nothing was installed.',
+  );
+  // Closing returns to where it was opened; opened again, it starts afresh.
+  await page.keyboard.press('Escape');
+  await expect(install).toBeFocused();
+  await install.click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await writeFile(
+    join(folder, 'SKILL.md'),
+    '---\nname: compare-bids\ndescription: A table of bids.\n---\n\nCompare each bid.\n',
+  );
+  await choose();
+  await expect(
+    dialog.getByText(/^Installed as a draft: ledger entry \d+ \(skill\.install\)\./),
+  ).toBeVisible();
+  await expect(choice).toBeFocused();
+  await dialog.getByRole('link', { name: 'Open compare-bids' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'compare-bids' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'What the scan found' })).toContainText(
+    'scripts/table.py',
+  );
+  await page.getByRole('link', { name: 'Back to Skills' }).click();
+  await expect(page.getByRole('row', { name: /^compare-bids/ })).toContainText(
+    'Draft · needs two approvers',
   );
 });
 
