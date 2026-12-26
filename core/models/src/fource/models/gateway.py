@@ -2,8 +2,14 @@
 It finds the server's kind (design D29), once, reads its model list as the server reports it
 (D31) and answers whether the server is up (D23)."""
 
-from collections.abc import Generator, Sequence
-from contextlib import AbstractAsyncContextManager, contextmanager
+import math
+from collections.abc import AsyncGenerator, Generator, Sequence
+from contextlib import (
+    AbstractAsyncContextManager,
+    AsyncExitStack,
+    asynccontextmanager,
+    contextmanager,
+)
 from typing import Literal, Protocol
 
 import anyio
@@ -11,13 +17,20 @@ import httpx
 
 from fource.common import Settings
 from fource.ledger import canonical, sha256_hex
-from fource.models.errors import ModelError, ModelTimeout, ModelUnavailable
+from fource.models.errors import ModelError, ModelTimeout, ModelUnavailable, ModelUnsupported
 from fource.models.link import Link
 from fource.models.ollama_api import OllamaNative
 from fource.models.openai_api import OpenAICompatible
-from fource.models.profiles import PROFILES, Catalogue, detect
-from fource.models.streams import Reply, parse_object
-from fource.models.types import ChatRequest, ModelInfo, ServerKind
+from fource.models.profiles import PROFILES, Catalogue, Profile, detect
+from fource.models.streams import Ending, Piece, Reply, parse_object
+from fource.models.types import (
+    ChatRequest,
+    FinishReason,
+    ModelInfo,
+    ServerKind,
+    StreamChunk,
+    Usage,
+)
 
 PING_SECONDS = 3.0
 LIST_SECONDS = 60.0
@@ -84,6 +97,80 @@ def chat_inputs(request: ChatRequest) -> str:
     return sha256_hex(canonical({**form, "allow_thinking": request.allow_thinking}))
 
 
+def _text_bytes(request: ChatRequest) -> int:
+    return sum(len(message.text.encode("utf-8")) for message in request.messages)
+
+
+def _estimate(size: int) -> int:
+    """Tokens for `size` bytes of text when the server reported none: one per 4 bytes."""
+    return math.ceil(size / 4)
+
+
+class _Chat:
+    """A chat answer being read, and what is recorded of it (design D19)."""
+
+    def __init__(
+        self, request: ChatRequest, info: ModelInfo, profile: Profile, reply: Reply
+    ) -> None:
+        self._request, self._info, self._profile = request, info, profile
+        self.kind = profile.kind
+        self._events = reply.events
+        self._unapplied = reply.unapplied
+        self._received = 0
+        self.answer: list[str] = []
+        self.ending: Ending | None = None
+
+    async def _pull(self) -> Piece | Ending:
+        """The next event; what arrived is counted, for an estimate when no usage comes."""
+        event = await anext(self._events)
+        if isinstance(event, Piece):
+            self._received += len((event.text + event.thinking).encode("utf-8"))
+        return event
+
+    def _chunk(self, text: str, thinking: str) -> StreamChunk | None:
+        self.answer.append(text)
+        return StreamChunk(text, thinking) if text or thinking else None
+
+    async def next(self) -> StreamChunk | None:
+        """The next piece of the answer, or None once it ended well."""
+        while self.ending is None:
+            event = await self._pull()
+            if isinstance(event, Ending):
+                self.ending = event
+                return None
+            chunk = self._chunk(event.text, event.thinking)
+            if chunk is not None:
+                return chunk
+        return None
+
+    @property
+    def finish_reason(self) -> FinishReason:
+        return "stopped" if self.ending is None else self.ending.finish_reason
+
+    def usage(self) -> Usage:
+        ending = self.ending
+        if ending is not None and ending.prompt_tokens and ending.completion_tokens is not None:
+            return Usage(ending.prompt_tokens, ending.completion_tokens, True)
+        return Usage(_estimate(_text_bytes(self._request)), _estimate(self._received), False)
+
+    def unapplied(self) -> tuple[str, ...]:
+        """The settings the server could not apply."""
+        return self._unapplied
+
+    def refs(self) -> dict[str, str]:
+        usage = self.usage()
+        refs = {
+            "server_kind": self.kind,
+            "finish_reason": self.finish_reason,
+            "prompt_tokens": str(usage.prompt_tokens),
+            "completion_tokens": str(usage.completion_tokens),
+            "usage": "reported" if usage.reported else "estimated",
+        }
+        if self.unapplied():
+            refs["unapplied"] = ",".join(self.unapplied())
+        return refs
+
+
 class Gateway:
     """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) it is off:
     models() raises model_unavailable (`off`) and ping() says no. `kind` is the server's kind,
@@ -136,6 +223,15 @@ class Gateway:
             listed = self._listed = (server, now, await server.catalogue(deadline=deadline))
         return listed[2]
 
+    async def _info(self, server: ModelServer, model: str, deadline: float) -> ModelInfo:
+        """The served model `model` names; an id the list doesn't hold is refused before
+        anything is sent (`not_served`)."""
+        listed = server.listed_as(model)
+        for info in (await self._catalogue(server, deadline, again=False)).models:
+            if info.id == listed:
+                return info
+        raise ModelUnsupported("not_served")
+
     async def models(self) -> tuple[ModelInfo, ...]:
         """What the server serves now, as it reports it. Finds the kind first if needed. Not a
         call to a model, so it records nothing."""
@@ -162,6 +258,22 @@ class Gateway:
             except ModelError:
                 pass
         return False
+
+    async def _send(
+        self, stack: AsyncExitStack, request: ChatRequest, deadline: float
+    ) -> tuple[ModelInfo, Profile, Reply]:
+        server = await self._ready(deadline)
+        info = await self._info(server, request.model, deadline)
+        reply = await stack.enter_async_context(server.chat(request, info, deadline=deadline))
+        return info, PROFILES[server.kind], reply
+
+    @asynccontextmanager
+    async def _chat(self, request: ChatRequest) -> AsyncGenerator[_Chat]:
+        """A chat sent and ready to read."""
+        deadline = anyio.current_time() + self._timeout
+        async with AsyncExitStack() as stack:
+            info, profile, reply = await self._send(stack, request, deadline)
+            yield _Chat(request, info, profile, reply)
 
     async def close(self) -> None:
         if self._link is not None:
