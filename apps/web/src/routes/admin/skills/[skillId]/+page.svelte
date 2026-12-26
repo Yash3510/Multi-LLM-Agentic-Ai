@@ -2,10 +2,14 @@
   // A skill (web-screens.md, /admin/skills/[skillId]; WP-SK-05, part 5): what an approver weighs
   // before approving it: where it came from, what it may do, what the scan found, its instructions
   // and every file. Its files are untrusted, so they show as text, with nothing in them hidden.
+  // Approving, disabling and uninstalling sit here rather than in the list (part 6), so nobody
+  // decides on a skill without this in view. The source decides in the end; a refusal says why.
   import type { Snippet } from 'svelte';
-  import { data as source, type SkillDetail } from '$lib/data';
+  import { data as source, type InstalledSkill, type SkillDetail } from '$lib/data';
   import { ago } from '$lib/ui/ago';
   import AnswerBody from '$lib/ui/components/AnswerBody.svelte';
+  import Button from '$lib/ui/components/Button.svelte';
+  import ConfirmDialog from '$lib/ui/components/ConfirmDialog.svelte';
   import Disclosure from '$lib/ui/components/Disclosure.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
   import Link from '$lib/ui/components/Link.svelte';
@@ -18,6 +22,7 @@
   import { asWritten, renderUntrusted } from '$lib/ui/markdown';
   import type { PageProps } from './$types';
   import { approvedFor, mayDo, partsOf, SOURCES, statusOf } from '../words';
+  import ApproveDialog from './ApproveDialog.svelte';
 
   let { params }: PageProps = $props();
 
@@ -27,6 +32,58 @@
   let failed = $state<string>();
   let tab = $state('instructions');
   let shown = $state('text');
+  // What is being asked, and what came of the last answer.
+  let asking = $state<'approve' | 'disable' | 'uninstall'>();
+  let outcome = $state<{ refused: boolean; text: string }>();
+  let gone = $state(false);
+
+  // Shows the skill as the action left it, then reads its approvals and ledger entries again.
+  function changed(skill: InstalledSkill, text: string) {
+    outcome = { refused: false, text };
+    if (detail) detail = { ...detail, skill };
+    source.getInstalledSkill(skill.id).then(
+      (found) => {
+        if (found?.skill.id === params.skillId) detail = found;
+      },
+      () => {},
+    );
+  }
+
+  function approved(skill: InstalledSkill, ledger: number) {
+    asking = undefined;
+    const entry = `ledger entry ${ledger} (skill.approve).`;
+    changed(
+      skill,
+      skill.status === 'approved'
+        ? `${skill.name} is approved: ${entry}`
+        : `Your approval is recorded: ${entry} It needs a second approver.`,
+    );
+  }
+
+  const refuse = (error: unknown) =>
+    (outcome = { refused: true, text: error instanceof Error ? error.message : String(error) });
+
+  async function disable(id: string) {
+    asking = undefined;
+    try {
+      const { skill, ledger } = await source.disableSkill(id);
+      changed(skill, `${skill.name} is disabled: ledger entry ${ledger} (skill.disable).`);
+    } catch (error) {
+      refuse(error);
+    }
+  }
+
+  async function uninstall({ id, name }: InstalledSkill) {
+    asking = undefined;
+    try {
+      const { ledger } = await source.uninstallSkill(id);
+      gone = true;
+      const text = `${name} is uninstalled: ledger entry ${ledger} (skill.uninstall).`;
+      outcome = { refused: false, text };
+    } catch (error) {
+      refuse(error);
+    }
+  }
 
   $effect(() => {
     const id = params.skillId;
@@ -34,6 +91,8 @@
     detail = undefined;
     missing = false;
     failed = undefined;
+    outcome = undefined;
+    gone = false;
     source.getInstalledSkill(id).then(
       (found) => {
         // An answer that arrives after leaving belongs to the skill left.
@@ -64,7 +123,14 @@
 
 <div class="skill">
   <p class="back"><Link href="/admin/skills">Back to Skills</Link></p>
-  {#if failed}
+  {#if outcome}
+    <p class={outcome.refused ? 'stop' : 'ok'} role={outcome.refused ? 'alert' : 'status'}>
+      {outcome.text}
+    </p>
+  {/if}
+  {#if gone}
+    <h1 class="sr-only">Skill</h1>
+  {:else if failed}
     <h1 class="sr-only">Skill</h1>
     <p class="stop" role="alert">{failed}</p>
   {:else if missing}
@@ -82,7 +148,7 @@
       {/each}
     </div>
   {:else}
-    {@const { skill, instructions, files, findings, tests, versions, ledger } = detail}
+    {@const { skill, instructions, files, findings, tests, versions, ledger, mayApprove } = detail}
     <header>
       <h1><Icon name="skill" size={20} />{skill.name}</h1>
       <p>{skill.description}</p>
@@ -126,6 +192,19 @@
         </ul>
       {/if}
     </section>
+    <div class="actions">
+      {#if skill.status === 'approved'}
+        <Button onclick={() => (asking = 'disable')}>Disable</Button>
+      {:else if mayApprove}
+        <Button variant="primary" onclick={() => (asking = 'approve')}>Approve</Button>
+      {/if}
+      {#if skill.source !== 'built-in' && skill.source !== 'pack'}
+        <Button onclick={() => (asking = 'uninstall')}>Uninstall</Button>
+      {/if}
+      {#if skill.status !== 'approved' && !mayApprove}
+        <p class="quiet">Approving it needs the Skill Approver role.</p>
+      {/if}
+    </div>
     <Tabs
       label="Skill"
       bind:value={tab}
@@ -202,6 +281,25 @@
         {/if}
       {/snippet}
     </Tabs>
+    {#if asking === 'approve'}
+      <ApproveDialog {skill} onapproved={approved} onclose={() => (asking = undefined)} />
+    {/if}
+    <ConfirmDialog
+      open={asking === 'disable'}
+      title={`Disable ${skill.name} ${skill.version}?`}
+      message="Nobody can use it until it's approved again. This writes the ledger entry skill.disable."
+      confirmLabel="Disable"
+      onconfirm={() => disable(skill.id)}
+      oncancel={() => (asking = undefined)}
+    />
+    <ConfirmDialog
+      open={asking === 'uninstall'}
+      title={`Uninstall ${skill.name} ${skill.version}?`}
+      message="Its files go, and only installing it brings it back. This writes the ledger entry skill.uninstall."
+      confirmLabel="Uninstall"
+      onconfirm={() => uninstall(skill)}
+      oncancel={() => (asking = undefined)}
+    />
   {/if}
 </div>
 
@@ -268,6 +366,13 @@
   .instructions {
     align-items: flex-start;
     gap: var(--spacing-4);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
   }
 
   ul {

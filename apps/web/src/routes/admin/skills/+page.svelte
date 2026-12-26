@@ -39,7 +39,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each list.skills as one (one.id)}
+          {#each list as one (one.id)}
             <tr>
               <th scope="row"
                 ><span class="name"
@@ -58,7 +58,7 @@
         </tbody>
       </table>
     </div>
-    {#if list.skills.every((one) => one.source === 'built-in')}
+    {#if list.every((one) => one.source === 'built-in')}
       <EmptyState
         icon="skill"
         title="Only the built-in skills are installed"

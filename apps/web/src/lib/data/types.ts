@@ -1024,13 +1024,6 @@ export interface InstalledSkill {
   installed: Date;
 }
 
-/** The installed skills, built-in first, and whether the signed-in person may approve them. */
-export interface SkillList {
-  skills: InstalledSkill[];
-  /** They hold Skill Approver. */
-  mayApprove: boolean;
-}
-
 /** Everything about one skill before anyone approves it (web-screens.md, /admin/skills/[skillId]). */
 export interface SkillDetail {
   skill: InstalledSkill;
@@ -1045,6 +1038,8 @@ export interface SkillDetail {
   versions: { version: string; hash: string; installed: Date }[];
   /** Its ledger entries, oldest first. */
   ledger: { seq: number; type: string; at: string; actor: string }[];
+  /** Whether the signed-in person may approve it: they hold Skill Approver. */
+  mayApprove: boolean;
 }
 
 /** Where screens get their data. The fake replay implements it now; the API client later. */
@@ -1383,8 +1378,8 @@ export interface DataSource {
    * collection already holds isn't added again: the document holding it comes back as a duplicate.
    */
   uploadDocument(collection: string, file: File): Promise<Upload>;
-  /** The installed skills (WP-SK-05), for an Admin or a Skill Approver. */
-  listInstalledSkills(): Promise<SkillList>;
+  /** The installed skills (WP-SK-05), built-in first, for an Admin or a Skill Approver. */
+  listInstalledSkills(): Promise<InstalledSkill[]>;
   /** One installed skill in full, or undefined. */
   getInstalledSkill(id: string): Promise<SkillDetail | undefined>;
   /**

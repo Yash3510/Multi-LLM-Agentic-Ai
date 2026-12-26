@@ -3141,7 +3141,7 @@ export function createFakeSource({
           builtIn(b) - builtIn(a) ||
           (builtIn(a) ? 0 : b.installed.getTime() - a.installed.getTime()),
       );
-      return { skills: await Promise.all(shown.map(skillOf)), mayApprove: holds('skill-approver') };
+      return Promise.all(shown.map(skillOf));
     },
     async getInstalledSkill(id) {
       const one = installedSkills.find((each) => each.id === id);
@@ -3161,6 +3161,7 @@ export function createFakeSource({
         ledger: chain
           .filter((entry) => entry.type.startsWith('skill.') && entry.refs.skill === id)
           .map(({ seq, type, at, actor }) => ({ seq, type, at, actor })),
+        mayApprove: holds('skill-approver'),
       };
     },
     // A second approval covers what the first did; a disabled skill starts its approvals again.
