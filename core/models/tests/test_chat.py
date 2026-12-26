@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import math
 import uuid
 
 import httpx
@@ -210,3 +211,94 @@ async def test_an_answer_with_half_a_character_is_a_failed_call(
     assert failed.value.reason == "unreadable"
     assert await entries(database, first) == []
     assert "model call chat chat-model on llamacpp: model_failed (unreadable) in" in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["llamacpp", "ollama", "vllm", "lmstudio", "generic"])
+async def test_one_request_and_answer_hash_alike_on_every_server(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], kind: ServerKind
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind, answer(kind, thinking="Hmm."))
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    (entry,) = await entries(database, first)
+    assert (result.text, result.thinking) == (ANSWER, "Hmm.")
+    assert (entry.inputs_sha256, entry.outputs_sha256) == (
+        chat_inputs(REQUEST),
+        hashlib.sha256(ANSWER.encode()).hexdigest(),
+    )
+    assert entry.refs["server_kind"] == kind
+
+
+async def test_ollama_serves_a_name_without_a_tag_as_latest(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("ollama", answer("ollama"))
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert result.model == "chat-model"  # the requested id is what is recorded
+    assert json.loads(fake.posts[0].read())["model"] == "chat-model"
+
+
+@pytest.mark.parametrize(
+    ("kind", "text"),
+    [
+        ("vllm", "<think>Let me see.</think>It is 4."),  # vLLM without a reasoning parser
+        ("generic", "Let me see.</think>\n\nIt is 4."),  # the template opened the block
+    ],
+)
+async def test_thinking_in_the_text_is_kept_apart_from_the_answer(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], kind: ServerKind, text: str
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind, answer(kind, text))
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert (result.text, result.thinking, result.unapplied) == ("It is 4.", "Let me see.", ())
+    (entry,) = await entries(database, first)
+    assert entry.outputs_sha256 == hashlib.sha256(b"It is 4.").hexdigest()
+
+
+async def test_thinking_that_came_although_switched_off_is_named(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("llamacpp", answer("llamacpp", "It is 4.", "Let me see."))
+    quiet = ChatRequest(
+        model="chat-model", messages=REQUEST.messages, max_tokens=64, allow_thinking=False
+    )
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, quiet, actor=ACTOR)
+    sent = json.loads(fake.posts[0].read())
+    assert sent["chat_template_kwargs"] == {"enable_thinking": False}  # the switch was sent
+    assert (result.thinking, result.unapplied) == ("Let me see.", ("thinking",))
+    (entry,) = await entries(database, first)
+    assert entry.refs["unapplied"] == "thinking"
+
+
+@pytest.mark.parametrize(("kind", "usage"), [("generic", None), ("lmstudio", (0, 0))])
+async def test_counts_the_server_did_not_report_are_estimated(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], kind: ServerKind, usage: tuple[int, int] | None
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind, answer(kind, usage=usage))
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    expected = Usage(math.ceil(len(PROMPT) / 4), math.ceil(len(ANSWER) / 4), reported=False)
+    assert result.usage == expected
+    (entry,) = await entries(database, first)
+    assert entry.refs["usage"] == "estimated"
+
+
+@pytest.mark.parametrize("finish", ["tool_calls", "stop\u0000", 7, None])
+async def test_a_finish_reason_of_its_own_is_recorded_as_other(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], finish: object
+) -> None:
+    database, first, _ = orgs
+    kind: ServerKind = "ollama" if finish is None else "vllm"  # Ollama ends with done, no reason
+    fake = Fake(kind, answer(kind, finish=finish))
+    async with database.org_session(first) as session:
+        result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    (entry,) = await entries(database, first)
+    assert result.finish_reason == entry.refs["finish_reason"] == "other"
