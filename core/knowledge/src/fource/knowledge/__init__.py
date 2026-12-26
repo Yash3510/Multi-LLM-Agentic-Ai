@@ -10,6 +10,14 @@ from fource.knowledge.collections import (
     list_collections,
     may_manage,
 )
+from fource.knowledge.documents import (
+    FILE_NAME_LENGTH,
+    INGEST,
+    Added,
+    add_document,
+    file_name,
+    file_too_large,
+)
 from fource.knowledge.errors import (
     CollectionNameTaken,
     CollectionNotFound,
@@ -35,8 +43,11 @@ from fource.knowledge.values import (
 )
 
 __all__ = [
+    "FILE_NAME_LENGTH",
+    "INGEST",
     "KINDS",
     "SNIFF_BYTES",
+    "Added",
     "Classification",
     "Collection",
     "CollectionNameTaken",
@@ -53,10 +64,13 @@ __all__ = [
     "ReasonCode",
     "ScanResult",
     "UnsupportedFileType",
+    "add_document",
     "collection_description",
     "collection_name",
     "collection_summary",
     "create_collection",
+    "file_name",
+    "file_too_large",
     "first_bytes_match",
     "get_collection",
     "kind_of",
