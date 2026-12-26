@@ -37,6 +37,7 @@ The project's memory: what 4CE does, why it is built this way, what changed and 
 | [Jobs](architecture/jobs.md) | architecture | active |
 | [Live state](architecture/live.md) | architecture | active |
 | [File storage](architecture/storage.md) | architecture | active |
+| [Model gateway](architecture/models.md) | architecture | active |
 | [API](architecture/api.md) | architecture | active |
 | [Frontend](architecture/frontend.md) | architecture | planned |
 | [Design system](architecture/design-system.md) | architecture | planned |
