@@ -59,7 +59,7 @@ The models read the evidence and draft, explain and challenge the work. The rule
         sandbox (Docker + gVisor, no network) · Prometheus + Grafana (operations)
 ```
 
-PostgreSQL, Redis, MinIO, Prometheus and Grafana run as unmodified separate services; 4CE talks to them over the network through its own interfaces.
+PostgreSQL, Redis, MinIO, Prometheus, Grafana and ClamAV run as unmodified separate services; 4CE talks to them over the network through its own interfaces.
 
 ## Subsystems
 

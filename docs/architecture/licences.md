@@ -18,12 +18,12 @@ tags: [4ce, architecture, licences]
 
 ## The policy
 
-Master plan Appendix A. Changing it is R4's decision, recorded in an ADR; it is never changed to get a build green.
+Master plan Appendix A, as amended by ADR-0049. Changing it is R4's decision, recorded in an ADR; it is never changed to get a build green.
 
 | Class | Licences | Rule |
 | --- | --- | --- |
 | Allowed anywhere | MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PostgreSQL, PSF-2.0, Zlib, HPND, Unicode, OFL-1.1 (fonts), CC0-1.0, CC-BY-4.0 (data, with attribution) | Use freely, through our interfaces |
-| Allowed as an unmodified separate service | AGPL-3.0, including Redis's AGPL option | Never imported into 4CE code and never modified. Licence, notices and source ship with every image and update. |
+| Allowed as an unmodified separate service | AGPL-3.0, including Redis's AGPL option; GPL-2.0-only for ClamAV ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)) | Never imported into 4CE code and never modified. Licence, notices and source ship with every image and update. |
 | Allowed as a library only under a commercial licence | AGPL or GPL libraries whose owner sells one | Signed before the first install outside the team. Today: PyMuPDF (Artifex). |
 | Review required | MPL-2.0, LGPL-2.1/3.0, EPL-2.0; vendor redistributable runtimes | Only unmodified, as a separate process or dynamic link, and only after an ADR |
 | Denied | SSPL, RSAL, BSL, Commons Clause, Elastic License; AGPL or GPL code imported without a commercial licence; non-commercial licences | Never shipped |
@@ -76,6 +76,10 @@ On 2026-11-21, at commit `b4f3487`, on Linux, with file storage added, `just lic
 
 On 2026-12-26, at commit `ac7b6b7a`, on Windows 11, with `fource-models` added, the steps of `just licences` checked 80 components and scanned 139 files with no problems, and checked the 5 bundled services.
 
+**ClamAV** (the [malware scanner](services.md#clamav)) is GPL-2.0-only and runs as a separate, unmodified service: nothing of it is imported, and 4CE's client of its own reaches it over TCP alone. The policy named only AGPL-3.0 for that class, so R4 added ClamAV to it on 2026-12-26 ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)). No Python dependency came with it.
+
+On 2026-12-27, on Windows 11, with ClamAV added, `just licences` checked 81 components and scanned 181 files with no problems, and checked the 6 bundled services.
+
 ## Decisions
 
-[ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); all four are proposed.
+[ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); those four are proposed. [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ClamAV) is accepted.

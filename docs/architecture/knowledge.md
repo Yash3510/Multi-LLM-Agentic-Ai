@@ -70,7 +70,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 
 A file that can't be opened is no answer of clamd's: `scan` raises the `OSError` itself, before anything is sent.
 
-4CE doesn't bundle clamd yet, so with the default settings health reports the scanner `unavailable` unless one is listening at `FOURCE_CLAMAV_HOST` and `FOURCE_CLAMAV_PORT` ([API](api.md#endpoints)).
+`just services` also starts a clamd, on `127.0.0.1:3310` ([bundled services](services.md#clamav); not yet run), which the default settings reach. Its limits are in [`clamd.conf`](../../deploy/config/clamav/clamd.conf): it takes up to 100 MiB, and a file it can't scan whole, because it unpacks past a limit or takes over 60 s, is one `scan` raises `ScanLimit` for. With no clamd at `FOURCE_CLAMAV_HOST` and `FOURCE_CLAMAV_PORT`, health reports the scanner `unavailable` ([API](api.md#endpoints)).
 
 ## Tables
 
@@ -89,12 +89,12 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-Nothing scans or reads an uploaded document: there is no bundled clamd, no ingest handler, no reading or parsing, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+Nothing scans or reads an uploaded document: there is no ingest handler, no reading or parsing, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
-[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; proposed) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
+[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; accepted) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate).
