@@ -202,10 +202,11 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | --- | --- |
 | `just setup` | Install Python through uv, sync every package from the lockfile (failing if it is out of date), install the web app from its lockfile (`npm ci`), create `.env` from `.env.example` with fresh secrets unless one exists, and install pre-commit and its git hooks |
 | `just sync` | Start of every session: fast-forward `4ce-core` from GitHub and list the docs pages changed since your last sync. It never overwrites local commits. |
-| `just test` | Every test except the PostgreSQL-only, Redis-only and MinIO-only ones |
+| `just test` | Every test except the PostgreSQL-only, Redis-only, MinIO-only and model-server ones |
 | `just test-postgres` | The PostgreSQL-only tests; run `just services` first |
 | `just test-redis` | The Redis-only tests; needs `FOURCE_TEST_REDIS_URL`, CI's Redis job |
 | `just test-minio` | The MinIO-only tests (the `minio` marker); needs `FOURCE_TEST_S3_ENDPOINT`, `FOURCE_TEST_S3_ACCESS_KEY` and `FOURCE_TEST_S3_SECRET_KEY` naming a MinIO they may write to (a missing variable fails the tests, never skips them), which is what CI's MinIO job starts from the image [compose](services.md#minio) uses |
+| `just test-modelserver [pytest arguments]` | The model gateway against a real model server (the `modelserver` marker), by hand only: never in `just check` or CI ([live tests](models.md#live-tests)) |
 | `just lint` | Python formatting, lint and types |
 | `just repo-check` | The repo check |
 | `just imports` | The package-boundary contracts |
