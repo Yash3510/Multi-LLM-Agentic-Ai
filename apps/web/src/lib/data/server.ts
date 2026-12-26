@@ -1,5 +1,5 @@
-// First-run setup, sign-up, sign-in, the session, sign-out, access roles and the sign-up switch on
-// the 4CE server (docs/architecture/api.md).
+// First-run setup, sign-up, sign-in, the session, sign-out, access roles, the sign-up switch and the
+// base models on the 4CE server (docs/architecture/api.md).
 // Every other DataSource call still comes from the fake replay until the server serves it
 // (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
 // signs someone in is ignored.
@@ -256,6 +256,16 @@ export function serverAdminSettings(
         });
       // After the server's answer, so a refused change keeps nothing.
       await fake.saveAdminSettings(panel, rest);
+    },
+  };
+}
+
+export function serverModels(): Pick<DataSource, 'listBaseModels'> {
+  return {
+    async listBaseModels() {
+      // The configured model server's chat models (ModelsOut). None when it can't be used.
+      const answer: { models: { id: string }[] } = await (await send('/api/models')).json();
+      return answer.models.map(({ id }) => ({ id, name: id }));
     },
   };
 }
