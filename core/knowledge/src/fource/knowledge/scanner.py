@@ -46,13 +46,15 @@ class ClamdScanner:
         self._host, self._port, self._timeout = host, port, timeout
 
     async def scan(self, path: Path) -> Scan:
-        """The version and the scan together within `timeout`."""
-        try:
-            async with asyncio.timeout(self._timeout):
-                version = await self._ask(b"zVERSION\0")
-                reply = await self._ask(b"zINSTREAM\0", path)
-        except _NO_ANSWER as error:
-            raise ScannerUnavailable("The malware scanner gave no answer.") from error
+        """The version and the scan together within `timeout`. The file is opened first, so
+        one that can't be raises its own OSError and isn't blamed on the scanner."""
+        async with await anyio.open_file(path, "rb") as file:
+            try:
+                async with asyncio.timeout(self._timeout):
+                    version = await self._ask(b"zVERSION\0")
+                    reply = await self._ask(b"zINSTREAM\0", file)
+            except _NO_ANSWER as error:
+                raise ScannerUnavailable("The malware scanner gave no answer.") from error
         return _verdict(reply, version)
 
     async def ping(self) -> bool:
@@ -62,7 +64,7 @@ class ClamdScanner:
         except _NO_ANSWER:
             return False
 
-    async def _ask(self, command: bytes, path: Path | None = None) -> str:
+    async def _ask(self, command: bytes, file: anyio.AsyncFile[bytes] | None = None) -> str:
         """clamd's answer to a command, up to the NUL that ends it. INSTREAM's file follows in
         frames of a 4-byte length and that many bytes, ended by an empty one."""
         async with asyncio.timeout(CONNECT_SECONDS):
@@ -78,11 +80,10 @@ class ClamdScanner:
         try:
             with suppress(ConnectionError):  # what clamd said, or didn't, is in the answer
                 writer.write(command)
-                if path is not None:
-                    async with await anyio.open_file(path, "rb") as file:
-                        while chunk := await file.read(FRAME_BYTES):
-                            writer.write(len(chunk).to_bytes(4) + chunk)
-                            await writer.drain()
+                if file is not None:
+                    while chunk := await file.read(FRAME_BYTES):
+                        writer.write(len(chunk).to_bytes(4) + chunk)
+                        await writer.drain()
                     writer.write(bytes(4))
                 await writer.drain()
             return (await answer)[:-1].decode(errors="replace")

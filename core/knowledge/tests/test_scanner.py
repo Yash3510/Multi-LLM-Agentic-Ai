@@ -148,6 +148,14 @@ async def test_a_closed_port_means_the_scanner_is_unavailable(tmp_path: Path) ->
     assert not await scanner.ping()
 
 
+async def test_a_file_that_cant_be_opened_is_not_blamed_on_the_scanner(
+    clamd: FakeClamd, tmp_path: Path
+) -> None:
+    with pytest.raises(FileNotFoundError):
+        await scanner_of(clamd).scan(tmp_path / "gone.bin")
+    assert clamd.received == []  # nothing was asked of clamd
+
+
 async def test_a_ping_is_not_held_up_by_an_address_that_refuses(clamd: FakeClamd) -> None:
     # On Windows localhost is ::1 first, which takes 2 s to refuse: all the time a ping has.
     assert await ClamdScanner("localhost", clamd.port, timeout=10).ping()

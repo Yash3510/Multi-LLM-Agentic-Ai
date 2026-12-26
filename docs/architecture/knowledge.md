@@ -68,6 +68,8 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `stream: Heuristics.Limits.Exceeded… FOUND`, or `INSTREAM size limit exceeded. ERROR` | `ScanLimit`: too large or too deeply nested to scan whole, and a partly scanned file never passes |
 | any other answer, one with no end in 4 KiB, a refused or lost connection, silence past the timeout | `ScannerUnavailable` |
 
+A file that can't be opened is no answer of clamd's: `scan` raises the `OSError` itself, before anything is sent.
+
 4CE doesn't bundle clamd yet, so with the default settings health reports the scanner `unavailable` unless one is listening at `FOURCE_CLAMAV_HOST` and `FOURCE_CLAMAV_PORT` ([API](api.md#endpoints)).
 
 ## Tables
