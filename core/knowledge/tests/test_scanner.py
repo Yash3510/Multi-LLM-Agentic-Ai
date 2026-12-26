@@ -33,6 +33,7 @@ class FakeClamd:
             b"zPING\0": b"PONG\0",
         }
         self.hangs_up_early = False  # answers after a file's first frame
+        self.stays_open = False  # answers and then waits for the client to hang up
         self.received: list[bytes] = []
         self.port = 0
 
@@ -52,6 +53,8 @@ class FakeClamd:
             await reader.read()  # until the client gives up
         else:
             writer.write(reply)
+            if self.stays_open:
+                await reader.read()
         writer.close()
 
 
@@ -102,10 +105,9 @@ async def test_a_found_signature_flags_the_file(clamd: FakeClamd, tmp_path: Path
         (b"INSTREAM size limit exceeded. ERROR\0", ScanLimit),
         (b"stream: Can't allocate memory ERROR\0", ScannerUnavailable),
         (b"", ScannerUnavailable),  # hangs up without a word
-        (b"x" * 5000, ScannerUnavailable),  # no end within 4 KiB
         (None, ScannerUnavailable),  # silence past the timeout
     ],
-    ids=["too-deep", "too-long", "error", "closed", "endless", "silent"],
+    ids=["too-deep", "too-long", "error", "closed", "silent"],
 )
 async def test_an_answer_that_is_no_verdict_is_an_error(
     clamd: FakeClamd, tmp_path: Path, reply: bytes | None, raised: type[Exception]
@@ -115,6 +117,16 @@ async def test_an_answer_that_is_no_verdict_is_an_error(
     with pytest.raises(raised) as error:
         await ClamdScanner("127.0.0.1", clamd.port, timeout=timeout).scan(a_file(tmp_path))
     assert "Heuristics" not in str(error.value)  # no signature name reaches a message
+
+
+async def test_an_answer_with_no_end_is_given_up_at_the_cap(
+    clamd: FakeClamd, tmp_path: Path
+) -> None:
+    clamd.replies[b"zINSTREAM\0"] = b"x" * 5000
+    clamd.stays_open = True  # so only the 4 KiB cap can end the wait before the timeout
+    with pytest.raises(ScannerUnavailable) as error:
+        await scanner_of(clamd).scan(a_file(tmp_path))
+    assert isinstance(error.value.__cause__, asyncio.LimitOverrunError)
 
 
 async def test_clamds_reason_is_read_when_it_hangs_up_mid_file(
