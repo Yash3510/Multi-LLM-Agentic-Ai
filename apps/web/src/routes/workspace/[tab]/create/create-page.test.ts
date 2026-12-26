@@ -12,10 +12,9 @@ const open = async () => {
     editor: { knowledge: [], tools: [], skills: [] },
     user: undefined,
     chats: [],
+    counts: { models: 0, prompts: 0, skills: 0, tools: 0 },
   };
-  const view = render(Page, {
-    props: { data, params: { tab: 'models' } } as unknown as Parameters<typeof render<Page>>[1],
-  });
+  const view = render(Page, { props: { data, params: { tab: 'models' } } });
   await fireEvent.click(view.getByRole('button', { name: /Select a base model/ }));
   return view;
 };

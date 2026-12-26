@@ -9,7 +9,9 @@ import Page from './[tab]/+page.svelte';
 const page = (tab: 'leaderboard' | 'feedback') =>
   render(Page, { props: { data: { tab, user: undefined, chats: [] }, params: { tab } } });
 const rated = () =>
-  vi.spyOn(source, 'leaderboard').mockResolvedValue([{ modelId: 'm-1', rating: 1016, tags: [] }]);
+  vi
+    .spyOn(source, 'leaderboard')
+    .mockResolvedValue([{ modelId: 'm-1', rating: 1016, won: 1, lost: 0, tags: [] }]);
 
 afterEach(() => {
   vi.restoreAllMocks();
