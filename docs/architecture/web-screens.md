@@ -663,7 +663,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Components:**
   - `DataTable`: skill (the `skill` glyph), source (built-in, pack, organisation, third-party), version, status (draft, approved, disabled), approved for, permissions summary
   - an install flow that shows each step with its result: validate, scan, permissions, dependencies, try as draft, approve, record; anything flagged by the scan goes to the reviewer
-  - approve, disable and uninstall; two approvers where the skill asks for tier-3 packs, scripts or network access
+  - approve, disable and uninstall, on the skill's own page, so nobody decides on a skill they haven't opened; two approvers where the skill asks for tier-3 packs, scripts or network access
 - **Data:** installed skills with status, version hash and permissions; scan findings; test results; approvals.
 - **Depends on:** WP-SK-01, WP-SK-02, WP-SK-04, WP-LG-01. This page is WP-SK-05.
 - **States:**
@@ -672,7 +672,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
   - error: a skill refused at validation or scan, with the step and the finding; an approval refused for a missing second approver.
   - live: an install running through its steps, one step working at a time.
   - decided: approved skills, each with its ledger entry; disabled skills take effect at once.
-- **Built so far** ([WP-SK-05, part 3](frontend.md#wp-sk-05-part-3-the-skills-page)), on the fake source and read-only: the installed skills as a table at default density (the `skill` glyph and name, source, version, status with the approvals a draft still needs, whom it's approved for, what it may do in plain words); skeleton rows while loading; a refusal with its reason; the empty state under the built-in skills; Skills in the admin strip. Not yet: installing, approving, disabling and uninstalling, and the ledger entry each writes.
+- **Built so far** ([WP-SK-05, part 3](frontend.md#wp-sk-05-part-3-the-skills-page)), on the fake source and read-only: the installed skills as a table at default density (the `skill` glyph and name, source, version, status with the approvals a draft still needs, whom it's approved for, what it may do in plain words); skeleton rows while loading; a refusal with its reason; the empty state under the built-in skills; Skills in the admin strip. With [part 6](frontend.md#wp-sk-05-part-6-approving-disabling-and-uninstalling-a-skill), approving, disabling and uninstalling on the skill's page. Not yet: installing.
 - **Milestone:** M2. **Demo step:** —. **Tablet:** no.
 
 ### `/admin/skills/[skillId]`: Skill detail
@@ -683,7 +683,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the skill's files, permissions, findings, tests, versions and ledger entries.
 - **Depends on:** WP-SK-02, WP-SK-04.
 - **States:** empty: n/a. loading: skeletons. error: failed to load. live: tests running. decided: the approved version, read-only.
-- **Built so far** ([WP-SK-05, part 5](frontend.md#wp-sk-05-part-5-a-skills-page)), on the fake source and read-only: the skill's source, version, status, approvals and what it may do; what the scan found; then tabs for its instructions (as text, or the file as written), every file, its tests, versions with full hashes and ledger entries. Its text stays as typed apart from headings, lists, quotes and emphasis, so nothing in it loads, links or hides. Skeletons, no such skill, and a refusal with its reason. Not yet: approving, disabling and uninstalling, and tests running live.
+- **Built so far** ([WP-SK-05, part 5](frontend.md#wp-sk-05-part-5-a-skills-page)), on the fake source and read-only: the skill's source, version, status, approvals and what it may do; what the scan found; then tabs for its instructions (as text, or the file as written), every file, its tests, versions with full hashes and ledger entries. Its text stays as typed apart from headings, lists, quotes and emphasis, so nothing in it loads, links or hides. Skeletons, no such skill, and a refusal with its reason. With [part 6](frontend.md#wp-sk-05-part-6-approving-disabling-and-uninstalling-a-skill): Approve for the organisation or chosen groups, by two people where §7.27 asks for them; Disable; Uninstall; each names its ledger entry, or says why it was refused. Not yet: tests running live.
 - **Milestone:** M2; permission diffs on update and usage signals later (Phase 3). **Demo step:** —. **Tablet:** no.
 
 ## Admin
@@ -817,3 +817,4 @@ For R1 unless marked otherwise. This page states its assumption for each; changi
 10. **The pack approver's signature.** Proposed to use the sign-off panel's typed `approve`; confirm.
 11. **`/ui` in the appliance build (frontend owner).** Ship it, or strip it from production builds.
 12. **Who may read the notices.** §2.7 puts the page in the admin; this page proposes that anyone signed in can read it.
+13. **Who may approve a skill (owner).** §7.27, step 6, names an Admin or anyone holding Skill Approver. Built on the stricter reading: Skill Approver alone, so an Admin who approves first gives themselves the role, which the ledger records. Confirm, or let any Admin approve.

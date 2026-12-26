@@ -1726,6 +1726,31 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 760 changed lines with its tests, docs and log.
 
+### WP-SK-05, part 6: approving, disabling and uninstalling a skill
+
+**Built** on `wp/WP-SK-05-skill-actions`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-skill-actions.md)), stacked on [part 5](#wp-sk-05-part-5-a-skills-page).
+
+**Goal:** a Skill Approver decides on a skill with everything about it in view (§7.27, steps 6 and 7; web-screens.md, `/admin/skills`), and every decision names its ledger entry.
+
+**Interface:**
+
+- On `/admin/skills/[skillId]`, under what the scan found: **Approve** for a draft or a disabled skill, **Disable** for an approved one, and **Uninstall** unless it's built in or a pack's. Without Skill Approver the page says approving needs the role.
+- **Approve** asks for the whole organisation or chosen groups. Neither is chosen beforehand, except for the second of two approvers, who covers what the first did. A refusal (the same person twice, no group chosen) shows in the dialog.
+- **Disable** and **Uninstall** each ask first and name the entry they write. The page then says what happened, with the entry's number; an uninstalled skill leaves that line and the way back.
+- `SkillDetail` says whether the signed-in person may approve (`mayApprove`); `listInstalledSkills()` now gives the skills alone ([web data contract](web-data-contract.md#skills)).
+
+**Acceptance tests:** Vitest: `actions.test.ts`, six (one approval, with nothing chosen refused first; chosen groups; two approvers, the same person refused; an Admin without the role; disabling a built-in skill, never offered for uninstalling; uninstalling, and a refusal). Playwright, in `skills.spec.ts`, one: two people approve the stand-in draft, then it's disabled and uninstalled; leaving the dialog with Escape returns to its button.
+
+**Ledger:** shows `skill.approve`, `skill.disable` and `skill.uninstall`, proposed names from part 1. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`[skillId]/+page.svelte`, `[skillId]/ApproveDialog.svelte`, `+page.svelte` and their tests), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far; open question 13) and a work-log entry.
+
+**Out of scope:** installing (parts 7 and 8); the backend's own checks, which must enforce every rule here itself.
+
+**Depends on:** part 5. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
