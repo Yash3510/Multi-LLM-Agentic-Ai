@@ -733,7 +733,13 @@ async def test_health_reports_a_file_store_that_cannot_be_used(
     (tmp_path / "taken").write_bytes(b"a file where the folder should be")
     storage = Storage(LocalBlobs(tmp_path / "taken"), max_bytes=1)
     response = await get_from(create_app(settings, storage=storage), "/api/health")
-    expected = {"status": "unavailable", "database": "ok", "redis": "off", "storage": "unavailable"}
+    expected = {
+        "status": "unavailable",
+        "database": "ok",
+        "redis": "off",
+        "storage": "unavailable",
+        "models": "off",
+    }
     assert (response.status_code, response.json()) == (503, expected)
 
 
