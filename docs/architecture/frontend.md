@@ -1677,6 +1677,29 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 2. **Reviewer:** R3. **Size:** one branch, about 420 changed lines with its tests, docs and log.
 
+### WP-SK-05, part 4: a Skill Approver's way in
+
+**Built** on `wp/WP-SK-05-approver-way-in`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-approver-way-in.md)), stacked on [part 3](#wp-sk-05-part-3-the-skills-page).
+
+**Goal:** a Skill Approver who isn't an Admin reaches the Skills pages from the app, and isn't shown admin pages they can't open.
+
+**Interface:**
+
+- The user menu offers **Skills**, where an Admin has Admin Panel, to a person who holds Skill Approver and isn't an Admin. The shell asks for the person's access roles each time the menu opens; if they can't be read, the menu still opens, without the row.
+- The admin strip shows each link only to a person who may open its page (web-screens.md, Admin): an Admin sees them all, a Skill Approver sees Skills alone.
+
+**Acceptance tests:** Vitest: `user-menu.test.ts`, one more (Skills for a Skill Approver who isn't an Admin, and for nobody else) and `strip.test.ts`, one (the strip's links for an Admin and for anyone else). Playwright, in `skills.spec.ts`, one: an Admin adds a person and gives them Skill Approver; they sign in, open Skills from the user menu, see no other admin link, and go home when Back would have opened another admin page.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/ui/components/` (`UserMenu.svelte`, `AppShell.svelte`, `user-menu.test.ts`), `apps/web/src/routes/admin/` (`+layout.svelte`, `strip.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, web-screens.md (who may open the admin pages) and a work-log entry.
+
+**Out of scope:** the backend's own check (part 2).
+
+**Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 250 changed lines with its tests, docs and log.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:

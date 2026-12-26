@@ -689,7 +689,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 
 The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Views, Policies and Connectors, plus a link to `/ops`. Each item shows only to roles that may open it.
 
-**Who may open the admin pages** ([WP-SK-05, part 2](frontend.md#wp-sk-05-part-2-who-may-open-the-admin-pages); the owner's decision of 2026-12-18): an Admin opens every one; a Skill Approver opens `/admin/skills` and `/admin/skills/[skillId]` and no other; anyone else goes home. The guard runs in the browser, on the roles the data source gives: it is not a security boundary. The real backend must enforce the same rule on every call these pages make.
+**Who may open the admin pages** ([WP-SK-05, part 2](frontend.md#wp-sk-05-part-2-who-may-open-the-admin-pages); the owner's decision of 2026-12-18): an Admin opens every one; a Skill Approver opens `/admin/skills` and `/admin/skills/[skillId]` and no other; anyone else goes home. The guard runs in the browser, on the roles the data source gives: it is not a security boundary. The real backend must enforce the same rule on every call these pages make. With [part 4](frontend.md#wp-sk-05-part-4-a-skill-approvers-way-in), the user menu offers Skills to a Skill Approver who isn't an Admin, and the admin strip shows each person only the pages they may open.
 
 ### `/admin/users`: Users and roles
 
