@@ -2454,6 +2454,9 @@ export function createFakeSource({
     async listAccess() {
       return accounts().map(accessOf);
     },
+    async myAccessRoles() {
+      return myRoles();
+    },
     async setAccessRoles(id, roles) {
       return changeAccess(id, { roles });
     },

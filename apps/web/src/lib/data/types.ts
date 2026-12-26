@@ -1104,6 +1104,8 @@ export interface DataSource {
   listApprovals(): Promise<ApprovalQueue>;
   /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */
   listAccess(): Promise<UserAccess[]>;
+  /** The signed-in person's own access roles, none when signed out, for the screens' own checks. */
+  myAccessRoles(): Promise<AccessRole[]>;
   /**
    * Sets a person's access roles, giving them back with the `config.change` ledger entry written.
    * Taking Admin from the last unlocked Admin is refused, saying why.
