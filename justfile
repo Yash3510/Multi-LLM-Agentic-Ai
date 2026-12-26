@@ -20,9 +20,9 @@ setup:
 sync:
     uv run python tools/sync.py
 
-# Every test except the PostgreSQL-only, Redis-only and MinIO-only ones
+# Every test except the PostgreSQL-only, Redis-only, MinIO-only and model-server ones
 test:
-    uv run pytest -m "not postgres and not redis and not minio"
+    uv run pytest -m "not postgres and not redis and not minio and not modelserver"
 
 # The PostgreSQL-only tests; run just services first
 test-postgres:
@@ -35,6 +35,10 @@ test-redis:
 # The MinIO-only tests: FOURCE_TEST_S3_ENDPOINT, _ACCESS_KEY and _SECRET_KEY must name a MinIO they may write to (CI's)
 test-minio:
     uv run pytest -m minio
+
+# The gateway against a real model server, by hand only: just test-modelserver -k chat (docs/architecture/models.md)
+test-modelserver *args:
+    uv run pytest core/models -m modelserver {{args}}
 
 # Formatting, lint and types
 lint:
