@@ -38,7 +38,7 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | `.obsidian/` | shared vault settings only: `app.json`, `core-plugins.json`, `templates.json` | built |
 | `apps/server/` | the FastAPI app: thin wiring, no business logic, and the one Alembic migration history | package, migrations and the health and sign-in routes built; other routes _planned_ |
 | `apps/web/` | the SvelteKit UI and Pack Studio ([frontend](frontend.md)) | the UI built, developed by Pranay, the frontend owner: sign-in on the server, every other screen on stand-in data; Pack Studio _planned_ |
-| `core/<package>/` | sector-neutral Python packages, all uv workspace members | `common`, `db`, `identity`, `jobs`, `ledger`, `live`, `packs` and `storage` built |
+| `core/<package>/` | sector-neutral Python packages, all uv workspace members | `common`, `db`, `identity`, `jobs`, `ledger`, `live`, `packs` and `storage` built; `models` holds the model gateway's types, errors, server-kind detection, model list and health question, answer readers, refusal classing, client for the model server, server profiles and chat requests and answers, model lists and embeddings over the OpenAI-compatible API and Ollama's own, a chat's whole and streamed answers and embeddings of texts, with their time limits, cap and `model.call` entry so far |
 | `packs/sector/<pack-id>/`, `packs/cross/<pack-id>/` | one industry or one department each | _planned_ |
 | `skills/<skill-name>/` | 4CE's built-in skills | _planned_ |
 | `tests/` | tests that cross package boundaries: `integration/`, `e2e/`, `security/` | _planned_ |
@@ -79,7 +79,7 @@ core/rules/
 - `apps/*` wire everything together and hold no business logic.
 - `tools/` may import anything, and nothing imports `tools/`.
 
-import-linter enforces these as contracts in `pyproject.toml` (`just imports`). Today: `common` imports no other 4CE package, and each core package's modules are imported only through its `__init__.py`. `just new-package` adds that public-API contract for every new package. A layers contract puts `fource.server` above `fource.storage` above `fource.identity` above `fource.jobs` above `fource.live` above `fource.ledger` above `fource.db` above `fource.common`, so the core never imports the server. `fource.live` may not import the database, and only `fource.live` imports Redis (its forbidden-imports contract lists every other package except `fource.packs`). Likewise S3 is reached only through `fource.storage`: a forbidden-imports contract keeps boto3, botocore and s3transfer out of every other package (it lists the packages it checks, so a new package is added to it by hand). A forbidden-imports contract keeps the ledger verifier's modules (`chain`, `checkpoints`, `verify`) free of `fource.common`, `fource.db`, SQLAlchemy and pydantic; the packs rule arrives with the Pack SDK.
+import-linter enforces these as contracts in `pyproject.toml` (`just imports`). Today: `common` imports no other 4CE package, and each core package's modules are imported only through its `__init__.py`. `just new-package` adds that public-API contract for every new package. A layers contract puts `fource.server` above `fource.storage` and `fource.models` (neither importing the other), both above `fource.identity` above `fource.jobs` above `fource.live` above `fource.ledger` above `fource.db` above `fource.common`, so the core never imports the server. `fource.live` may not import the database, and only `fource.live` imports Redis (its forbidden-imports contract lists every other package except `fource.packs`). Likewise S3 is reached only through `fource.storage`: a forbidden-imports contract keeps boto3, botocore and s3transfer out of every other package (it lists the packages it checks, so a new package is added to it by hand). The HTTP client httpx is for `fource.models` alone, so model requests have one place to leave from: a forbidden-imports contract keeps httpx and httpcore out of every other package's direct imports (listed the same way). A forbidden-imports contract keeps the ledger verifier's modules (`chain`, `checkpoints`, `verify`) free of `fource.common`, `fource.db`, SQLAlchemy and pydantic; the packs rule arrives with the Pack SDK.
 
 ## Naming
 
@@ -202,10 +202,11 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | --- | --- |
 | `just setup` | Install Python through uv, sync every package from the lockfile (failing if it is out of date), install the web app from its lockfile (`npm ci`), create `.env` from `.env.example` with fresh secrets unless one exists, and install pre-commit and its git hooks |
 | `just sync` | Start of every session: fast-forward `4ce-core` from GitHub and list the docs pages changed since your last sync. It never overwrites local commits. |
-| `just test` | Every test except the PostgreSQL-only, Redis-only and MinIO-only ones |
+| `just test` | Every test except the PostgreSQL-only, Redis-only, MinIO-only and model-server ones |
 | `just test-postgres` | The PostgreSQL-only tests; run `just services` first |
 | `just test-redis` | The Redis-only tests; needs `FOURCE_TEST_REDIS_URL`, CI's Redis job |
 | `just test-minio` | The MinIO-only tests (the `minio` marker); needs `FOURCE_TEST_S3_ENDPOINT`, `FOURCE_TEST_S3_ACCESS_KEY` and `FOURCE_TEST_S3_SECRET_KEY` naming a MinIO they may write to (a missing variable fails the tests, never skips them), which is what CI's MinIO job starts from the image [compose](services.md#minio) uses |
+| `just test-modelserver [pytest arguments]` | The model gateway against a real model server (the `modelserver` marker), by hand only: never in `just check` or CI ([live tests](models.md#live-tests)) |
 | `just lint` | Python formatting, lint and types |
 | `just repo-check` | The repo check |
 | `just imports` | The package-boundary contracts |
@@ -213,6 +214,7 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | `just licences` | The SBOM, licence gate, import scan and third-party bundle check |
 | `just secrets` | gitleaks over the branch's whole history |
 | `just dev` | Bring the database up to date and run the server with live reload (SQLite unless `.env` says PostgreSQL). Behind a proxy, run `fource-server serve --forwarded-allow-ips <proxy address>` instead ([API](api.md#running-it)); the proxy must set `X-Forwarded-For`, and the list is never `*`, `0.0.0.0/0` or `::/0` |
+| `just models` | The model server's kind and the models it serves (`FOURCE_MODEL_SERVER_URL`; [API](api.md#running-it)) |
 | `just migrate` | Bring the database schema up to date |
 | `just setup-code` | Print the setup code a browser needs to make the first account, while the server has none |
 | `just create-user <email> --role <role>` | Add a user; asks for the password |

@@ -256,3 +256,68 @@ def test_limits_and_choices(env: pytest.MonkeyPatch, name: str, good: str, bad: 
     env.setenv(name, bad)
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_model_server_defaults(env: pytest.MonkeyPatch) -> None:
+    settings = Settings()
+    assert settings.model_server_url is None and settings.model_server_api_key is None
+    assert (settings.model_timeout_seconds, settings.model_concurrency) == (300, 4)
+    assert settings.model_server_kind == "auto"  # detected on first use
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "localhost:1234",
+        "file:///tmp/model",
+        "http://user:key-secret-456@localhost:1234/v1",
+        "http://localhost:1234/v1?debug=key-secret-456",
+        "http://localhost:1234/v1#key-secret-456",
+    ],
+)
+def test_the_model_server_url_carries_no_credentials(env: pytest.MonkeyPatch, url: str) -> None:
+    env.setenv("FOURCE_MODEL_SERVER_URL", url)
+    with pytest.raises(ValidationError) as refused:
+        Settings()
+    assert "FOURCE_MODEL_SERVER_URL" in str(refused.value)
+    assert "key-secret-456" not in str(refused.value)
+
+
+def test_the_model_server_url_may_have_a_path(env: pytest.MonkeyPatch) -> None:
+    env.setenv("FOURCE_MODEL_SERVER_URL", "http://localhost:1234/v1")
+    env.setenv("FOURCE_MODEL_SERVER_API_KEY", "model-key-789")
+    settings = Settings()
+    assert settings.model_server_url == "http://localhost:1234/v1"
+    assert "model-key-789" not in repr(settings) + str(settings)
+
+
+@pytest.mark.parametrize(
+    "key",
+    ["", "key-secret-456\n", "key-secret-456\r", " key-secret-456", "key-secret-456\x07", "kéy"]
+    + ["k" * 4097],
+)
+def test_a_model_key_that_cannot_be_sent_is_refused(env: pytest.MonkeyPatch, key: str) -> None:
+    # httpx would quote the whole Authorization header in its error for a key with a line break
+    env.setenv("FOURCE_MODEL_SERVER_API_KEY", key)
+    with pytest.raises(ValidationError) as refused:
+        Settings()
+    assert "FOURCE_MODEL_SERVER_API_KEY" in str(refused.value)
+    assert "key-secret-456" not in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "good", "bad"),
+    [
+        ("FOURCE_MODEL_TIMEOUT_SECONDS", "3600", "3601"),
+        ("FOURCE_MODEL_TIMEOUT_SECONDS", "1", "0"),
+        ("FOURCE_MODEL_CONCURRENCY", "64", "65"),
+        ("FOURCE_MODEL_CONCURRENCY", "1", "0"),
+        ("FOURCE_MODEL_SERVER_KIND", "lmstudio", "bionic"),
+    ],
+)
+def test_model_limits_and_kinds(env: pytest.MonkeyPatch, name: str, good: str, bad: str) -> None:
+    env.setenv(name, good)
+    Settings()
+    env.setenv(name, bad)
+    with pytest.raises(ValidationError):
+        Settings()

@@ -29,6 +29,7 @@ from fource.identity import (
 )
 from fource.ledger import EntryType, read_entries
 from fource.live import Hit, Live, LiveUnavailable, MemoryLive, RateLimiter
+from fource.models import open_gateway
 from fource.server.errors import CsrfFailed, SetupIncomplete
 from fource.server.main import app_factory, create_app
 from fource.server.migrate import upgrade
@@ -57,7 +58,7 @@ async def get_from(app: FastAPI, path: str, *, raise_exceptions: bool = True) ->
 async def test_health_reports_the_database(client: httpx.AsyncClient) -> None:
     response = await client.get("/api/health")
     # No FOURCE_REDIS_URL; local files under FOURCE_DATA_DIR.
-    expected = {"status": "ok", "database": "ok", "redis": "off", "storage": "ok"}
+    expected = {"status": "ok", "database": "ok", "redis": "off", "storage": "ok", "models": "off"}
     assert (response.status_code, response.json()) == (200, expected)
 
 
@@ -74,6 +75,7 @@ async def test_health_reports_an_unreachable_database(settings: Settings) -> Non
         "database": "unavailable",
         "redis": "off",
         "storage": "ok",
+        "models": "off",
     }
 
 
@@ -662,6 +664,23 @@ async def test_the_database_is_closed_even_when_the_live_store_fails_to_close(
     assert disposed == [True]
 
 
+async def test_the_model_gateway_is_closed_even_when_the_live_store_fails_to_close(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gateway = open_gateway(settings)
+    closed: list[bool] = []
+
+    async def close() -> None:
+        closed.append(True)
+
+    monkeypatch.setattr(gateway, "close", close)
+    app = create_app(settings, live=_CloseFails(), models=gateway)
+    with pytest.raises(RuntimeError, match="would not close"):
+        async with app.router.lifespan_context(app):
+            pass
+    assert closed == [True]
+
+
 class _Down:
     async def hit(self, org: uuid.UUID, key: str, *, limit: int, window: timedelta) -> Hit:
         raise LiveUnavailable("The live store (Redis) can't be reached.")
@@ -752,7 +771,13 @@ async def test_health_reports_a_configured_redis(
     app = create_app(settings, live=_Store(backend="redis", up=up))
     response = await get_from(app, "/api/health")
     overall = "ok" if up else "unavailable"
-    expected = {"status": overall, "database": "ok", "redis": redis, "storage": "ok"}
+    expected = {
+        "status": overall,
+        "database": "ok",
+        "redis": redis,
+        "storage": "ok",
+        "models": "off",
+    }
     assert (response.status_code, response.json()) == (status, expected)
 
 
@@ -762,7 +787,13 @@ async def test_health_reports_a_file_store_that_cannot_be_used(
     (tmp_path / "taken").write_bytes(b"a file where the folder should be")
     storage = Storage(LocalBlobs(tmp_path / "taken"), max_bytes=1)
     response = await get_from(create_app(settings, storage=storage), "/api/health")
-    expected = {"status": "unavailable", "database": "ok", "redis": "off", "storage": "unavailable"}
+    expected = {
+        "status": "unavailable",
+        "database": "ok",
+        "redis": "off",
+        "storage": "unavailable",
+        "models": "off",
+    }
     assert (response.status_code, response.json()) == (503, expected)
 
 
@@ -865,3 +896,18 @@ async def test_sign_up_is_paused_when_the_limit_cannot_be_checked(settings: Sett
     assert response.json()["error"]["message"] == paused
     assert await entry_types(app, settings) == [EntryType.USER_CREATE]  # nothing else happened
     await app.state.database.dispose()
+
+
+@pytest.mark.parametrize(("status", "models"), [(200, "ok"), (503, "unavailable")])
+async def test_health_reports_the_model_server_but_never_fails_for_it(
+    settings: Settings, status: int, models: str
+) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"data": [{"id": "chat-model"}]})
+
+    served = settings.model_copy(update={"model_server_url": "http://models.test:8080/v1"})
+    gateway = open_gateway(served, transport=httpx.MockTransport(answer))
+    response = await get_from(create_app(settings, models=gateway), "/api/health")
+    await gateway.close()
+    assert response.status_code == 200  # a stopped model server leaves the rest of 4CE working
+    assert (response.json()["status"], response.json()["models"]) == ("ok", models)
