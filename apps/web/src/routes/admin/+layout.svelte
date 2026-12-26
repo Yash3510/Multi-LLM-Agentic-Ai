@@ -1,15 +1,17 @@
 <script lang="ts">
   // The admin frame (admin look §3): the link strip (Users, Skills, Evaluations, Functions,
   // Notices, Settings) over the scrolling content. Settings opens the settings dialog, as on the
-  // running app.
+  // running app. A Skill Approver who isn't an Admin sees Skills alone, the one page they may open.
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
   import { useOpenSettings } from '$lib/ui/settings-context';
+  import type { LayoutProps } from './$types';
 
-  let { children } = $props();
+  let { children, data }: LayoutProps = $props();
 
   const openSettings = useOpenSettings();
   const section = $derived(page.url.pathname.split('/')[2] ?? 'users');
+  const admin = $derived(data.user?.role === 'admin');
 </script>
 
 <svelte:head><title>Admin Panel / 4CE</title></svelte:head>
@@ -17,32 +19,36 @@
 <div class="admin">
   <header class="bar" data-page-bar>
     <nav class="links" aria-label="Admin">
-      <a
-        href={resolve('/admin/users/[tab]', { tab: 'overview' })}
-        aria-current={section === 'users' ? 'page' : undefined}
-        draggable="false">Users</a
-      >
+      {#if admin}
+        <a
+          href={resolve('/admin/users/[tab]', { tab: 'overview' })}
+          aria-current={section === 'users' ? 'page' : undefined}
+          draggable="false">Users</a
+        >
+      {/if}
       <a
         href={resolve('/admin/skills')}
         aria-current={section === 'skills' ? 'page' : undefined}
         draggable="false">Skills</a
       >
-      <a
-        href={resolve('/admin/evaluations')}
-        aria-current={section === 'evaluations' ? 'page' : undefined}
-        draggable="false">Evaluations</a
-      >
-      <a
-        href={resolve('/admin/functions')}
-        aria-current={section === 'functions' ? 'page' : undefined}
-        draggable="false">Functions</a
-      >
-      <a
-        href={resolve('/admin/notices')}
-        aria-current={section === 'notices' ? 'page' : undefined}
-        draggable="false">Notices</a
-      >
-      <button type="button" onclick={() => openSettings?.()}>Settings</button>
+      {#if admin}
+        <a
+          href={resolve('/admin/evaluations')}
+          aria-current={section === 'evaluations' ? 'page' : undefined}
+          draggable="false">Evaluations</a
+        >
+        <a
+          href={resolve('/admin/functions')}
+          aria-current={section === 'functions' ? 'page' : undefined}
+          draggable="false">Functions</a
+        >
+        <a
+          href={resolve('/admin/notices')}
+          aria-current={section === 'notices' ? 'page' : undefined}
+          draggable="false">Notices</a
+        >
+        <button type="button" onclick={() => openSettings?.()}>Settings</button>
+      {/if}
     </nav>
   </header>
   <div class="content">{@render children()}</div>
