@@ -1,14 +1,15 @@
 import hashlib
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fource.common import new_id
+from fource.common import new_id, now
 from fource.db import Database
 from fource.identity import User
 from fource.jobs import Job, JobState
@@ -21,6 +22,7 @@ from fource.knowledge import (
     DocumentState,
     InvalidFileName,
     Kind,
+    ReasonCode,
     add_document,
     create_collection,
     documents,
@@ -258,3 +260,38 @@ async def test_another_clash_is_not_taken_for_a_duplicate(orgs: Orgs, storage: S
             )
     for model in (StoredFile, Document, Job):
         assert await rows(database, org_id, model) == []
+
+
+@pytest.mark.parametrize("state", [DocumentState.SCANNING, DocumentState.PARSING])
+async def test_content_whose_job_failed_for_good_can_be_added_again(
+    orgs: Orgs, storage: Storage, state: DocumentState
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    first = (await add(database, storage, collection)).document
+    async with database.org_session(org_id) as session:
+        await session.execute(update(Document).values(state=state))
+        await session.execute(update(Job).values(state=JobState.FAILED, finished_at=now()))
+    again = await add(database, storage, collection)
+
+    assert again.duplicate is False and again.document.id != first.id
+    found = {each.id: each for each in await rows(database, org_id, Document)}
+    assert found[first.id].state == DocumentState.FAILED
+    assert found[first.id].reason_code == ReasonCode.RETRIES_EXHAUSTED
+    assert found[first.id].reason
+    assert found[again.document.id].state == DocumentState.SCANNING
+
+
+@pytest.mark.parametrize(
+    "gone", [{"removed_at": datetime(2026, 1, 1, tzinfo=UTC)}, {"state": DocumentState.FAILED}]
+)
+async def test_content_removed_or_failed_can_be_added_again(
+    orgs: Orgs, storage: Storage, gone: dict[str, object]
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    await add(database, storage, collection)
+    async with database.org_session(org_id) as session:
+        await session.execute(update(Document).values(gone))
+    assert (await add(database, storage, collection)).duplicate is False
+    assert len(await rows(database, org_id, Document)) == 2
