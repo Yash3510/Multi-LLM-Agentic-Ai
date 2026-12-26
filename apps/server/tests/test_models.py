@@ -168,6 +168,15 @@ async def test_a_model_server_that_cannot_be_used_gives_no_reason_away(
     assert (response.status_code, response.json()) == (200, NOTHING)
 
 
+async def test_the_contract_declares_the_refusals_in_the_error_envelope(
+    settings: Settings,
+) -> None:
+    responses = create_app(settings).openapi()["paths"]["/api/models"]["get"]["responses"]
+    for status in ("401", "403", "503"):
+        schema = responses[status]["content"]["application/json"]["schema"]
+        assert schema["$ref"] == "#/components/schemas/ErrorOut"
+
+
 async def test_signed_out_or_waiting_is_refused_before_the_model_server_is_asked(
     settings: Settings,
 ) -> None:
