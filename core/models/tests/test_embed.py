@@ -335,11 +335,13 @@ async def test_very_small_or_large_numbers_still_give_a_unit_vector(
     assert math.isclose(x, 0.6) and math.isclose(y, 0.8)
 
 
-async def test_a_vector_too_long_to_measure_is_refused(
-    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+@pytest.mark.parametrize("vector", [[1.7e308, 1.7e308], [5e-324, 1e-323]])
+async def test_a_vector_whose_length_a_float_cannot_hold_is_refused(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], vector: list[float]
 ) -> None:
+    """Too long is infinity; below the normal floats it is rounded too coarsely to divide by."""
     database, first, _ = orgs
-    fake = Fake("lmstudio", lambda text: [1.7e308, 1.7e308])
+    fake = Fake("lmstudio", lambda text: vector)
     request = EmbedRequest(model="embed-model", texts=TEXTS[:1])
     async with database.org_session(first) as session:
         with pytest.raises(ModelFailed):
