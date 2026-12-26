@@ -83,7 +83,7 @@ The review's fixes are the commits after `56b09c5f`. At `ca139750`, the last of 
 
 - No new ADR.
 - Decision records and work-log entries stay on the map through their indexes, as before, apart from the two named records.
-- Not decided yet, and the owner's to decide: the docs check counted from the first merge commit (`bc76a130`) fails its one-entry rule, because the map branch merged after it brings its own entry. It passes counted from `1ceb23bc`, which holds all three merged lines. Either that is this branch's base, or `docs/vault-map` lands on `4ce-core` first, or the two entries are accepted once, as PR #5's were.
+- The docs check is counted from `1ceb23bc`, the merge that holds all three lines, as the access-on-server branch counted its own from the merge holding both branches below it. Counted from the first merge commit (`bc76a130`) it fails its one-entry rule only because the map branch, merged after it, brings its own entry.
 
 ## Docs updated
 
