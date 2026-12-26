@@ -4,10 +4,12 @@
 // there. Set that only with no accounts ('[]'): the code is written before the accounts are added,
 // and once one exists setup is closed and the code is no use. It runs in a new temporary folder on a
 // fresh SQLite database with a random secret, and drops the caller's FOURCE_* variables, so no
-// developer .env or database is touched.
+// developer .env or database is touched. Its model server is a stand-in this file serves.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
@@ -67,9 +69,27 @@ if (codeFile) {
 }
 run(['python', '-c', ADD_ACCOUNTS]);
 
+// A model server in LM Studio's shape, one of the kinds that says which models only embed, so the
+// server has a chat model to list and an embedding model to leave out. No model is ever called.
+const MODELS = [
+  { key: 'chat-model', type: 'llm', loaded_instances: [] },
+  { key: 'embed-model', type: 'embedding', loaded_instances: [] },
+];
+const LISTS: Record<string, unknown> = {
+  '/v1/models': { data: MODELS.map(({ key }) => ({ id: key })) },
+  '/api/v1/models': { models: MODELS },
+};
+const modelServer = createServer((request, response) => {
+  const list = LISTS[request.url ?? ''];
+  response.writeHead(list ? 200 : 404, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(list ?? {}));
+});
+await new Promise<void>((listening) => modelServer.listen(0, '127.0.0.1', listening));
+const modelPort = (modelServer.address() as AddressInfo).port;
+
 const server = spawn('uv', [...uv, 'fource-server', 'serve', '--port', port], {
   cwd: folder,
-  env,
+  env: { ...env, FOURCE_MODEL_SERVER_URL: `http://127.0.0.1:${modelPort}/v1` },
   stdio: 'inherit',
 });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => server.kill(signal));
