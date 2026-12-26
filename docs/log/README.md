@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [docs: the knowledge base and its map brought up to date](2026/12/2026-12-26-docs-vault-map-update.md) | — |
 | 2026-12-26 | [Model gateway: embeddings](2026/12/2026-12-26-wp-wp-md-01-embeddings.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: streamed answers, time limits and the cap](2026/12/2026-12-26-wp-wp-md-01-streaming.md) | WP-MD-01 |
 | 2026-12-26 | [Model gateway: refusals before sending, and the checks after an answer](2026/12/2026-12-26-wp-wp-md-01-answer-checks.md) | WP-MD-01 |
