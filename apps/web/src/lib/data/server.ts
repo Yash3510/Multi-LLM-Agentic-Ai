@@ -1,10 +1,20 @@
-// First-run setup, sign-up, sign-in, the session, sign-out, access roles, the sign-up switch and the
-// base models on the 4CE server (docs/architecture/api.md).
+// First-run setup, sign-up, sign-in, the session, sign-out, access roles, the sign-up switch, the
+// base models and collections on the 4CE server (docs/architecture/api.md).
 // Every other DataSource call still comes from the fake replay until the server serves it
 // (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
 // signs someone in is ignored.
 import { FieldError } from './errors';
-import type { AccessRole, DataSource, User, UserAccess } from './types';
+import type {
+  AccessRole,
+  Collection,
+  CollectionDocument,
+  CollectionList,
+  CollectionView,
+  DataSource,
+  IngestState,
+  User,
+  UserAccess,
+} from './types';
 
 /** What the server refused, by its error code, or `unreachable` when no 4CE answer came back. */
 export class ServerError extends Error {
@@ -154,12 +164,13 @@ export function serverSession(): Pick<
   };
 }
 
-/** Dispatches `change` when the server refuses an admin call over the session, which then no
+/** Dispatches `change` when the server refuses a signed-in call over the session, which then no
  * longer is what the screens were loaded with. The root layout answers by loading it again. */
 export const sessionEvents = new EventTarget();
 
-/** `send` for an admin call. The session calls never announce: the reload asks one of them. */
-async function sendAsAdmin(path: string, init?: RequestInit): Promise<Response> {
+/** `send` for a call that needs the session. The session calls never announce: the reload asks
+ * one of them. */
+async function sendSignedIn(path: string, init?: RequestInit): Promise<Response> {
   return send(path, init).catch((error: unknown) => {
     // Ended, waiting for approval again, or no longer an Admin.
     if (refusedWith(error, 'not_authenticated', 'approval_pending', 'forbidden'))
@@ -200,12 +211,12 @@ const access = (one: ServerPerson): UserAccess => ({
 export function serverAccess(): Pick<DataSource, 'listAccess' | 'setAccessRoles' | 'setLocked'> {
   return {
     async listAccess() {
-      const people: ServerPerson[] = await (await sendAsAdmin('/api/admin/users')).json();
+      const people: ServerPerson[] = await (await sendSignedIn('/api/admin/users')).json();
       return people.map(access);
     },
     async setAccessRoles(id, roles) {
       const names = ROLES.filter(([, role]) => roles.includes(role)).map(([name]) => name);
-      const response = await sendAsAdmin(`/api/admin/users/${encodeURIComponent(id)}`, {
+      const response = await sendSignedIn(`/api/admin/users/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
         body: JSON.stringify({ roles: names }),
@@ -236,7 +247,7 @@ export function serverAdminSettings(
     async getAdminSettings(panel) {
       const values = await fake.getAdminSettings(panel);
       if (panel !== 'authentication') return values;
-      const settings: ServerSettings = await (await sendAsAdmin('/api/admin/settings')).json();
+      const settings: ServerSettings = await (await sendSignedIn('/api/admin/settings')).json();
       return {
         ...values,
         ENABLE_SIGNUP: settings.signup === 'approval',
@@ -249,7 +260,7 @@ export function serverAdminSettings(
       delete rest.SERVER_SIGNUP;
       // Saving merges, so values that don't name the switch leave it as it is.
       if (ENABLE_SIGNUP !== undefined)
-        await sendAsAdmin('/api/admin/settings', {
+        await sendSignedIn('/api/admin/settings', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
           body: JSON.stringify({ signup: ENABLE_SIGNUP ? 'approval' : 'off' }),
@@ -266,6 +277,138 @@ export function serverModels(): Pick<DataSource, 'listBaseModels'> {
       // The configured model server's chat models (ModelsOut). None when it can't be used.
       const answer: { models: { id: string }[] } = await (await send('/api/models')).json();
       return answer.models.map(({ id }) => ({ id, name: id }));
+    },
+  };
+}
+
+/** A collection as the server gives it (CollectionOut). */
+interface ServerCollection {
+  id: string;
+  name: string;
+  description: string;
+  documents: number;
+  ingesting: number;
+  last_parsed_at: string | null;
+  owner: { id: string; name: string };
+}
+
+/** A document as the server gives it (DocumentOut). */
+interface ServerDocument {
+  id: string;
+  name: string;
+  kind: string;
+  size: number;
+  sha256: string;
+  state: IngestState;
+  reason: string | null;
+  added_at: string;
+  added_by: string;
+}
+
+const collection = (one: ServerCollection): Collection => ({
+  id: one.id,
+  name: one.name,
+  description: one.description,
+  documents: one.documents,
+  ingesting: one.ingesting,
+  ...(one.last_parsed_at ? { lastIngest: new Date(one.last_parsed_at) } : {}),
+  owner: one.owner,
+});
+
+const collectionDocument = (one: ServerDocument): CollectionDocument => ({
+  id: one.id,
+  name: one.name,
+  kind: one.kind,
+  size: one.size,
+  hash: one.sha256,
+  state: one.state,
+  ...(one.reason ? { reason: one.reason } : {}),
+  added: new Date(one.added_at),
+  addedBy: one.added_by,
+});
+
+async function readCollections(): Promise<CollectionList> {
+  const answer: { collections: ServerCollection[]; may_create: boolean } = await (
+    await sendSignedIn('/api/collections')
+  ).json();
+  return { collections: answer.collections.map(collection), mayCreate: answer.may_create };
+}
+
+/** One collection, or undefined when there is none or the address isn't an id. */
+async function readCollection(id: string): Promise<CollectionView | undefined> {
+  try {
+    const view: {
+      collection: ServerCollection;
+      documents: ServerDocument[];
+      limits: { kinds: string[]; max_bytes: number };
+      may_upload: boolean;
+    } = await (await sendSignedIn(`/api/collections/${encodeURIComponent(id)}`)).json();
+    return {
+      collection: collection(view.collection),
+      documents: view.documents.map(collectionDocument),
+      limits: {
+        // The server writes each extension with its dot.
+        kinds: view.limits.kinds.map((kind) => kind.replace(/^\./, '')),
+        maxBytes: view.limits.max_bytes,
+      },
+      mayUpload: view.may_upload,
+    };
+  } catch (error) {
+    if (refusedWith(error, 'collection_not_found', 'validation_failed')) return undefined;
+    throw error;
+  }
+}
+
+/** The server has no stream route, so a watch reads again this long after each answer. */
+const POLL_MS = 2000;
+
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+    if (signal?.aborted) done();
+  });
+
+/** Reads now, then again and again, giving each answer that differs from the one before, until
+ * the signal aborts. Whatever comes back after that is dropped, a failure too. */
+async function* polled<T>(read: () => Promise<T>, signal?: AbortSignal): AsyncGenerator<T> {
+  let last: string | undefined;
+  while (!signal?.aborted) {
+    let next: T;
+    try {
+      next = await read();
+    } catch (error) {
+      if (signal?.aborted) return;
+      throw error;
+    }
+    if (signal?.aborted) return;
+    // No answer at all (no such collection) is one to give too.
+    const text = JSON.stringify(next) ?? '';
+    if (text !== last) yield next;
+    last = text;
+    await pause(POLL_MS, signal);
+  }
+}
+
+export function serverKnowledge(): Pick<
+  DataSource,
+  'listCollections' | 'watchCollections' | 'watchCollection'
+> {
+  return {
+    listCollections: readCollections,
+    watchCollections(signal) {
+      return polled(readCollections, signal);
+    },
+    async *watchCollection(id, signal) {
+      for await (const view of polled(() => readCollection(id), signal)) {
+        yield view;
+        if (!view) return;
+      }
     },
   };
 }
