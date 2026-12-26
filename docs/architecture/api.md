@@ -30,6 +30,7 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `PATCH /api/admin/users/{id}` | Admin, plus the CSRF header | sends `{"roles"}`; sets that person's roles and answers with the person, as the list shows them, and `ledger`, the number of the entry that recorded it |
 | `GET /api/admin/settings` | Admin | `{"signup", "server_signup"}`: the organisation's sign-up switch and the server's `FOURCE_SIGNUP` |
 | `PATCH /api/admin/settings` | Admin, plus the CSRF header | sends `{"signup"}`; turns the organisation's sign-up on or off and answers as `GET` does |
+| `GET /api/models` | signed in to an approved account | `{"reachable", "kind", "models": [{"id", "context_length"}]}`: the model server's chat models ([below](#the-model-list)) |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -63,6 +64,28 @@ Details the table leaves out:
   "ledger": 5
 }
 ```
+
+### The model list
+
+`GET /api/models` gives the chat models of the configured [model server](models.md), to anyone signed in to an approved account, whatever their role:
+
+```json
+{
+  "reachable": true,
+  "kind": "ollama",
+  "models": [
+    { "id": "chat-model:latest", "context_length": 4096 },
+    { "id": "vision-model:latest", "context_length": null }
+  ]
+}
+```
+
+- **It always answers 200** to such an account. With no model server configured, or one that can't be reached or used (the key refused, an error, a list that can't be read or that names a model by its file path), the answer is `{"reachable": false, "kind": null, "models": []}`. It never says why, and never carries the server's address, its key or any text from it: `fource-server models` tells an operator ([running it](#running-it)).
+- **`id`** is the server's own name for the model. **`context_length`** is the context a request gets, or `null` while the server doesn't say ([where each kind says it](models.md#what-differs-per-server)).
+- **Embedding models are left out** where the server marks them: Ollama, LM Studio and Bionic do. llama.cpp's server, vLLM and a generic server don't say, so theirs are listed with the chat models. A model Ollama would run on another host is never listed.
+- **`kind`** is `llamacpp`, `ollama`, `vllm`, `lmstudio` or `generic`; it is also `null` when an empty list leaves the [kind unknown](models.md#finding-the-servers-kind), with `reachable` still true.
+- **The list may be up to a minute old:** the gateway holds what it last read, so asking often costs the server one request a minute, and a server stopped within that minute still shows. No model is called and no ledger entry is written.
+- **It can take a while.** When no list is held, the answer waits for the model server within `FOURCE_MODEL_TIMEOUT_SECONDS`, and a llama.cpp server still loading its model is waited out. Show the rest of the screen without it.
 
 ## Roles and the guard
 
@@ -131,7 +154,7 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `model_unsupported` | 503 | "for an administrator": the model isn't served, or can't do what was asked |
 | `internal_error` | 500 | a generic failure; the message says nothing about the cause, and the server logs it |
 
-The four file codes (`storage_unavailable`, `file_not_found`, `file_too_large`, `file_damaged`) are raised by `fource.storage`; no endpoint serves files yet, so none of them reaches a client today (`migrate` prints `storage_unavailable`'s message, and health reports the store as `unavailable`). The five model codes (`model_unavailable`, `model_timeout`, `model_failed`, `model_context_exceeded`, `model_unsupported`) are raised by `fource.models`; no endpoint calls a model yet, so none of them reaches a client either (`fource-server models` prints the message).
+The four file codes (`storage_unavailable`, `file_not_found`, `file_too_large`, `file_damaged`) are raised by `fource.storage`; no endpoint serves files yet, so none of them reaches a client today (`migrate` prints `storage_unavailable`'s message, and health reports the store as `unavailable`). The five model codes (`model_unavailable`, `model_timeout`, `model_failed`, `model_context_exceeded`, `model_unsupported`) are raised by `fource.models`; no endpoint calls a model yet, so none of them reaches a client either (`fource-server models` prints the message, and [the model list](#the-model-list) answers `reachable: false`).
 
 Use `code` for logic and `message` for display. A code is never renamed; a new one may be added.
 
@@ -211,4 +234,4 @@ The web app's `DataSource` ([web data contract](web-data-contract.md)) moves to 
 
 ## Decisions
 
-[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key), [ADR-0045](../adr/0045-model-gateway.md) (the model server in health, the `models` command and the model codes). The frontend side of the agreement: [frontend](frontend.md).
+[ADR-0038](../adr/0038-signed-tokens-for-sign-in.md) (tokens, cookies, CSRF, revocation), [ADR-0035](../adr/0035-frontend-foundations.md) (one origin, generated types), [ADR-0014](../adr/0014-ledger-with-signed-checkpoints.md) (the ledger commands), [ADR-0026](../adr/0026-redis-for-live-state.md) (the sign-in rate limit, Redis in health), [ADR-0040](../adr/0040-job-queue-on-postgresql.md) (the worker command), [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the file store in health, `migrate` and the worker), [ADR-0048](../adr/0048-managing-accounts.md) (setup, sign-up, the role guard, `approval_pending`, and `forbidden` with its `role` key), [ADR-0045](../adr/0045-model-gateway.md) (the model server in health, the `models` command, the model list and the model codes). The frontend side of the agreement: [frontend](frontend.md).
