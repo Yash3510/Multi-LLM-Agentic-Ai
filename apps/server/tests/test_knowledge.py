@@ -1,0 +1,159 @@
+import uuid
+from collections.abc import AsyncIterator
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from sqlalchemy import select
+
+from fource.common import Settings
+from fource.db import Database
+from fource.identity import Role, User, create_user
+from fource.ledger import Entry, read_entries
+from fource.server.main import create_app
+
+pytestmark = pytest.mark.anyio
+PASSWORD = "correct horse battery"
+COLLECTIONS = "/api/collections"
+
+
+@pytest.fixture
+async def app(settings: Settings) -> AsyncIterator[FastAPI]:
+    """Zoe, an Admin; Ada and Cy, Viewers; Bo, with no role. The in-process transport sends no
+    lifespan events, so the engine is closed here."""
+    app = create_app(settings)
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    roles = {"Zoe": [Role.ADMIN], "Ada": [Role.VIEWER], "Cy": [Role.VIEWER], "Bo": []}
+    async with database.org_session(org_id) as session:
+        for name, held in roles.items():
+            email = f"{name.lower()}@example.com"
+            await create_user(
+                session, email=email, password=PASSWORD, roles=held, display_name=name
+            )
+    yield app
+    await database.dispose()
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+
+async def sign_in(client: httpx.AsyncClient, name: str) -> None:
+    client.cookies.clear()
+    body = {"email": f"{name}@example.com", "password": PASSWORD}
+    assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+
+
+async def create(client: httpx.AsyncClient, name: str, **fields: str) -> httpx.Response:
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    return await client.post(COLLECTIONS, json={"name": name, **fields}, headers=headers)
+
+
+async def recorded(app: FastAPI, settings: Settings) -> list[Entry]:
+    """The knowledge entries of the ledger."""
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        entries = [entry async for entry in read_entries(session)]
+    return [entry for entry in entries if entry.type.startswith("knowledge.")]
+
+
+async def user_id(app: FastAPI, settings: Settings, name: str) -> uuid.UUID:
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        found = await session.scalar(select(User.id).where(User.email == f"{name}@example.com"))
+    assert found is not None
+    return found
+
+
+def refusal(response: httpx.Response) -> tuple[int, str]:
+    return response.status_code, response.json()["error"]["code"]
+
+
+async def test_a_viewer_creates_a_collection_and_owns_it(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "ada")
+    response = await create(client, " Handbooks ")
+    assert response.status_code == 201
+    created = response.json()
+    ada = await user_id(app, settings, "ada")
+    assert created == {
+        "id": created["id"],
+        "name": "Handbooks",
+        "description": "",
+        "classification": "INTERNAL",
+        "owner": {"id": str(ada), "name": "Ada"},
+        "documents": 0,
+        "ingesting": 0,
+        "last_parsed_at": None,
+    }
+    [entry] = await recorded(app, settings)
+    assert (entry.type, entry.actor) == ("knowledge.collection.create", f"user:{ada}")
+
+
+async def test_the_list_says_every_approved_account_may_create(
+    client: httpx.AsyncClient,
+) -> None:
+    await sign_in(client, "zoe")
+    made = await create(client, "Standards", description="Ours.", classification="RESTRICTED")
+    await sign_in(client, "ada")
+    listed = (await client.get(COLLECTIONS)).json()
+    assert listed == {"collections": [made.json()], "may_create": True}
+
+
+async def test_a_waiting_account_is_refused_and_a_signed_out_one_too(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    one = f"{COLLECTIONS}/{uuid.uuid4()}"
+    for path in (COLLECTIONS, one):
+        assert refusal(await client.get(path)) == (401, "not_authenticated")
+    await sign_in(client, "bo")
+    for path in (COLLECTIONS, one):
+        assert refusal(await client.get(path)) == (403, "approval_pending")
+    assert refusal(await create(client, "Handbooks")) == (403, "approval_pending")
+    assert await recorded(app, settings) == []
+
+
+async def test_a_taken_name_is_409_and_nothing_more_is_recorded(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "ada")
+    assert (await create(client, "Handbooks")).status_code == 201
+    assert refusal(await create(client, "Handbooks")) == (409, "collection_name_taken")
+    assert len(await recorded(app, settings)) == 1
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"name": "   "},
+        {"name": "x" * 101},
+        {"name": "Handbooks", "description": "x" * 1001},
+        {"name": "Handbooks", "classification": "SECRET"},
+    ],
+)
+async def test_an_unusable_collection_is_422(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, fields: dict[str, str]
+) -> None:
+    await sign_in(client, "ada")
+    response = await create(client, **fields)
+    assert refusal(response) == (422, "validation_failed")
+    assert await recorded(app, settings) == []
+
+
+async def test_creating_needs_the_csrf_header(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "ada")
+    response = await client.post(COLLECTIONS, json={"name": "Handbooks"})
+    assert refusal(response) == (403, "csrf_failed")
+    assert await recorded(app, settings) == []
