@@ -99,9 +99,56 @@ The registry and hardware profiles (WP-MD-02) map roles and capabilities to a se
 - An Ollama reached as `generic` is called through its OpenAI-compatible routes, where only the checks after an answer guard the context and remote models can't be seen.
 - The concurrency cap is per process; one server.
 
+## Live tests
+
+[`core/models/tests/test_live.py`](../../core/models/tests/test_live.py) runs the gateway against a real model server, by hand only, never in `just check` or CI. It shows what a stand-in can't: the kind found, the context a request really gets, thinking off and on, a stream, an over-long prompt refused, `top_k` applied or named as unapplied, vectors of unit length and an over-long text refused, an image read and a text model refusing one, and Ollama keeping a model another client loaded.
+
+| Variable | What it names |
+| --- | --- |
+| `FOURCE_TEST_MODEL_URL` | The server's OpenAI-compatible base |
+| `FOURCE_TEST_MODEL_KEY` | The server's key, when it wants one |
+| `FOURCE_TEST_MODEL_CHAT` | A chat model that reads text only |
+| `FOURCE_TEST_MODEL_EMBED` | An embedding model |
+| `FOURCE_TEST_MODEL_VISION` | A chat model that reads images |
+
+Set them in the shell. Never write a model's id, file name or tag into a tracked file. These tests give the server 900 s for each wait, for a slow machine's model loads, and a selected test that lacks its server or model fails, never skips.
+
+| Run | Tests |
+| --- | --- |
+| `just test-modelserver -k chat` | Six with the chat model: the kind and the list, thinking, a stream, an over-long prompt, `top_k` and an image refused |
+| `just test-modelserver -k embed` | One. Its over-long text is about 11,000 tokens, so the model's limit must be below that |
+| `just test-modelserver -k vision` | One |
+| `just test-modelserver -k ollama` | One, for Ollama only, with the chat model: a call does not reload a model another client loaded. It unloads that model once |
+| `just test-modelserver` | All nine, for an Ollama that has the three models |
+
+Keep a server started for these on 127.0.0.1, and run one at a time.
+
+**llama.cpp's server, natively,** serves one model for each instance, so it is started three times, each time with `--alias`:
+
+```
+llama-server --host 127.0.0.1 --port 58080 -m <chat model file> --alias chat-model -c 4096
+llama-server --host 127.0.0.1 --port 58080 -m <embedding model file> --alias embed-model --embeddings -ub 2048 -b 2048
+llama-server --host 127.0.0.1 --port 58080 -m <vision model file> --mmproj <its projector file> --alias vision-model
+```
+
+With `FOURCE_TEST_MODEL_URL` set to `http://127.0.0.1:58080/v1` and the three ids to `chat-model`, `embed-model` and `vision-model`, run `-k chat` against the first, `-k embed` against the second and `-k vision` against the third.
+
+**Ollama, natively,** serves all three in one run. Give it a model store of its own, apart from the one in everyday use: set `OLLAMA_HOST=127.0.0.1:51434`, `OLLAMA_MODELS` to a folder of its own and `OLLAMA_NO_CLOUD=1` for `ollama serve`, then pull the three models with the same `OLLAMA_HOST`. Set `FOURCE_TEST_MODEL_URL` to `http://127.0.0.1:51434/v1` and the three ids to their tags, and run `just test-modelserver`.
+
+**In containers,** the same servers listen on the same ports of the host's loopback only:
+
+```
+docker run --rm -p 127.0.0.1:58080:8080 -v <model folder>:/models:ro ghcr.io/ggml-org/llama.cpp:server --host 0.0.0.0 --port 8080 -m /models/<chat model file> --alias chat-model -c 4096
+docker run --rm --name fource-test-ollama -p 127.0.0.1:51434:11434 -e OLLAMA_NO_CLOUD=1 -v <model store>:/root/.ollama ollama/ollama
+```
+
+The other two llama.cpp roles take the arguments shown above, and `docker exec fource-test-ollama ollama pull <tag>` fetches a model into Ollama's store.
+
+**A server already running,** such as Bionic or LM Studio with a text model loaded: set the URL and the chat model's id, and run `just test-modelserver -k chat`.
+
 ## Unverified
 
-No test in the repository calls a real model server: a fake plays each kind. llama.cpp's server and Ollama have been run by hand only against the gateway as it was before it was brought into the repository, and it has been fixed since. vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
+No test that `just check` or CI runs calls a real model server: a fake plays each kind, and the [live tests](#live-tests) are run by hand. llama.cpp's server and Ollama have been run by hand only against the gateway as it was before it was brought into the repository, and it has been fixed since. vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
 
 ## Decisions
 
@@ -109,4 +156,4 @@ No test in the repository calls a real model server: a fake plays each kind. lla
 
 ## Acceptance
 
-`core/models/tests/`: a stand-in transport plays each kind of server, and a small HTTP server on 127.0.0.1 shows what a stand-in can't. `apps/server/tests/test_api.py` and `test_cli.py` cover health and the `models` command with the same stand-in.
+`core/models/tests/`: a stand-in transport plays each kind of server, and a small HTTP server on 127.0.0.1 shows what a stand-in can't; `test_live.py` there is the [check against real servers](#live-tests), by hand. `apps/server/tests/test_api.py` and `test_cli.py` cover health and the `models` command with the same stand-in.
