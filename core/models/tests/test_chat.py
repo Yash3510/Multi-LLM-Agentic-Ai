@@ -745,3 +745,46 @@ async def test_the_time_a_reader_takes_over_a_piece_does_not_count(
                 received.append(chunk.text)
                 await anyio.sleep(0.6)  # longer than the limit, over each piece
     assert received == ["It ", "is ", "4."]
+
+
+async def test_requests_in_flight_are_capped_and_waiting_counts_against_the_limit(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("vllm", answer("vllm"), answer("vllm"))
+    gateway = fake.gateway(timeout=0.5, concurrency=1)
+    async with database.org_session(first) as session:
+        async with gateway.stream(session, REQUEST, actor=ACTOR) as stream:
+            async with database.org_session(first) as other:
+                with pytest.raises(ModelTimeout):
+                    await gateway.complete(other, REQUEST, actor=ACTOR)
+            assert len(fake.posts) == 1  # the second chat was never sent
+            assert [chunk.text async for chunk in stream] == [ANSWER]
+        await gateway.complete(session, REQUEST, actor=ACTOR)  # free again
+    assert len(fake.posts) == 2
+
+
+async def test_a_failed_call_gives_its_place_back(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("vllm", httpx.Response(500, text="failed"), answer("vllm"))
+    gateway = fake.gateway(timeout=0.5, concurrency=1)
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelFailed):
+            await gateway.complete(session, REQUEST, actor=ACTOR)
+        result = await gateway.complete(session, REQUEST, actor=ACTOR)
+    assert result.text == ANSWER
+
+
+async def test_a_cancelled_call_closes_the_answer_and_records_nothing(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    endless = Paced(events(*["word "] * 1000), gap=0.05)
+    fake = Fake("vllm", httpx.Response(200, stream=endless))
+    async with database.org_session(first) as session:
+        with anyio.move_on_after(0.3):
+            await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert endless.closed
+    assert await entries(database, first) == []
