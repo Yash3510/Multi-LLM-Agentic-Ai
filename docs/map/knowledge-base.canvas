@@ -3,7 +3,7 @@
 		{"id":"g-start","type":"group","label":"Start · map, index, README","x":0,"y":0,"width":540,"height":400,"color":"#C2841A"},
 		{"id":"g-now","type":"group","label":"Now and next · state","x":660,"y":0,"width":540,"height":400,"color":"#2E9E6A"},
 		{"id":"g-changed","type":"group","label":"What changed · work log","x":1320,"y":0,"width":540,"height":400,"color":"#7D8896"},
-		{"id":"g-why","type":"group","label":"Why · decision records","x":0,"y":540,"width":540,"height":480,"color":"#9A6BD8"},
+		{"id":"g-why","type":"group","label":"Why · decision records","x":0,"y":540,"width":540,"height":450,"color":"#9A6BD8"},
 		{"id":"g-how","type":"group","label":"How it works · architecture","x":660,"y":540,"width":1200,"height":480,"color":"#3D85D8"},
 		{"id":"g-how-server","type":"group","label":"Server and data","x":680,"y":690,"width":1160,"height":160},
 		{"id":"g-how-web","type":"group","label":"Web app","x":680,"y":910,"width":1160,"height":90},
@@ -51,7 +51,7 @@
 		{"id":"rules-reference","type":"text","text":"**Reference:** [Testing](../testing/README.md) · [Runbooks](../runbooks/README.md) · [Research](../research/README.md) · [Packs](../packs/README.md) · [Skills](../skills/README.md) · [Assurance Reports](../assurance/README.md) · [Templates](../templates/README.md)","x":20,"y":1294,"width":500,"height":76,"color":"#23A09B"},
 		{"id":"rules-06","type":"text","text":"[Security](../../SECURITY.md)","x":20,"y":1390,"width":240,"height":50,"color":"#23A09B"},
 		{"id":"why-adr","type":"file","file":"docs/adr/README.md","subpath":"#Architecture decision records","x":20,"y":584,"width":500,"height":320,"color":"#9A6BD8"},
-		{"id":"why-00","type":"text","text":"**The model gateway and the accounts:** [Model gateway](../adr/0045-model-gateway.md) · [Managing accounts](../adr/0048-managing-accounts.md)","x":20,"y":924,"width":500,"height":76,"color":"#9A6BD8"}
+		{"id":"why-00","type":"text","text":"**The model gateway and the accounts:** [Model gateway](../adr/0045-model-gateway.md) · [Managing accounts](../adr/0048-managing-accounts.md)","x":20,"y":912,"width":500,"height":60,"color":"#9A6BD8"}
 	],
 	"edges":[
 		{"id":"e-changed-how","fromNode":"g-changed","fromSide":"bottom","toNode":"g-how","toSide":"top","toEnd":"arrow","color":"#7D8896","label":"records"},
