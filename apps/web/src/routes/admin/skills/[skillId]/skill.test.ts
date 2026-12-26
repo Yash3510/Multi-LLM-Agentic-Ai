@@ -28,7 +28,7 @@ describe("a skill's page", () => {
 
   it('shows where it came from, how far its approval is, what it may do and what the scan flagged', async () => {
     const { findByRole, getByRole } = page(detail());
-    expect(await findByRole('heading', { level: 1, name: 'Look up reference data' })).toBeTruthy();
+    expect(await findByRole('heading', { level: 1, name: 'reference-lookup' })).toBeTruthy();
     const facts = {
       Source: 'Third-party, installed by Asha Rao 2 days ago',
       Status: 'Draft · needs two approvers',

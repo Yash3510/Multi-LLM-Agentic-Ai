@@ -33,7 +33,7 @@ describe("a skill's actions", () => {
     const { fake } = await open('weekly-summary');
     await press('Approve');
     const dialog = within(
-      await screen.findByRole('dialog', { name: 'Approve Weekly summary 1.1.0' }),
+      await screen.findByRole('dialog', { name: 'Approve weekly-summary 1.1.0' }),
     );
     // Nobody is chosen beforehand, so nothing is approved for more people than meant.
     await fireEvent.click(dialog.getByRole('button', { name: 'Approve' }));
@@ -46,7 +46,7 @@ describe("a skill's actions", () => {
     const entry = await lastEntry(fake);
     expect(entry?.type).toBe('skill.approve');
     expect(said.textContent).toBe(
-      `Weekly summary is approved: ledger entry ${entry?.seq} (skill.approve).`,
+      `weekly-summary is approved: ledger entry ${entry?.seq} (skill.approve).`,
     );
     expect(offered('Disable')).toBe(true);
     expect(offered('Approve')).toBe(false);
@@ -102,7 +102,7 @@ describe("a skill's actions", () => {
     expect(offered('Uninstall')).toBe(false);
     await press('Disable');
     const question = within(await screen.findByRole('alertdialog'));
-    expect(question.getByText('Disable Cite sources 1.0.0?')).toBeTruthy();
+    expect(question.getByText('Disable cite-sources 1.0.0?')).toBeTruthy();
     await fireEvent.click(question.getByRole('button', { name: 'Cancel' }));
     expect((await fake.getInstalledSkill('cite-sources'))?.skill.status).toBe('approved');
     await press('Disable');
@@ -111,7 +111,7 @@ describe("a skill's actions", () => {
     );
     const said = await screen.findByRole('status');
     expect(said.textContent).toBe(
-      `Cite sources is disabled: ledger entry ${(await lastEntry(fake))?.seq} (skill.disable).`,
+      `cite-sources is disabled: ledger entry ${(await lastEntry(fake))?.seq} (skill.disable).`,
     );
     expect(offered('Approve')).toBe(true);
   });
@@ -129,7 +129,7 @@ describe("a skill's actions", () => {
     await uninstall();
     const said = await screen.findByRole('status');
     expect(said.textContent).toBe(
-      `Look up reference data is uninstalled: ledger entry ${(await lastEntry(fake))?.seq} (skill.uninstall).`,
+      `reference-lookup is uninstalled: ledger entry ${(await lastEntry(fake))?.seq} (skill.uninstall).`,
     );
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByRole('link', { name: 'Back to Skills' })).toBeTruthy();

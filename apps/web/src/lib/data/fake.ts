@@ -1169,13 +1169,10 @@ const COLLECTION_DOCUMENTS: [collection: string, name: string, size: number, tex
 const kindOf = (name: string) =>
   name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
 
-// A SKILL.md in the stand-in format (until WP-SK-01 and WP-SK-02 settle it): front matter with its
-// name, description and anything else it declares, then its instructions.
-const skillMd = (name: string, description: string, body: string, more = '') =>
-  `---\nname: ${name}\ndescription: ${description}\n${more}---\n\n# ${name}\n\n${body}\n`;
 // The installed skills (WP-SK-05): two built-in, a third-party draft that runs a script and reaches
-// the network, so it needs two approvers, and one the organisation added, now disabled. A skill's
-// scripts are its files under scripts/, and its hash is worked out from its files, never written.
+// the network, so it needs two approvers, and one the organisation added, now disabled. Each is in
+// the open skill format with 4CE's own block (§7.27). A skill's scripts are its files under
+// scripts/, and its hash is worked out from its files, never written.
 const SKILL_SEED: {
   id: string;
   name: string;
@@ -1195,7 +1192,7 @@ const SKILL_SEED: {
 }[] = [
   {
     id: 'cite-sources',
-    name: 'Cite sources',
+    name: 'cite-sources',
     description: 'Answers from the documents a person may read, citing each one.',
     source: 'built-in',
     version: '1.0.0',
@@ -1209,11 +1206,19 @@ const SKILL_SEED: {
     files: [
       {
         path: 'SKILL.md',
-        text: skillMd(
-          'Cite sources',
-          'Answers from the documents a person may read, citing each one.',
-          'Answer only from the collections the person may read. After each statement, cite the document it came from. When no document supports an answer, say so.',
-        ),
+        text: `---
+name: cite-sources
+description: Answers from the documents a person may read, citing each one.
+version: 1.0.0
+4ce:
+  permissions:
+    collections: read
+---
+
+# Cite sources
+
+Answer only from the collections the person may read. After each statement, cite the document it came from. When no document supports an answer, say so.
+`,
       },
     ],
     findings: [],
@@ -1221,7 +1226,7 @@ const SKILL_SEED: {
   },
   {
     id: 'summarise-document',
-    name: 'Summarise a document',
+    name: 'summarise-document',
     description: 'A short summary of one document, its numbers kept as written.',
     source: 'built-in',
     version: '1.0.0',
@@ -1235,11 +1240,19 @@ const SKILL_SEED: {
     files: [
       {
         path: 'SKILL.md',
-        text: skillMd(
-          'Summarise a document',
-          'A short summary of one document, its numbers kept as written.',
-          'Summarise the document in five lines or fewer. Keep every number, unit and date as the document writes them.',
-        ),
+        text: `---
+name: summarise-document
+description: A short summary of one document, its numbers kept as written.
+version: 1.0.0
+4ce:
+  permissions:
+    collections: read
+---
+
+# Summarise a document
+
+Summarise the document in five lines or fewer. Keep every number, unit and date as the document writes them.
+`,
       },
     ],
     findings: [],
@@ -1247,7 +1260,7 @@ const SKILL_SEED: {
   },
   {
     id: 'reference-lookup',
-    name: 'Look up reference data',
+    name: 'reference-lookup',
     description: 'Fetches a reference value from a published table.',
     source: 'third-party',
     version: '0.3.0',
@@ -1260,12 +1273,21 @@ const SKILL_SEED: {
     files: [
       {
         path: 'SKILL.md',
-        text: skillMd(
-          'Look up reference data',
-          'Fetches a reference value from a published table.',
-          "Run `scripts/lookup.py` with a value's name to fetch its reference value from data.example.org.",
-          'version: 0.3.0\nnetwork: data.example.org\n',
-        ),
+        text: `---
+name: reference-lookup
+description: Fetches a reference value from a published table.
+version: 0.3.0
+license: MIT
+4ce:
+  permissions:
+    scripts: true
+    network: data.example.org
+---
+
+# Look up reference data
+
+Run \`scripts/lookup.py\` with a value's name to fetch its reference value from data.example.org.
+`,
       },
       {
         path: 'scripts/lookup.py',
@@ -1280,7 +1302,7 @@ const SKILL_SEED: {
   },
   {
     id: 'weekly-summary',
-    name: 'Weekly summary',
+    name: 'weekly-summary',
     description: "A summary of the week's decided runs, by case.",
     source: 'organisation',
     version: '1.1.0',
@@ -1294,12 +1316,19 @@ const SKILL_SEED: {
     files: [
       {
         path: 'SKILL.md',
-        text: skillMd(
-          'Weekly summary',
-          "A summary of the week's decided runs, by case.",
-          "List the week's decided runs by case, each with its outcome and who decided it.",
-          'version: 1.1.0\npacks: core\n',
-        ),
+        text: `---
+name: weekly-summary
+description: A summary of the week's decided runs, by case.
+version: 1.1.0
+4ce:
+  permissions:
+    packs: core
+---
+
+# Weekly summary
+
+List the week's decided runs by case, each with its outcome and who decided it.
+`,
       },
     ],
     findings: [],

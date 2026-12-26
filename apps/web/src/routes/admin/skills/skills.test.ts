@@ -16,9 +16,9 @@ describe('the Skills page', () => {
     );
     expect(rows).toEqual([
       ['Skill', 'Source', 'Version', 'Status', 'Approved for', 'What it may do'],
-      ['Cite sources', 'Built-in', '1.0.0', 'Approved', 'The organisation', 'Instructions only'],
+      ['cite-sources', 'Built-in', '1.0.0', 'Approved', 'The organisation', 'Instructions only'],
       [
-        'Summarise a document',
+        'summarise-document',
         'Built-in',
         '1.0.0',
         'Approved',
@@ -26,7 +26,7 @@ describe('the Skills page', () => {
         'Instructions only',
       ],
       [
-        'Look up reference data',
+        'reference-lookup',
         'Third-party',
         '0.3.0',
         'Draft · needs two approvers',
@@ -34,7 +34,7 @@ describe('the Skills page', () => {
         'Runs a script · Reaches data.example.org',
       ],
       [
-        'Weekly summary',
+        'weekly-summary',
         'Organisation',
         '1.1.0',
         'Disabled',

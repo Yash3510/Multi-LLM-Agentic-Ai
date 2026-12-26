@@ -33,20 +33,18 @@ test('an Admin opens Skills from the admin strip and sees what each skill may do
     .click();
   await expect(page).toHaveURL(/\/admin\/skills$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible();
-  const draft = page.getByRole('row', { name: /^Look up reference data/ });
+  const draft = page.getByRole('row', { name: /^reference-lookup/ });
   for (const part of ['Third-party', 'Draft · needs two approvers', 'Reaches data.example.org'])
     await expect(draft).toContainText(part);
-  await expect(page.getByRole('row', { name: /^Cite sources/ })).toContainText('Instructions only');
+  await expect(page.getByRole('row', { name: /^cite-sources/ })).toContainText('Instructions only');
 });
 
 test('a draft can be read in full: its flags, its files and its instructions as written', async ({
   page,
 }) => {
   await page.goto('/admin/skills');
-  await page.getByRole('link', { name: 'Look up reference data' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Look up reference data' }),
-  ).toBeVisible();
+  await page.getByRole('link', { name: 'reference-lookup' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'reference-lookup' })).toBeVisible();
   const scan = page.getByRole('region', { name: 'What the scan found' });
   await expect(scan.getByText('Flagged')).toHaveCount(2);
   const panel = page.getByRole('tabpanel');
@@ -57,7 +55,7 @@ test('a draft can be read in full: its flags, its files and its instructions as 
   await page.getByRole('button', { name: /^scripts\/lookup\.py/ }).click();
   await expect(panel.getByText('print(sys.argv[1])')).toBeVisible();
   await page.getByRole('link', { name: 'Back to Skills' }).click();
-  await expect(page.getByRole('row', { name: /^Look up reference data/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^reference-lookup/ })).toBeVisible();
 });
 
 test('two people approve a skill that runs a script, and it can be disabled and uninstalled', async ({
@@ -69,10 +67,10 @@ test('two people approve a skill that runs a script, and it can be disabled and 
   const openDraft = async () => {
     const strip = page.getByRole('navigation', { name: 'Admin' });
     await strip.getByRole('link', { name: 'Skills' }).click();
-    await page.getByRole('link', { name: 'Look up reference data' }).click();
+    await page.getByRole('link', { name: 'reference-lookup' }).click();
   };
   const approve = page.getByRole('button', { name: 'Approve', exact: true });
-  const dialog = page.getByRole('dialog', { name: 'Approve Look up reference data 0.3.0' });
+  const dialog = page.getByRole('dialog', { name: 'Approve reference-lookup 0.3.0' });
   await openDraft();
   // Leaving the question returns to where it was asked.
   await approve.click();
@@ -93,23 +91,17 @@ test('two people approve a skill that runs a script, and it can be disabled and 
   await approve.click();
   await expect(dialog.getByText(/^Asha Rao approved it first/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Approve' }).click();
-  await expect(
-    page.getByText(/^Look up reference data is approved: ledger entry \d+/),
-  ).toBeVisible();
+  await expect(page.getByText(/^reference-lookup is approved: ledger entry \d+/)).toBeVisible();
   const question = page.getByRole('alertdialog');
   await page.getByRole('button', { name: 'Disable' }).click();
   await question.getByRole('button', { name: 'Disable' }).click();
-  await expect(
-    page.getByText(/^Look up reference data is disabled: ledger entry \d+/),
-  ).toBeVisible();
+  await expect(page.getByText(/^reference-lookup is disabled: ledger entry \d+/)).toBeVisible();
   await page.getByRole('button', { name: 'Uninstall' }).click();
   await question.getByRole('button', { name: 'Uninstall' }).click();
-  await expect(
-    page.getByText(/^Look up reference data is uninstalled: ledger entry \d+/),
-  ).toBeVisible();
+  await expect(page.getByText(/^reference-lookup is uninstalled: ledger entry \d+/)).toBeVisible();
   await page.getByRole('link', { name: 'Back to Skills' }).click();
-  await expect(page.getByRole('row', { name: /^Weekly summary/ })).toBeVisible();
-  await expect(page.getByRole('row', { name: /^Look up reference data/ })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /^weekly-summary/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^reference-lookup/ })).toHaveCount(0);
 });
 
 test('a Skill Approver who is not an Admin opens Skills, and no other admin page', async ({
@@ -130,7 +122,7 @@ test('a Skill Approver who is not an Admin opens Skills, and no other admin page
   await page.getByRole('button', { name: 'User menu: Meera Iyer' }).click();
   await expect(page.getByRole('menuitem', { name: 'Admin Panel' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Skills' }).click();
-  await expect(page.getByRole('row', { name: /^Look up reference data/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^reference-lookup/ })).toBeVisible();
   const strip = page.getByRole('navigation', { name: 'Admin' });
   await expect(strip.getByRole('link')).toHaveText(['Skills']);
   await expect(strip.getByRole('button')).toHaveCount(0);
