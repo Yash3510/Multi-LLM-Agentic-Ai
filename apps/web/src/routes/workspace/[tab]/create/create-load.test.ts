@@ -8,12 +8,10 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('the new-model page load', () => {
   it('does not wait for the base models', async () => {
-    const list = new Promise<never>(() => {});
-    vi.spyOn(data, 'listBaseModels').mockReturnValue(list);
+    vi.spyOn(data, 'listBaseModels').mockReturnValue(new Promise<never>(() => {}));
     const loaded = await load({ params: { tab: 'models' } } as unknown as Parameters<
       typeof load
     >[0]);
     expect(loaded).toMatchObject({ tab: 'models' });
-    expect(loaded && 'editor' in loaded && loaded.editor.baseModels).toBe(list);
   });
 });

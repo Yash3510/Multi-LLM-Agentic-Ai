@@ -15,10 +15,11 @@
 
   let { data }: PageProps = $props();
 
-  // The base models arrive after the page (+page.ts), and the picker fills then.
+  // Asked for here, not in the load: a model server still loading its model can keep the list
+  // waiting for minutes, and the page opens without it. The picker fills when it arrives.
   let baseModels = $state<WorkspaceItem[]>([]);
   $effect(() => {
-    if (data.tab === 'models') void data.editor.baseModels.then((all) => (baseModels = all));
+    if (data.tab === 'models') void source.listBaseModels().then((all) => (baseModels = all));
   });
 
   const back = (tab: 'models' | 'prompts' | 'skills' | 'tools') =>
