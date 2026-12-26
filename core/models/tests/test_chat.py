@@ -19,6 +19,7 @@ from fource.models import (
     ModelContextExceeded,
     ModelError,
     ModelFailed,
+    ModelTimeout,
     ModelUnsupported,
     ServerKind,
     Usage,
@@ -665,3 +666,45 @@ async def test_a_stream_writes_one_line_and_a_block_that_raises_records_nothing(
         "model call chat.stream chat-model on vllm: ok",
         "model call chat.stream chat-model on vllm: model_failed (failed)",
     ]
+
+
+async def test_the_first_event_must_come_within_the_time_limit(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    late = Paced(events("It is 4."), first=5.0)
+    fake = Fake("vllm", httpx.Response(200, stream=late))
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelTimeout):
+            await fake.gateway(timeout=0.3).complete(session, REQUEST, actor=ACTOR)
+    assert late.closed
+    assert await entries(database, first) == []
+
+
+async def test_the_first_event_has_only_what_the_set_up_left_of_the_limit(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    late = Paced(events("It is 4."), first=0.6)
+    fake = Fake("vllm", httpx.Response(200, stream=late))
+
+    async def slow_list(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            await anyio.sleep(0.6)
+        return fake(request)
+
+    link = Link(BASE, api_key=KEY, transport=httpx.MockTransport(slow_list))
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelTimeout):  # 1.2 s in all, neither wait over 1 s alone
+            await Gateway(link, kind="vllm", timeout=1.0).complete(session, REQUEST, actor=ACTOR)
+
+
+async def test_keep_alive_lines_are_no_progress(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    pings = Paced([b": ping\n\n"] * 100, gap=0.05)  # five seconds of keep-alives, no answer
+    fake = Fake("vllm", httpx.Response(200, stream=pings))
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelTimeout):  # not ModelFailed: the limit came first
+            await fake.gateway(timeout=0.5).complete(session, REQUEST, actor=ACTOR)
