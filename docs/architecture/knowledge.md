@@ -63,4 +63,4 @@ Nothing adds a document: there is no upload, no malware scan, no ingest jobs, no
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules and the collections, on SQLite), `apps/server/tests/test_knowledge.py` (the collection routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), both in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index).
+`core/knowledge/tests/` (the tables' rules and the collections, on SQLite), `apps/server/tests/test_knowledge.py` (the collection routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all three in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index).
