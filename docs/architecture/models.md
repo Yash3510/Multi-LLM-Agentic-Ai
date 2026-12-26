@@ -51,6 +51,62 @@ With `auto`, the first use that needs it (listing the models or calling one, nev
 
 A setting not sent is named in the answer's `unapplied`, never assumed. So is the thinking switch where the server says a model's thinking can't be off; a model known not to think is sent no switch.
 
+## Calls
+
+- `complete(session, request, *, actor)`: a chat; images on user messages for vision.
+- `stream(session, request, *, actor)`: the same, as it is written. Its text is provisional until the block ends without an error, since usage and the checks arrive with the last event. Leaving the block, or a cancellation, closes the answer, so the server stops writing.
+- `embed(session, request, *, actor)`: up to 2048 texts, sent 32 at a time; the vectors come back in the texts' order, checked within the call and of unit length.
+- `models()` and `ping()`: what the server serves, and health's question. Neither calls a model or records anything.
+
+`max_tokens` is required and always sent; every other setting only when set. A model the server doesn't list, or one that can't do what is asked, is refused before anything is sent.
+
+`FOURCE_MODEL_TIMEOUT_SECONDS` covers finding the kind, the list, the wait for a free request and the server accepting it together; a chat's first piece must come within what is left of it, and each later piece within that long of the one before (keep-alive lines are no progress), so a long answer that keeps coming is never cut. An embedding call has one such limit to find the kind and the list, then one for each batch. llama.cpp's `503 Loading model` is waited out with a GET of its list once a second, and the request is then sent once more. A refused or timed-out connection, a 429 or 503, or llama.cpp's full context pool is tried twice more (after 0.5 s and 1 s, or a `Retry-After` of up to 5 s), only before any answer arrived and only within the limit.
+
+## Context and thinking
+
+No prompt is cut silently. 4CE never asks a server to truncate, maps every server's refusal to `model_context_exceeded` with the counts it gives, and where a server may cut a prompt or run past its context without refusing, refuses an answer whose reported counts show it: fewer prompt tokens than one per 8 bytes of text (LM Studio, Bionic and generic servers), or more tokens in all than the model's known context (those, llama.cpp's server and Ollama). Callers then split or shorten the input, or pick a model with a longer context (`ModelInfo.context_tokens`).
+
+The model's thinking is kept apart from the answer (`ChatResult.thinking`, `StreamChunk.thinking`), read from each server's own field or a leading `<think>` block. `allow_thinking=False` sends each server's switch; when thinking arrives anyway, or can't be switched off, `unapplied` names `thinking`. A block the model's template opened shows only its closing tag: a whole answer is split at that tag, a stream keeps it in the text and `unapplied` names `thinking`.
+
+## Evidence and privacy
+
+- **`model.call`:** every call that returns is added to the caller's session, so it is committed with the caller's work or not at all: the SHA-256 of the request as built (the model, the messages with each image as its own SHA-256, the settings that were set; or the texts) and of the answer's text without the thinking, or of the vectors, with what the [ledger page](ledger.md#entries) lists. One request and answer hash alike on every server. A stream left early is recorded as `stopped`. A failed call records nothing, and so does a stream that failed, even when the caller caught the error.
+- **The canonical form** is the ledger's own (`fource.ledger.canonical`): JSON with sorted keys, no spaces and UTF-8 text, with numbers as Python writes them (`0.0`, `1e-07`). For floats that is not RFC 8785, so recompute these hashes with `chat_inputs`, `embed_inputs` and `vectors_sha256`, or with Python's `json.dumps(…, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+- **Logs** (`fource.models`) carry one line per call (the operation, the model, the server's kind, the outcome and the milliseconds) and one per retry; never the prompt, the answer, the URL, the key or a server's error text, which can quote the request. Error messages never name a model id. The `httpx` and `httpcore` loggers stay at WARNING whatever the root level, because below it they write the URL, host and port; never lower them.
+- **Egress:** the client reads no proxy, certificate or credential setting from the environment, follows no redirect, asks for uncompressed answers, caps an answer at 64 MiB and a stream line at 1 MiB, and talks only to the configured server. Images go as data, never as a URL a server would fetch. Nothing is sent for a model Ollama would run on another host. An import contract keeps the HTTP library out of every other package.
+
+## Errors
+
+| Code | Status | When (`reason`) |
+| --- | --- | --- |
+| `model_unavailable` | 503 | Off, unreachable, the key refused, or still loading or busy after the waits (`off`, `unreachable`, `auth`, `loading`, `busy`, `pool_full`, `unavailable`) |
+| `model_timeout` | 504 | Nothing within `FOURCE_MODEL_TIMEOUT_SECONDS` (`timeout`) |
+| `model_failed` | 502 | Any other answer: an error, an unreadable, unfinished or over-large answer, a broken connection (`failed`, `unreadable`, `broken`, `error_event`, `ended`, `too_large`); never retried |
+| `model_context_exceeded` | 413 | The input doesn't fit, or the server cut it or ran past its context (`context`, `cut`, `shifted`): split or shorten it, or use a longer context |
+| `model_unsupported` | 503 | For an administrator: the model isn't served, is named by a file path, would be served from another host, or can't do what was asked (`not_served`, `unnamed`, `remote`, `no_vision`, `image_type`, `no_embeddings`, `no_chat`) |
+
+Each message is fixed for its reason and never quotes the server. No endpoint calls a model yet, so none of these reaches an API client; `fource-server models` prints the message.
+
+## How it grows
+
+The registry and hardware profiles (WP-MD-02) map roles and capabilities to a server and a model id and give the gateway one server per configured name; the router (WP-MD-03) picks one per request, falls back on `model_unavailable` and `model_unsupported`, and adds the exact context guard before sending (ADR-0005); structured outputs (WP-PS-03) come as profile rows. None of them changes the requests or the entry.
+
+## Known limits
+
+- A call the server received but that failed has no entry.
+- LM Studio, Bionic and generic servers give no sign of a cut embedding input.
+- Text denser than 8 bytes a token could be refused as cut on LM Studio, Bionic and generic servers.
+- An Ollama reached as `generic` is called through its OpenAI-compatible routes, where only the checks after an answer guard the context and remote models can't be seen.
+- The concurrency cap is per process; one server.
+
+## Unverified
+
+No test in the repository calls a real model server: a fake plays each kind. llama.cpp's server and Ollama were run by hand against this code before it was brought into the repository. vLLM, LM Studio and Bionic have not been run, so what this page says of them comes from their documentation; Bionic's port and whether it serves LM Studio's own model list are unverified until a run by hand, which records here the kind `just models` found and what its embedding answers report as usage.
+
 ## Decisions
 
 [ADR-0045](../adr/0045-model-gateway.md).
+
+## Acceptance
+
+`core/models/tests/`: a stand-in transport plays each kind of server, and a small HTTP server on 127.0.0.1 shows what a stand-in can't. `apps/server/tests/test_api.py` and `test_cli.py` cover health and the `models` command with the same stand-in.
