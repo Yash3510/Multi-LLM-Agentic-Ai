@@ -639,4 +639,43 @@ describe('collections on the server', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
+
+  it('creates one, sending JSON with the CSRF header', async () => {
+    document.cookie = 'fource_csrf=tok-1; path=/';
+    const fetch = serve(answer(201, HANDBOOKS));
+    const input = { name: 'Handbooks', description: 'How the team works.' };
+    expect(await serverKnowledge().createCollection(input)).toMatchObject({ id: HANDBOOKS.id });
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init?.method]).toEqual(['/api/collections', 'POST']);
+    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('tok-1');
+    expect(JSON.parse(String(init?.body))).toEqual(input);
+  });
+
+  it.each([
+    [409, 'collection_name_taken', 'That name is taken.', 'That name is taken.'],
+    [422, 'validation_failed', 'name: Value error, a name is needed', 'A name is needed'],
+  ])('puts a name refused with %i %s on its field', async (status, code, message, shown) => {
+    serve(refusal(status, code, message));
+    const made = serverKnowledge().createCollection({ name: 'x', description: '' });
+    await expect(made).rejects.toThrow(FieldError);
+    serve(refusal(status, code, message));
+    await expect(
+      serverKnowledge().createCollection({ name: 'x', description: '' }),
+    ).rejects.toMatchObject({ field: 'name', message: shown });
+  });
+
+  it('announces a session that changed, but not a refusal about the collection', async () => {
+    const changed = vi.fn();
+    sessionEvents.addEventListener('change', changed);
+    for (const [status, code] of [
+      [401, 'not_authenticated'],
+      [403, 'approval_pending'],
+      [403, 'not_collection_owner'],
+    ] as const) {
+      serve(refusal(status, code, 'Refused.'));
+      await expect(serverKnowledge().listCollections()).rejects.toMatchObject({ code });
+    }
+    expect(changed).toHaveBeenCalledTimes(2);
+    sessionEvents.removeEventListener('change', changed);
+  });
 });
