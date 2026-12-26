@@ -1,9 +1,9 @@
 """The model gateway (master plan §7.6, ADR-0045): the one way to the configured model server.
 It finds the server's kind (design D29), once, reads its model list as the server reports it
 (D31), answers whether the server is up (D23), and sends a chat for its whole answer or as it
-is written, with the model's thinking kept apart from it (D33), fails an answer the counts show
-was cut or shifted (D31) and records the rest as hash-only `model.call` entries in the caller's
-session (D19)."""
+is written, within time limits and a cap on requests in flight (D20), with the model's thinking
+kept apart from it (D33), fails an answer the counts show was cut or shifted (D31) and records
+the rest as hash-only `model.call` entries in the caller's session (D19)."""
 
 import logging
 import math
@@ -167,8 +167,8 @@ async def _record(
 
 
 class _Chat:
-    """A chat answer being read: the thinking taken out (design D33), the checks on its last
-    event (D31) and what is recorded (D19)."""
+    """A chat answer being read: the gap limit (design D20), the thinking taken out (D33), the
+    checks on its last event (D31) and what is recorded (D19)."""
 
     def __init__(
         self,
@@ -177,12 +177,16 @@ class _Chat:
         profile: Profile,
         reply: Reply,
         *,
+        timeout: float,
+        left: float,
         hold: bool,
     ) -> None:
         self._request, self._info, self._profile = request, info, profile
         self.kind = profile.kind
         self._events = reply.events
         self._unapplied = reply.unapplied
+        self._timeout = timeout
+        self._left = left  # until the next progress; at first, what the set-up left of it
         self._hold = hold
         self._splitter = ThinkSplitter(hold=hold)
         self._received = 0
@@ -191,9 +195,17 @@ class _Chat:
         self.ending: Ending | None = None
 
     async def _pull(self) -> Piece | Ending:
-        """The next event; what arrived is counted, for an estimate when no usage comes."""
-        event = await anext(self._events)
-        if isinstance(event, Piece):
+        """The next event. Only the time spent waiting for it counts, and only an event with
+        text or thinking is progress: a keep-alive never extends the limit."""
+        started = anyio.current_time()
+        event: Piece | Ending | None = None
+        with anyio.move_on_after(self._left):
+            event = await anext(self._events)
+        if event is None:
+            raise ModelTimeout()
+        self._left -= anyio.current_time() - started
+        if isinstance(event, Piece) and (event.text or event.thinking):
+            self._left = self._timeout
             self._received += len((event.text + event.thinking).encode("utf-8"))
         return event
 
@@ -295,7 +307,7 @@ class Gateway:
     """The one way to a model server. Without a link (no FOURCE_MODEL_SERVER_URL) it is off:
     models(), complete() and stream() raise model_unavailable (`off`) and ping() says no.
     `kind` is the server's kind, or auto to find it on first need; `timeout` is design D20's
-    limit; `concurrency` is to cap this process's chat and embedding requests in flight."""
+    limit; `concurrency` caps this process's chats in flight."""
 
     def __init__(
         self,
@@ -404,6 +416,8 @@ class Gateway:
         info = await self._info(server, request.model, deadline)
         profile = PROFILES[server.kind]
         _check_chat(request, info, profile)
+        await self._limit.acquire()
+        stack.callback(self._limit.release)
         try:
             reply = await stack.enter_async_context(server.chat(request, info, deadline=deadline))
         except ModelUnsupported as error:
@@ -412,11 +426,18 @@ class Gateway:
 
     @asynccontextmanager
     async def _chat(self, request: ChatRequest, *, hold: bool) -> AsyncGenerator[_Chat]:
-        """A chat sent and ready to read."""
+        """A chat sent and ready to read. Finding the kind, the list, waiting for a free
+        request and for the server to accept all come within the time limit."""
         deadline = anyio.current_time() + self._timeout
         async with AsyncExitStack() as stack:
-            info, profile, reply = await self._send(stack, request, deadline)
-            yield _Chat(request, info, profile, reply, hold=hold)
+            sent = None
+            with anyio.move_on_after(self._timeout):
+                sent = await self._send(stack, request, deadline)
+            if sent is None:
+                raise ModelTimeout()
+            info, profile, reply = sent
+            left = deadline - anyio.current_time()
+            yield _Chat(request, info, profile, reply, timeout=self._timeout, left=left, hold=hold)
 
     async def complete(
         self, session: AsyncSession, request: ChatRequest, *, actor: str
