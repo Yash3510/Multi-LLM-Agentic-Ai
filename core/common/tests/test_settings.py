@@ -248,6 +248,13 @@ def test_a_refused_region_is_not_echoed(env: pytest.MonkeyPatch) -> None:
         ("FOURCE_STORAGE_MAX_FILE_MB", "65536", "65537"),
         ("FOURCE_STORAGE_MAX_FILE_MB", "1", "0"),
         ("FOURCE_STORAGE", "local", "minio"),
+        ("FOURCE_KNOWLEDGE_SCANNER", "none", "off"),
+        ("FOURCE_CLAMAV_HOST", "clamav.internal", "http://clamav"),
+        ("FOURCE_CLAMAV_PORT", "65535", "65536"),
+        ("FOURCE_CLAMAV_PORT", "1", "0"),
+        ("FOURCE_CLAMAV_TIMEOUT_SECONDS", "90", "89"),
+        ("FOURCE_CLAMAV_TIMEOUT_SECONDS", "3600", "3601"),
+        ("FOURCE_CLAMAV_MAX_MB", "50", "0"),
     ],
 )
 def test_limits_and_choices(env: pytest.MonkeyPatch, name: str, good: str, bad: str) -> None:
@@ -345,3 +352,20 @@ def test_a_smaller_storage_cap_lowers_the_knowledge_default(env: pytest.MonkeyPa
     # A server that capped its files below 50 MiB before this setting existed still starts.
     env.setenv("FOURCE_STORAGE_MAX_FILE_MB", "20")
     assert Settings().knowledge_max_file_mb == 20
+
+
+def test_the_scanner_is_clamav_unless_set(env: pytest.MonkeyPatch) -> None:
+    settings = Settings()
+    assert settings.knowledge_scanner == "clamav"
+    assert (settings.clamav_host, settings.clamav_port) == ("localhost", 3310)
+    assert (settings.clamav_timeout_seconds, settings.clamav_max_mb) == (120, 100)
+
+
+def test_the_knowledge_cap_is_within_what_clamd_takes(env: pytest.MonkeyPatch) -> None:
+    env.setenv("FOURCE_CLAMAV_MAX_MB", "20")
+    assert Settings().knowledge_max_file_mb == 20  # the default follows, as with the store's
+    env.setenv("FOURCE_KNOWLEDGE_MAX_FILE_MB", "21")
+    with pytest.raises(ValidationError, match="above FOURCE_CLAMAV_MAX_MB"):
+        Settings()
+    env.setenv("FOURCE_KNOWLEDGE_SCANNER", "none")
+    assert Settings().knowledge_max_file_mb == 21  # nothing has to fit a scanner
