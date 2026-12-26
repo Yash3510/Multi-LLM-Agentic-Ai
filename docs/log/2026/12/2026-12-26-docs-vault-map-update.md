@@ -21,8 +21,8 @@ tags: [4ce, log, documentation]
 - **The map holds every page.** The `fource-models` package has its card. The two decision records written for this work, ADR-0045 and ADR-0048, are named on the map's page and on a card under the canvas's live decision index, which lists every record. The security policy, which only the map's page linked, has a card too. Two canvas groups grew downwards to take the new cards; no card or group moved, and none was dropped.
 - **The work log's index lists three entries it had left out:** WP-F-10, WP-F-11 and the gitleaks exception (ADR-0047).
 - **The state page** covers the fifteen gateway branches where it described the first, the accounts work's fourteenth branch and the Knowledge screens, records the batch of 2026-12-10 to 2026-12-18 as merged, and no longer gives ADR-0035 and ADR-0036 as blocking a landing that has happened.
-- **The overview and the layout page** name the screens and routes the server now has, and Pack Studio as built on stand-in data. **The API page** says the model server's settings are checked at start-up.
-- **The frontend page** no longer says the web UI isn't built, that its types are generated, or that TypeScript modules are camelCase; it names all eight roles, the sign-up switch and the ended-session browser tests, ticks Node 24 in CI, and links the web app's README.
+- **The overview and the layout page** name the screens and routes the server now has, the session and sign-out routes among them, and Pack Studio as built on stand-in data. **The API page** says the model server's settings are checked at start-up.
+- **The frontend page** no longer says the web UI isn't built, that its types are generated, or that TypeScript modules are camelCase; it names all eight roles, the sign-up switch and the ended-session browser tests, ticks Node 24 in CI, and links the web app's README. It no longer speaks of `apps/web` landing on `4ce-core` as ahead, marks the folders of its layout tree that are only planned, and gives the generated types to the rest of WP-UI-05.
 - **The index** lists the web data contract, the decision index carries the merge's date, and the project README no longer calls the server and the web app not built.
 
 ## Why
@@ -70,12 +70,20 @@ pages 186; canvas: 9 groups, 43 cards, 3 lines; added ['code-10', 'rules-06', 'w
 no problems
 ```
 
-The full `just check` and `web-e2e` were not run; this branch's own commits change only docs.
+### After the review before pushing
+
+The review's fixes are the commits after `56b09c5f`. At `ca139750`, the last of them:
+
+- Every recipe of `just check`, one by one: `lint` (369 files already formatted, ruff clean, pyright 0 errors), `imports` (16 contracts kept, 0 broken), `repo-check`, `neutrality`, `docs`, `licences` (80 components) and `secrets` passed; `test`: 1332 passed, 112 deselected; `web-e2e`: 119 passed. `web-lint` and `web-test` step by step, with ESLint on all cores: ESLint, Prettier, the design lint and svelte-check (1592 files, 0 errors, 0 warnings) clean; Vitest 827 passed; the web tools' tests 21 passed.
+- The PostgreSQL tests (`pytest -m postgres`, PostgreSQL 18.6, a selector event loop): the first run had 58 passed and 1 failed, `test_two_workers_leave_one_recurring_occurrence_per_organisation_on_postgres`, with `assert ['done', 'queued'] == ['done']`; a second run had 59 passed. It is the timing race of that test which `fix/WP-F-07-recurring-occurrence-race` records, not in this tree; `core/jobs` and the test's body are as on `4ce-core` at `3536a078`.
+- The canvas, in Obsidian 1.15.1 on a copy of the vault at 1026×802: 52 nodes and 3 lines load, and the three new cards draw inside their groups. It showed the "How we work" group's title running over the border of the grown "Why" group; `ca139750` fixes that. Afterwards the title is clear of it in the dark theme at zoom 0.45 and the light theme at zoom 0.34.
+- The map script, again: 186 of 186 pages on both, no problems; the "Why" group is now 450 high, where the output above says 480.
 
 ## Decisions
 
 - No new ADR.
 - Decision records and work-log entries stay on the map through their indexes, as before, apart from the two named records.
+- Not decided yet, and the owner's to decide: the docs check counted from the first merge commit (`bc76a130`) fails its one-entry rule, because the map branch merged after it brings its own entry. It passes counted from `1ceb23bc`, which holds all three merged lines. Either that is this branch's base, or `docs/vault-map` lands on `4ce-core` first, or the two entries are accepted once, as PR #5's were.
 
 ## Docs updated
 
@@ -85,7 +93,6 @@ The pages under [Files](#files).
 
 No issues are open for these.
 
-- The canvas was not looked at in Obsidian; the script checks its geometry and links, not how the cards draw.
 - [Frontend](../../../architecture/frontend.md), [design system](../../../architecture/design-system.md), [web screens](../../../architecture/web-screens.md) and the [web data contract](../../../architecture/web-data-contract.md) are still marked `planned`, though much of what they describe is built. Changing that is their owner's call.
 - `.env.example` and ADR-0045 name `docs/architecture/models.md`, which isn't written yet.
 - History has no milestone pages yet (`last_processed_commit` is null).
