@@ -7,11 +7,14 @@ and `-k vision` select one server's share; a selected test whose server or model
 fails, it never skips."""
 
 import os
+import struct
 import uuid
+import zlib
 from collections.abc import AsyncIterator
 from dataclasses import replace
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import Database
 from fource.models import (
@@ -19,13 +22,17 @@ from fource.models import (
     Gateway,
     Image,
     Message,
+    ModelContextExceeded,
+    ModelUnsupported,
 )
 from fource.models.link import Link
+from fource.models.profiles import PROFILES
 
 pytestmark = [pytest.mark.anyio, pytest.mark.modelserver]
 ACTOR = "user:0190a0b1-0000-7000-8000-00000000000a"
 # A small CPU writes a few tokens a second and loads a model in minutes: a wide limit.
 TIMEOUT = 900.0
+SENTENCE = "The quick brown fox jumps over the lazy dog near the bank of the river. "
 Orgs = tuple[Database, uuid.UUID, uuid.UUID]
 
 
@@ -50,8 +57,38 @@ def ask(model: str, text: str, max_tokens: int = 32, *images: Image) -> ChatRequ
     )
 
 
+def png(side: int = 64) -> bytes:
+    """A solid red square as a PNG, built here so the tests need no image file."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
+    rows = (b"\x00" + bytes((220, 20, 20)) * side) * side
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
 def listed(model: str, ids: list[str]) -> bool:
     return model in ids or f"{model}:latest" in ids  # Ollama lists a bare name as :latest
+
+
+async def context_of(gateway: Gateway, session: AsyncSession, model: str) -> int:
+    """The context a request gets. Ollama and llama.cpp's router report it only for a loaded
+    model, so the model is asked once first when the list doesn't say."""
+    for attempt in range(2):
+        for info in await gateway.models():
+            if listed(model, [info.id]) and info.context_tokens is not None:
+                return info.context_tokens
+        if attempt == 0:
+            await gateway.complete(session, ask(model, "Hi", 1), actor=ACTOR)
+    pytest.fail("the server reports no context for the chat model")
 
 
 async def test_chat_the_kind_is_found_and_the_model_listed(gateway: Gateway) -> None:
@@ -83,3 +120,50 @@ async def test_chat_a_stream_gives_pieces_and_ends_well(orgs: Orgs, gateway: Gat
             pieces = [chunk async for chunk in stream]
     assert pieces and not stream.failed
     assert stream.finish_reason in ("stop", "length")
+
+
+async def test_chat_an_over_long_prompt_is_refused(orgs: Orgs, gateway: Gateway) -> None:
+    database, first, _ = orgs
+    chat = needed("FOURCE_TEST_MODEL_CHAT")
+    async with database.org_session(first) as session:
+        context = await context_of(gateway, session, chat)
+        # More than 8 bytes of text for every token of context: a server that refuses says so,
+        # and one that cuts the prompt silently is caught by the floor (design D31).
+        text = SENTENCE * (context * 9 // len(SENTENCE) + 1)
+        with pytest.raises(ModelContextExceeded):
+            await gateway.complete(session, ask(chat, text, 8), actor=ACTOR)
+
+
+async def test_chat_top_k_is_applied_or_named(orgs: Orgs, gateway: Gateway) -> None:
+    database, first, _ = orgs
+    prompt = "Continue the list: one, two, three,"
+    request = ChatRequest(
+        model=needed("FOURCE_TEST_MODEL_CHAT"),
+        messages=(Message("user", prompt),),
+        max_tokens=12,
+        temperature=1.5,
+        top_k=1,
+        allow_thinking=False,
+    )
+    async with database.org_session(first) as session:
+        # The same prompt once first, so the two answers compared find the same cached prefix.
+        await gateway.complete(session, request, actor=ACTOR)
+        one = await gateway.complete(session, request, actor=ACTOR)
+        two = await gateway.complete(session, request, actor=ACTOR)
+    assert gateway.kind is not None
+    if PROFILES[gateway.kind].top_k is None:
+        assert "top_k" in one.unapplied  # never sent to a server not known to apply it
+    else:
+        assert "top_k" not in one.unapplied
+        assert one.text == two.text  # one token to choose from at each step: one answer
+
+
+async def test_chat_a_text_model_refuses_an_image(orgs: Orgs, gateway: Gateway) -> None:
+    database, first, _ = orgs
+    request = ask(
+        needed("FOURCE_TEST_MODEL_CHAT"), "What colour is this?", 8, Image("image/png", png())
+    )
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelUnsupported) as refused:
+            await gateway.complete(session, request, actor=ACTOR)
+    assert refused.value.reason in ("no_vision", "image_type")
