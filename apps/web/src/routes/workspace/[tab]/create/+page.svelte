@@ -11,15 +11,23 @@
   import PromptList from '$lib/ui/components/PromptList.svelte';
   import SkillEditor from '$lib/ui/components/SkillEditor.svelte';
   import ToolEditor from '$lib/ui/components/ToolEditor.svelte';
+  import { toast } from '$lib/ui/toast.svelte';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
 
   // Asked for here, not in the load: a model server still loading its model can keep the list
   // waiting for minutes, and the page opens without it. The picker fills when it arrives.
-  let baseModels = $state<WorkspaceItem[]>([]);
+  let baseModels = $state<WorkspaceItem[]>();
   $effect(() => {
-    if (data.tab === 'models') void source.listBaseModels().then((all) => (baseModels = all));
+    if (data.tab !== 'models') return;
+    void source.listBaseModels().then(
+      (all) => (baseModels = all),
+      (error: Error) => {
+        baseModels = [];
+        toast(error.message, 'error');
+      },
+    );
   });
 
   const back = (tab: 'models' | 'prompts' | 'skills' | 'tools') =>
