@@ -5,18 +5,19 @@ import uuid
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import org_of
+from fource.identity import User
 from fource.jobs import Job, JobState, enqueue
 from fource.knowledge.errors import CollectionNotFound, InvalidFileName
 from fource.knowledge.kinds import KINDS, Kind
 from fource.knowledge.models import Collection, Document
 from fource.knowledge.values import DocumentState, ReasonCode
 from fource.ledger import EntryType, append, user_actor
-from fource.storage import FileTooLarge, Storage
+from fource.storage import FileTooLarge, Storage, StoredFile
 
 INGEST = "knowledge.ingest"
 # What the file store takes as a name (`stored_files.name`).
@@ -28,6 +29,16 @@ _MIB = 1024 * 1024
 class Added:
     document: Document
     duplicate: bool  # the collection already held this content
+
+
+@dataclass(frozen=True)
+class DocumentSummary:
+    """A document as a list shows it."""
+
+    document: Document
+    name: str  # its file's name
+    size: int
+    added_by: str  # the person's display name
 
 
 def file_name(name: str) -> str:
@@ -127,6 +138,31 @@ async def live_document(
             Document.state != DocumentState.FAILED,
         )
     )
+
+
+def _summaries(org_id: uuid.UUID) -> Select[Document, str, int, str]:
+    return (
+        select(Document, StoredFile.name, StoredFile.size, User.display_name)
+        .join(StoredFile, StoredFile.id == Document.file_id)
+        .join(User, User.id == Document.added_by)
+        .where(Document.org_id == org_id, Document.removed_at.is_(None))
+    )
+
+
+async def document_summary(session: AsyncSession, document_id: uuid.UUID) -> DocumentSummary:
+    """A document that is there: what an upload has just answered with."""
+    query = _summaries(org_of(session)).where(Document.id == document_id)
+    return DocumentSummary(*(await session.execute(query)).one())
+
+
+async def list_documents(session: AsyncSession, collection_id: uuid.UUID) -> list[DocumentSummary]:
+    """A collection's documents, newest first. Removed ones are left out."""
+    rows = await session.execute(
+        _summaries(org_of(session))
+        .where(Document.collection_id == collection_id)
+        .order_by(Document.created_at.desc(), Document.id.desc())
+    )
+    return [DocumentSummary(*row) for row in rows]
 
 
 async def _given_up(session: AsyncSession, document: Document) -> bool:
