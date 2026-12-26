@@ -446,3 +446,27 @@ async def test_a_404_means_not_served_only_when_the_list_no_longer_has_the_id(
             await gateway.complete(session, REQUEST, actor=ACTOR)
     paths = [request.url.path for request in fake.requests]
     assert paths == ["/v1/models", "/v1/chat/completions", "/v1/models"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "status", "said", "reason"),
+    [
+        ("vllm", 404, "internal error", "not_served"),
+        ("ollama", 404, "internal error", "not_served"),
+        ("generic", 400, "image input is not supported", "no_vision"),
+    ],
+)
+async def test_any_other_refusal_is_not_checked_against_the_list(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+    kind: ServerKind,
+    status: int,
+    said: str,
+    reason: str,
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind, httpx.Response(status, json={"error": said}))
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelUnsupported) as refused:
+            await fake.gateway().complete(session, REQUEST, actor=ACTOR)
+    assert refused.value.reason == reason
+    assert fake.posts == fake.requests[-1:]  # the list is not fetched again after the chat
