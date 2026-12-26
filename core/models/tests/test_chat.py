@@ -429,3 +429,20 @@ async def test_an_answer_that_ran_past_the_context_is_refused(
             await fake.gateway().complete(session, REQUEST, actor=ACTOR)
     assert (refused.value.reason, refused.value.context_tokens) == ("shifted", 4096)
     assert await entries(database, first) == []
+
+
+@pytest.mark.parametrize(("listed", "error"), [(True, ModelFailed), (False, ModelUnsupported)])
+async def test_a_404_means_not_served_only_when_the_list_no_longer_has_the_id(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID], listed: bool, error: type[ModelError]
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("generic", httpx.Response(404, json={"detail": "internal error"}))
+    gateway = fake.gateway()
+    async with database.org_session(first) as session:
+        await gateway.models()  # the list is fetched and kept
+        if not listed:
+            fake.lists["/v1/models"] = {"data": []}
+        with pytest.raises(error):
+            await gateway.complete(session, REQUEST, actor=ACTOR)
+    paths = [request.url.path for request in fake.requests]
+    assert paths == ["/v1/models", "/v1/chat/completions", "/v1/models"]
