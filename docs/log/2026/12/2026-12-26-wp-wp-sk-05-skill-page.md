@@ -42,7 +42,7 @@ An approver decides on a skill by reading it, and the skill may be written to mi
 On macOS (arm64), Node 24.21.0, stacked on part 4 at `571ba5f3`. Tests first, with the tests at `12fd5da6`:
 
 - `npx vitest run src/lib/ui/markdown.test.ts src/routes/admin/skills src/lib/data/fake.test.ts` with part 4's code: 13 tests failed, and `skill.test.ts` failed to load (there was no `./+page.svelte`). With the code: 5 files, 134 tests passed.
-- **The first renderer, a draft that never reached a commit, hid text in five ways,** found by putting a marked word in each of 15 places markdown can lose it: a link's title, a mail link's body, a code block's label, a table's cell past the last column and a second definition of one link. This one shows it in all 15; the test keeps eight of them.
+- **The first renderer, a draft that never reached a commit, hid text in five ways,** found by putting a marked word in each of 15 places markdown can lose it: a link's title, a mail link's body, a code block's label, a table's cell past the last column and a second definition of one link. The committed one shows it in all 15 (a throwaway test on this branch); `markdown.test.ts` keeps those five kinds but the mail link, with a comment, a hidden element, a link definition and a task.
 - `npx playwright test e2e/skills.spec.ts`: 6 passed (desktop and tablet).
 - svelte-check: 0 errors, 0 warnings. ESLint, Prettier and the design lint clean on the changed files; the repo and neutrality checks exit 0 at each commit.
 - The page was looked at on the demo data at 1280 px, with a file open, and at 390 px: nothing overflows and the console is quiet.
