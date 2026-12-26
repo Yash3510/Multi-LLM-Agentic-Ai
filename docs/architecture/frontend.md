@@ -1623,7 +1623,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Out of scope:** the pages (later parts); installing (a later part); versions beyond the installed one, and permission diffs on update (the Phase 3 package).
 
-**Depends on:** WP-UI-09, part 5. **Reviewer:** R3. **Size:** one branch, about SIZE changed lines with its tests, docs and log.
+**Depends on:** WP-UI-09, part 5. **Reviewer:** R3. **Size:** one branch, about 660 changed lines with its tests, docs and log, most of them the four stand-in skills and their tests.
 
 ## When `apps/web` lands on `4ce-core`
 
