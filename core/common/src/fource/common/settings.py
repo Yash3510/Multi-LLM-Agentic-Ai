@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     ledger_checkpoint_minutes: int | None = Field(default=None, gt=0, le=525_600)  # a year
     signin_attempts_per_minute: int = Field(default=30, gt=0)
     signup: Literal["approval", "off"] = "approval"
+    model_server_url: str | None = None
+    model_server_api_key: SecretStr | None = None
+    model_timeout_seconds: int = Field(default=300, gt=0, le=3600)
+    model_server_kind: Literal["auto", "llamacpp", "ollama", "vllm", "lmstudio", "generic"] = "auto"
+    model_concurrency: int = Field(default=4, ge=1, le=64)
     offline: bool = True
 
     @field_validator("secret_key")
@@ -118,6 +123,31 @@ class Settings(BaseSettings):
             raise ValueError(
                 "FOURCE_S3_REGION is 1 to 32 lower-case letters, digits and hyphens, starting "
                 "and ending with a letter or digit, and not all digits"
+            )
+        return value
+
+    @field_validator("model_server_url")
+    @classmethod
+    def _plain_model_url(cls, value: str | None) -> str | None:
+        if value is not None and not _plain_http_url(value, path_allowed=True):
+            raise ValueError(
+                "FOURCE_MODEL_SERVER_URL is http:// or https://, a host, an optional port and "
+                "path (such as http://localhost:1234/v1), with no user, query or fragment"
+            )
+        return value
+
+    @field_validator("model_server_api_key")
+    @classmethod
+    def _sendable_key(cls, value: SecretStr | None) -> SecretStr | None:
+        # A key with a line break or a control character can't go into a header: every request
+        # would fail with an httpx error whose text quotes the header, key included.
+        key = None if value is None else value.get_secret_value()
+        if key is not None and not (
+            0 < len(key) <= 4096 and key.isascii() and key.isprintable() and key == key.strip()
+        ):
+            raise ValueError(
+                "FOURCE_MODEL_SERVER_API_KEY is 1 to 4096 printable ASCII characters with no "
+                "space at either end; leave it unset for a server without a key"
             )
         return value
 

@@ -72,6 +72,10 @@ On 2026-10-31, at commit `aab1c6c`, on Linux, with the queue and the live store 
 
 On 2026-11-21, at commit `b4f3487`, on Linux, with file storage added, `just licences` checked 78 components and scanned 114 files with no problems, and checked the 5 bundled services ([log](../log/2026/11/2026-11-21-wp-f-08-file-storage.md#how-it-was-verified)).
 
+**Model gateway dependencies.** `fource-models` (the [model gateway](../../core/models/README.md)) depends on httpx at runtime; until then only the tests used it. `fource.models` imports it for its client of the model server, and only that package may ([boundaries](repository.md#boundaries)). The lock gains no third-party package: httpx 0.28.1, the version reviewed in [`tools/licence-review.toml`](../../tools/licence-review.toml) (BSD-3-Clause), brings httpcore 1.0.9 (BSD-3-Clause), h11 0.16.0 (MIT), idna 3.20 (BSD-3-Clause), anyio 4.15.1 (MIT) and certifi 2026.7.22 (MPL-2.0, approved by [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md)).
+
+On 2026-12-26, at commit `ac7b6b7a`, on Windows 11, with `fource-models` added, the steps of `just licences` checked 80 components and scanned 139 files with no problems, and checked the 5 bundled services.
+
 ## Decisions
 
 [ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); all four are proposed.

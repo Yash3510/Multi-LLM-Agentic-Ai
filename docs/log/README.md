@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-25
+updated: 2026-12-26
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,21 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-26 | [Model gateway: embeddings](2026/12/2026-12-26-wp-wp-md-01-embeddings.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: streamed answers, time limits and the cap](2026/12/2026-12-26-wp-wp-md-01-streaming.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: refusals before sending, and the checks after an answer](2026/12/2026-12-26-wp-wp-md-01-answer-checks.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: a chat's whole answer and its model.call entry](2026/12/2026-12-26-wp-wp-md-01-complete.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: the server's kind, its model list and health's question](2026/12/2026-12-26-wp-wp-md-01-gateway.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: Ollama's own API](2026/12/2026-12-26-wp-wp-md-01-ollama.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: model lists and embeddings](2026/12/2026-12-26-wp-wp-md-01-openai-lists.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: chat over the OpenAI-compatible API](2026/12/2026-12-26-wp-wp-md-01-openai.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: a server's kind, from GETs only](2026/12/2026-12-26-wp-wp-md-01-profiles.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: one client for the model server](2026/12/2026-12-26-wp-wp-md-01-link.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: what a server's refusal means](2026/12/2026-12-26-wp-wp-md-01-refusals.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: reading streamed answers](2026/12/2026-12-26-wp-wp-md-01-streams.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: results and errors](2026/12/2026-12-26-wp-wp-md-01-results.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: chat and embedding requests](2026/12/2026-12-26-wp-wp-md-01-requests.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: the model server's settings](2026/12/2026-12-26-wp-wp-md-01-settings.md) | WP-MD-01 |
 | 2026-12-26 | [apps/web: the session ending, with the return path](2026/12/2026-12-26-wp-wp-ui-06-session-end.md) | WP-UI-06 (part 5) |
 | 2026-12-26 | [apps/web: the sign-up switch](2026/12/2026-12-26-wp-wp-ui-15-sign-up-switch.md) | WP-UI-15 (part 4) |
 | 2026-12-25 | [apps/web: access roles and approval on the server](2026/12/2026-12-25-wp-wp-ui-15-access-on-server.md) | WP-UI-15 (part 3) |
