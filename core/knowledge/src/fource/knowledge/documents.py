@@ -10,11 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import org_of
-from fource.jobs import enqueue
+from fource.jobs import Job, JobState, enqueue
 from fource.knowledge.errors import CollectionNotFound, InvalidFileName
 from fource.knowledge.kinds import KINDS, Kind
 from fource.knowledge.models import Collection, Document
-from fource.knowledge.values import DocumentState
+from fource.knowledge.values import DocumentState, ReasonCode
 from fource.ledger import EntryType, append, user_actor
 from fource.storage import FileTooLarge, Storage
 
@@ -81,7 +81,7 @@ async def add_document(
         actor=user_actor(actor),
     )
     held = await live_document(session, collection.id, stored.sha256)
-    if held is None:
+    if held is None or await _given_up(session, held):
         document = Document(
             collection_id=collection.id,
             file_id=stored.id,
@@ -127,6 +127,21 @@ async def live_document(
             Document.state != DocumentState.FAILED,
         )
     )
+
+
+async def _given_up(session: AsyncSession, document: Document) -> bool:
+    """Whether the document's job has failed for good. Nothing tells the row, so it is marked
+    here, or the index would refuse the same content for ever."""
+    state = await session.scalar(
+        select(Job.state).where(Job.id == document.job_id, Job.org_id == document.org_id)
+    )
+    if state != JobState.FAILED:
+        return False
+    document.state = DocumentState.FAILED
+    document.reason_code = ReasonCode.RETRIES_EXHAUSTED
+    document.reason = "Reading this file failed every time it was tried."
+    await session.flush()
+    return True
 
 
 async def _record(
