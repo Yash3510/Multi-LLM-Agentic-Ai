@@ -87,6 +87,10 @@ dev:
 worker *args:
     uv run fource-server worker {{args}}
 
+# The model server's kind and the models it serves (FOURCE_MODEL_SERVER_URL)
+models:
+    uv run fource-server models
+
 # Bring the database schema up to date
 migrate:
     uv run fource-server migrate

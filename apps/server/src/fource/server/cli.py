@@ -1,5 +1,5 @@
 """The fource-server command: serve, worker, migrate, create-user, approve-user, setup-code,
-ledger."""
+ledger, models."""
 
 import argparse
 import asyncio
@@ -17,6 +17,7 @@ from fource.common import FourceError, Settings
 from fource.db import Database, column_missing, table_missing
 from fource.identity import Role, UserNotFound, add_user, set_roles, user_by_email
 from fource.live import check_redis_url
+from fource.models import ModelInfo, open_gateway
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
 from fource.server.migrate import migration_url, upgrade
@@ -45,6 +46,7 @@ def _parser() -> argparse.ArgumentParser:
         help="run the due jobs, then exit (1 if an attempt or an organisation's pass failed)",
     )
     commands.add_parser("migrate", help="bring the database schema up to date")
+    commands.add_parser("models", help="show the model server's kind and the models it serves")
     create = commands.add_parser("create-user", help="add a user; asks for the password")
     create.add_argument("email")
     create.add_argument(
@@ -192,6 +194,44 @@ async def _approve_user(settings: Settings, email: str, roles: list[str]) -> int
     return await _in_org(settings, approve)
 
 
+def _described(info: ModelInfo) -> str:
+    """One served model on one line: its id, the context a request gets, and what the server
+    says it can do."""
+    context = "unknown" if info.context_tokens is None else str(info.context_tokens)
+    said = (
+        ("vision", info.vision),
+        ("embeddings", info.embedding),
+        ("thinking", info.thinking),
+        ("not loaded", info.loaded is False),
+    )
+    return "  ".join([info.id, f"context {context}", *(name for name, yes in said if yes)])
+
+
+async def _models(settings: Settings) -> int:
+    gateway = open_gateway(settings)
+    try:
+        if not gateway.configured:
+            print(
+                "No model server is configured: set FOURCE_MODEL_SERVER_URL "
+                "(Bionic: http://localhost:1234/v1)."
+            )
+            return 1
+        try:
+            served = await gateway.models()
+        except FourceError as error:  # the message never carries the URL, the key or an id
+            print(error.message)
+            return 1
+        if gateway.kind is not None:
+            print(f"Server kind: {gateway.kind}")
+        for info in served:
+            print(_described(info))
+        if not served:
+            print("The model server serves no models yet.")
+        return 0
+    finally:
+        await gateway.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     settings = Settings()
@@ -237,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
         return _ledger(settings, args)
     if args.command == "setup-code":
         return print_setup_code(settings)
+    if args.command == "models":
+        return asyncio.run(_models(settings), loop_factory=asyncio_loop_factory())
     if args.command == "migrate":
         upgrade(migration_url(settings))
         print("The database is up to date.")
