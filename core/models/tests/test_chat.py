@@ -12,9 +12,11 @@ from fource.ledger import Entry, EntryType, read_entries
 from fource.models import (
     ChatRequest,
     Gateway,
+    Image,
     Message,
     ModelError,
     ModelFailed,
+    ModelUnsupported,
     ServerKind,
     Usage,
     chat_inputs,
@@ -302,3 +304,82 @@ async def test_a_finish_reason_of_its_own_is_recorded_as_other(
         result = await fake.gateway().complete(session, REQUEST, actor=ACTOR)
     (entry,) = await entries(database, first)
     assert result.finish_reason == entry.refs["finish_reason"] == "other"
+
+
+GIF = b"GIF89a" + b"\x00" * 8
+WEBP = b"RIFF\x00\x00\x00\x00WEBP" + b"\x00" * 8
+
+
+@pytest.mark.parametrize(
+    ("kind", "request_", "reason"),
+    [
+        (
+            "vllm",
+            ChatRequest(model="other-model", messages=REQUEST.messages, max_tokens=8),
+            "not_served",
+        ),
+        (
+            "ollama",
+            ChatRequest(model="big-model:cloud", messages=REQUEST.messages, max_tokens=8),
+            "remote",
+        ),
+        (
+            "ollama",
+            ChatRequest(model="embed-model", messages=REQUEST.messages, max_tokens=8),
+            "no_chat",
+        ),
+        (
+            "llamacpp",
+            ChatRequest(
+                model="chat-model",
+                messages=(Message("user", "?", (Image("image/gif", GIF),)),),
+                max_tokens=8,
+            ),
+            "no_vision",
+        ),
+        (
+            "ollama",
+            ChatRequest(
+                model="vision-model",
+                messages=(Message("user", "?", (Image("image/gif", GIF),)),),
+                max_tokens=8,
+            ),
+            "image_type",
+        ),
+        (
+            "lmstudio",
+            ChatRequest(
+                model="chat-model",
+                messages=(Message("user", "?", (Image("image/webp", WEBP),)),),
+                max_tokens=8,
+            ),
+            "image_type",
+        ),
+    ],
+)
+async def test_what_the_list_rules_out_is_refused_before_sending(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+    kind: ServerKind,
+    request_: ChatRequest,
+    reason: str,
+) -> None:
+    database, first, _ = orgs
+    fake = Fake(kind)
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelUnsupported) as refused:
+            await fake.gateway().complete(session, request_, actor=ACTOR)
+    assert (refused.value.reason, fake.posts) == (reason, [])
+    assert "-model" not in refused.value.message  # a message never names a model
+    assert await entries(database, first) == []
+
+
+async def test_an_unlisted_id_is_looked_up_once_more_before_it_is_refused(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    fake = Fake("vllm")
+    unknown = ChatRequest(model="new-model", messages=REQUEST.messages, max_tokens=8)
+    async with database.org_session(first) as session:
+        with pytest.raises(ModelUnsupported):
+            await fake.gateway().complete(session, unknown, actor=ACTOR)
+    assert [request.url.path for request in fake.requests] == ["/v1/models", "/v1/models"]
