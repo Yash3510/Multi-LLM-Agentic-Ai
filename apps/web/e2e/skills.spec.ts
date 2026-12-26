@@ -1,7 +1,27 @@
 // The Skills pages on the demo build (web-screens.md, /admin/skills): from the admin strip to the
 // installed skills, each with its source, its status and what it may do in plain words; a draft read
-// in full; and a Skill Approver who isn't an Admin, who opens them and no other admin page.
-import { expect, test } from '@playwright/test';
+// in full, approved by two people, disabled and uninstalled; and a Skill Approver who isn't an
+// Admin, who opens them and no other admin page.
+import { expect, test, type Page } from '@playwright/test';
+
+// An Admin gives a person Skill Approver, on People's Access roles tab.
+async function makeApprover(page: Page, name: string) {
+  await page.getByRole('button', { name: `Edit roles for ${name}` }).click();
+  await page.getByRole('checkbox', { name: 'Skill Approver' }).click();
+  await page.getByRole('button', { name: 'Save roles' }).click();
+  await expect(page.getByRole('row', { name: new RegExp(`^${name}`) })).toContainText(
+    'Skill Approver',
+  );
+}
+
+// Asha signs out and another person signs in; a reload would start the demo's data again.
+async function signInInstead(page: Page, email: string) {
+  await page.getByRole('button', { name: 'User menu: Asha Rao' }).click();
+  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('demo-only-4');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
 
 test('an Admin opens Skills from the admin strip and sees what each skill may do', async ({
   page,
@@ -40,6 +60,58 @@ test('a draft can be read in full: its flags, its files and its instructions as 
   await expect(page.getByRole('row', { name: /^Look up reference data/ })).toBeVisible();
 });
 
+test('two people approve a skill that runs a script, and it can be disabled and uninstalled', async ({
+  page,
+}) => {
+  await page.goto('/admin/users/access');
+  await makeApprover(page, 'Asha Rao');
+  await makeApprover(page, '4CE Administrator');
+  const openDraft = async () => {
+    const strip = page.getByRole('navigation', { name: 'Admin' });
+    await strip.getByRole('link', { name: 'Skills' }).click();
+    await page.getByRole('link', { name: 'Look up reference data' }).click();
+  };
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Approve Look up reference data 0.3.0' });
+  await openDraft();
+  // Leaving the question returns to where it was asked.
+  await approve.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(approve).toBeFocused();
+  await approve.click();
+  await dialog.getByRole('radio', { name: 'The whole organisation' }).click();
+  await dialog.getByRole('button', { name: 'Approve' }).click();
+  await expect(
+    page.getByText(/^Your approval is recorded: ledger entry \d+ .* It needs a second approver\.$/),
+  ).toBeVisible();
+  // The second person approves the same, which comes filled in.
+  await signInInstead(page, 'admin@4ce.local');
+  await page.getByRole('button', { name: 'User menu: 4CE Administrator' }).click();
+  await page.getByRole('menuitem', { name: 'Admin Panel' }).click();
+  await openDraft();
+  await approve.click();
+  await expect(dialog.getByText(/^Asha Rao approved it first/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Approve' }).click();
+  await expect(
+    page.getByText(/^Look up reference data is approved: ledger entry \d+/),
+  ).toBeVisible();
+  const question = page.getByRole('alertdialog');
+  await page.getByRole('button', { name: 'Disable' }).click();
+  await question.getByRole('button', { name: 'Disable' }).click();
+  await expect(
+    page.getByText(/^Look up reference data is disabled: ledger entry \d+/),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Uninstall' }).click();
+  await question.getByRole('button', { name: 'Uninstall' }).click();
+  await expect(
+    page.getByText(/^Look up reference data is uninstalled: ledger entry \d+/),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Back to Skills' }).click();
+  await expect(page.getByRole('row', { name: /^Weekly summary/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^Look up reference data/ })).toHaveCount(0);
+});
+
 test('a Skill Approver who is not an Admin opens Skills, and no other admin page', async ({
   page,
 }) => {
@@ -52,16 +124,8 @@ test('a Skill Approver who is not an Admin opens Skills, and no other admin page
   await adding.getByLabel('Password', { exact: true }).fill('demo-only-4');
   await adding.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('link', { name: 'Access roles' }).click();
-  await page.getByRole('button', { name: 'Edit roles for Meera Iyer' }).click();
-  await page.getByRole('checkbox', { name: 'Skill Approver' }).click();
-  await page.getByRole('button', { name: 'Save roles' }).click();
-  await expect(page.getByRole('row', { name: /^Meera Iyer/ })).toContainText('Skill Approver');
-  // The Admin signs out, and they sign in.
-  await page.getByRole('button', { name: 'User menu: Asha Rao' }).click();
-  await page.getByRole('menuitem', { name: 'Sign Out' }).click();
-  await page.getByLabel('Email').fill('meera@example.test');
-  await page.getByLabel('Password', { exact: true }).fill('demo-only-4');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await makeApprover(page, 'Meera Iyer');
+  await signInInstead(page, 'meera@example.test');
   // Their menu offers Skills, and the admin strip nothing else.
   await page.getByRole('button', { name: 'User menu: Meera Iyer' }).click();
   await expect(page.getByRole('menuitem', { name: 'Admin Panel' })).toHaveCount(0);

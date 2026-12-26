@@ -1,10 +1,10 @@
 import { render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { createFakeSource } from '$lib/data/fake';
-import type { SkillList } from '$lib/data';
+import type { InstalledSkill } from '$lib/data';
 import Page from './+page.svelte';
 
-const show = (skills: Promise<SkillList>) =>
+const show = (skills: Promise<InstalledSkill[]>) =>
   render(Page, { props: { data: { user: undefined, chats: [], skills }, params: {} } });
 
 describe('the Skills page', () => {
@@ -56,9 +56,7 @@ describe('the Skills page', () => {
 
   it('says when only the built-in skills are installed', async () => {
     const list = await createFakeSource({ pace: 0 }).listInstalledSkills();
-    const { findByText } = show(
-      Promise.resolve({ ...list, skills: list.skills.filter((one) => one.source === 'built-in') }),
-    );
+    const { findByText } = show(Promise.resolve(list.filter((one) => one.source === 'built-in')));
     expect(await findByText('Only the built-in skills are installed')).toBeTruthy();
   });
 });

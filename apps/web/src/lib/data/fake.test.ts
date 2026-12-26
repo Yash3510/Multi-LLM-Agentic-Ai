@@ -1480,8 +1480,7 @@ describe('fake installed skills', () => {
 
   it('lists the stand-in skills, built-in first, with what each may do', async () => {
     const source = createFakeSource({ pace: 0 });
-    const { skills, mayApprove } = await source.listInstalledSkills();
-    expect(mayApprove).toBe(false);
+    const skills = await source.listInstalledSkills();
     expect(
       skills.map(({ id, source, version, status, scope, approversNeeded }) => ({
         id,
@@ -1532,8 +1531,6 @@ describe('fake installed skills', () => {
     });
     expect(skills[3].permissions.packs).toEqual([{ id: 'core', title: 'Core', tier: 1 }]);
     expect(skills[0].hash).toMatch(/^[0-9a-f]{64}$/);
-    await approver(source);
-    expect((await source.listInstalledSkills()).mayApprove).toBe(true);
   });
 
   it('opens one skill with its instructions, files, findings, tests, versions and ledger', async () => {
@@ -1551,6 +1548,9 @@ describe('fake installed skills', () => {
       { version: '0.3.0', hash: detail?.skill.hash, installed: expect.any(Date) },
     ]);
     expect(detail?.ledger).toEqual([]);
+    expect(detail?.mayApprove).toBe(false);
+    await approver(source);
+    expect((await source.getInstalledSkill('reference-lookup'))?.mayApprove).toBe(true);
     expect(await source.getInstalledSkill('missing')).toBeUndefined();
   });
 
@@ -1652,7 +1652,7 @@ describe('fake installed skills', () => {
       type: 'skill.uninstall',
       refs: { skill: 'reference-lookup', version: '0.3.0' },
     });
-    expect((await source.listInstalledSkills()).skills.map((one) => one.id)).not.toContain(
+    expect((await source.listInstalledSkills()).map((one) => one.id)).not.toContain(
       'reference-lookup',
     );
     expect(await source.getInstalledSkill('reference-lookup')).toBeUndefined();
