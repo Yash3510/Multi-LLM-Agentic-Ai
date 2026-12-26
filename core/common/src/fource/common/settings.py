@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     redis_url: SecretStr | None = None
     storage: Literal["local", "s3"] = "local"
     storage_max_file_mb: int = Field(default=512, gt=0, le=65_536)
+    knowledge_max_file_mb: int = Field(default=50, gt=0, le=65_536)  # one document
     s3_endpoint: str | None = None
     s3_access_key: str | None = None
     s3_secret_key: SecretStr | None = None
@@ -150,6 +151,18 @@ class Settings(BaseSettings):
                 "space at either end; leave it unset for a server without a key"
             )
         return value
+
+    @model_validator(mode="after")
+    def _a_document_fits_the_store(self) -> Self:
+        if "knowledge_max_file_mb" not in self.model_fields_set:
+            # The default follows a smaller store, so a server that capped its files before
+            # documents had a limit of their own still starts.
+            self.knowledge_max_file_mb = min(self.knowledge_max_file_mb, self.storage_max_file_mb)
+        elif self.knowledge_max_file_mb > self.storage_max_file_mb:
+            raise ValueError(
+                "FOURCE_KNOWLEDGE_MAX_FILE_MB may not be above FOURCE_STORAGE_MAX_FILE_MB"
+            )
+        return self
 
     @model_validator(mode="after")
     def _s3_is_complete(self) -> Self:
