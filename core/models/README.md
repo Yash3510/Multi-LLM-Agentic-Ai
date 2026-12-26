@@ -1,6 +1,6 @@
 # fource-models
 
-The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer, refusing what it can't serve and recording what it returns as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway gives no streamed answer and sends no embedding yet.
+The model gateway: what is to be the one way 4CE calls a model (master plan §7.6), through the configured model server: llama.cpp's server, Ollama, vLLM, LM Studio, Bionic, or any other OpenAI-compatible server. So far it holds the types (what a caller asks a model, what a call is to give back and the errors it can end with), the [gateway](#the-gateway), which finds a server's kind, lists its models, says whether it is up and sends [a chat](#a-chat) for its whole answer or [as it is written](#streamed-answers), refusing what it can't serve, [within limits](#time-limits-and-the-cap) on time and on chats in flight, and recording each call that ends well as a `model.call` entry, and, not public, the one HTTP client for the server, the readers of its answers and refusals, what differs between the server kinds, the search that finds a kind and, for the OpenAI-compatible API and Ollama's own, chat requests and answers, model lists and embeddings. Nothing in 4CE builds a gateway yet, and the gateway sends no embedding yet.
 
 **Owner:** R1 · **Decisions:** [ADR-0045](../../docs/adr/0045-model-gateway.md)
 
@@ -8,7 +8,8 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 
 | Name | What it is |
 | --- | --- |
-| `Gateway(link, *, kind, timeout, concurrency)`, `open_gateway(settings, *, transport=None)` | The [gateway](#the-gateway) to one model server: `complete()`, `models()`, `ping()`, `kind`, `configured` and `close()`. `open_gateway` builds it from the settings; `transport` is for tests |
+| `Gateway(link, *, kind, timeout, concurrency)`, `open_gateway(settings, *, transport=None)` | The [gateway](#the-gateway) to one model server: `complete()`, `stream()`, `models()`, `ping()`, `kind`, `configured` and `close()`. `open_gateway` builds it from the settings; `transport` is for tests |
+| `ChatStream` | What [`stream()`](#streamed-answers) gives: iterate it for `StreamChunk`s. After its block it has `finish_reason`, `usage` and `unapplied`, and `failed` with its `error` |
 | `chat_inputs(request)` | The SHA-256 a [`model.call` entry](#a-chat) holds for a chat request, so whoever holds the request can recompute it |
 | `ModelServer` | The protocol both wire adapters meet (`kind`, `listed_as`, `catalogue`, `chat`, `embed`): the OpenAI-compatible API with a profile per server kind, or Ollama's own API |
 | `Message(role, text, images=())`, `Image(media_type, data)` | One turn of a chat: `system`, `user` or `assistant` (`Role`), with text or images (images on `user` messages only). An image is PNG, JPEG, WebP or GIF, 1 byte to 20 MiB, and its first bytes must match its type |
@@ -27,25 +28,44 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 ## The gateway
 
-`gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()` and `complete()` raise `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
+`gateway.py` holds one server: the one `FOURCE_MODEL_SERVER_URL` names, with the key, kind, time limit and concurrency cap of the other [settings](../common/README.md). Without a URL it is off: `configured` is false, `models()`, `complete()` and `stream()` raise `ModelUnavailable` (`off`) and `ping()` is false. Building it sends nothing.
 
-- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()` or `complete()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
+- The kind is the one `FOURCE_MODEL_SERVER_KIND` sets, or with `auto` what [the search](#server-kinds) finds on the first `models()`, `complete()` or `stream()`, one search at a time. A kind the search says to keep is kept for the life of the gateway; a search that fails or says not to keep leaves `kind` unknown, and the next call searches again.
 - `models()` gives the server's models, one `ModelInfo` each, asked for afresh and within the time limit (`ModelTimeout` past it). It raises whatever ends the search or the list. It calls no model and records nothing. The last list is kept, and a chat uses it while it is no more than a minute old.
 - `ping()` is one GET of one model list with the key: `<root>/api/tags` once the kind is `ollama`, else `<base>/models`, also while the kind is unknown. It never searches, waits for a load or tries again. It is true for a 200 whose body is a JSON object, and false for anything else, for no answer within 3 s and without a server.
-- The concurrency cap is made, and nothing takes it yet.
+- Chats are held to the [cap](#time-limits-and-the-cap) on requests in flight; `models()` and `ping()` are not.
 
 ## A chat
 
-`complete(session, request, actor=)` sends a `ChatRequest` and gives back the whole answer as a `ChatResult`. It reads it as a stream, as both adapters always ask for it, so a whole answer ends well by the same rule as a streamed one.
+`complete(session, request, actor=)` sends a `ChatRequest` and gives back the whole answer as a `ChatResult`. It reads it as a stream, as both adapters always ask for it, so a whole answer ends well by the same rule as a [streamed](#streamed-answers) one. What is refused, checked, recorded and logged below holds for both.
 
 - What the server's list rules out is refused as `ModelUnsupported` before anything is sent. An id is compared as the server lists it (Ollama serves `<id>` as `<id>:latest`); one that a list up to a minute old doesn't hold is looked for once more in a fresh one, and then is `not_served`. A model Ollama would run on another host is `remote`, a chat to an embedding model `no_chat`, images to a model without vision `no_vision`, and an image of a type the server's kind doesn't take (the [table below](#server-kinds)) `image_type`.
 - LM Studio and generic servers may answer any internal error with 404, so when one of them refuses a chat as not served, the list is fetched again: the call is `not_served` only if the id has gone from it, else `ModelFailed` (`failed`).
-- `FOURCE_MODEL_TIMEOUT_SECONDS` limits the waits of the search and the list and the pauses before another try. The request itself and its answer have no time limit yet.
 - The result holds the requested id, the answer's text, apart from it the thinking, the finish reason and the settings the server could not apply. The thinking is what the server sent in its own field and what it wrote into the text as [a `<think>` block](#reading-answers), one its template opened included; thinking that arrives although `allow_thinking=False` adds `thinking` to the settings not applied. The token counts are the server's when it gives a prompt count above zero and an answer count; otherwise both are estimated at one token per 4 bytes, of the messages' text and of the text and thinking that arrived (images are not counted).
 - Some servers can cut an over-long prompt, or shift their context while answering, without refusing ([the kinds](#server-kinds) with a floor or shift check). For them, when the prompt count is above zero and the answer count is given: fewer prompt tokens than one per 8 bytes of the messages' text is `ModelContextExceeded` (`cut`), and prompt and answer tokens together above the model's known context `ModelContextExceeded` (`shifted`). The answer is dropped.
-- Once the answer has arrived, a `model.call` entry is added to the caller's session, so it is committed with the caller's work or not at all ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `chat_inputs(request)`: the SHA-256 of the request as the caller built it, in the ledger's canonical JSON, with each image as its own SHA-256 and only the settings that were set. It is never made from what one server is sent, so a request hashes alike on every server.
-- A call that fails raises a `ModelError` and records nothing.
-- Each call that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation, the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text.
+- Once a whole answer has arrived, a `model.call` entry is added to the caller's session, so it is committed with the caller's work or not at all ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `chat_inputs(request)`: the SHA-256 of the request as the caller built it, in the ledger's canonical JSON, with each image as its own SHA-256 and only the settings that were set. It is never made from what one server is sent, so a request hashes alike on every server.
+- A call that fails raises a `ModelError` and records nothing, [within the time limit](#time-limits-and-the-cap) or past it.
+- Each call that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation (`chat` or `chat.stream`), the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text.
+
+## Streamed answers
+
+`stream(session, request, actor=)` is an async context manager that gives a `ChatStream`. Iterating it gives `StreamChunk`s, answer text or thinking, as the server writes them.
+
+- The text is provisional until the block ends without an error: the token counts, and so the [two checks on them](#a-chat), come with the answer's last event. A reply can fail after all of its text has arrived.
+- Leaving the block early, or a cancellation, closes the request, so the server stops writing.
+- After a block that ends without an error, the stream has `finish_reason`, `usage` and `unapplied`, and the call is recorded as `complete()` records it, with `operation` `chat.stream`. A block left before the answer ended is recorded too: `finish_reason` `stopped`, the hash of the text given so far and estimated counts, with no check on them.
+- A stream that failed records nothing, even when the caller caught the error: `failed` is then true and `error` holds the `ModelError`. A block that raises records nothing either.
+- A `<think>` block is taken out as it comes. One the model's template opened shows only its closing tag, and taking it out would hold every answer back, so it stays in the text and `unapplied` names `thinking`.
+
+## Time limits and the cap
+
+`FOURCE_MODEL_TIMEOUT_SECONDS` limits each wait on the server, never the whole answer, so a long answer that keeps coming is not cut. Past it the call is `ModelTimeout`, the answer is closed and nothing is recorded.
+
+- Finding the kind, the list, waiting for a free request and for the server to accept the request come within one limit. The first piece of the answer must come within what is left of it, and each later piece within the limit of the one before.
+- Only text or thinking is progress: a keep-alive line never extends the limit.
+- Only the time spent waiting for the server counts, not the time a caller takes over a piece.
+
+Each gateway holds at most `FOURCE_MODEL_CONCURRENCY` chats in flight. A chat takes its place before it is sent and gives it back once its answer is closed, so a stream holds it until its block ends; waiting for one counts against the limit.
 
 ## The client
 
@@ -63,7 +83,7 @@ Leaving the answer early closes it, so the server stops writing. Each of those t
 
 ## Reading answers
 
-`streams.py` is internal to the package: what the adapters read every answer with. There are two adapters: the [OpenAI-compatible](#openai-compatible-chats) one reads server-sent events and whole answers, [Ollama's](#ollamas-own-api) JSON lines and whole answers. The gateway reads each chat's text through the `<think>` splitter, holding the whole answer.
+`streams.py` is internal to the package: what the adapters read every answer with. There are two adapters: the [OpenAI-compatible](#openai-compatible-chats) one reads server-sent events and whole answers, [Ollama's](#ollamas-own-api) JSON lines and whole answers. The gateway reads each chat's text through the `<think>` splitter, holding the whole answer for `complete()` and passing it on as it comes for `stream()`.
 
 - Lines may end in LF, CRLF or CR, also split between two reads. A line over 1 MiB or a body over 64 MiB is `ModelFailed` (`too_large`).
 - A whole answer, one that is not streamed, is held to the same 64 MiB.
