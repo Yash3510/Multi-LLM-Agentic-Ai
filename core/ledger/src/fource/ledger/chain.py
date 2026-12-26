@@ -29,7 +29,7 @@ MAX_REF_LENGTH = 1000
 class EntryType(StrEnum):
     """Every type of entry 4CE writes (master plan Appendix B; identity.* by ADR-0039 and,
     for identity.signin.throttled, ADR-0026, and for the accounts types, ADR-0048; file.write
-    and file.delete by ADR-0044).
+    and file.delete by ADR-0044; model.call by ADR-0045).
 
     Each work package that adds an action adds its type here.
     """
@@ -47,6 +47,7 @@ class EntryType(StrEnum):
     CONFIG_CHANGE = "config.change"
     FILE_WRITE = "file.write"
     FILE_DELETE = "file.delete"
+    MODEL_CALL = "model.call"
 
 
 @dataclass(frozen=True)
