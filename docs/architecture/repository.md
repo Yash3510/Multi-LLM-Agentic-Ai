@@ -36,7 +36,7 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | --- | --- | --- |
 | `.github/` | `CODEOWNERS`, `pull_request_template.md`, `ISSUE_TEMPLATE/`, `dependabot.yml`, `workflows/` | partly built |
 | `.obsidian/` | shared vault settings only: `app.json`, `core-plugins.json`, `templates.json` | built |
-| `apps/server/` | the FastAPI app: thin wiring, no business logic, and the one Alembic migration history | package, migrations and the health, setup, sign-up, sign-in and admin routes built; other routes _planned_ |
+| `apps/server/` | the FastAPI app: thin wiring, no business logic, and the one Alembic migration history | package, migrations and the health, setup, sign-up, sign-in, session, sign-out and admin routes built; other routes _planned_ |
 | `apps/web/` | the SvelteKit UI and Pack Studio ([frontend](frontend.md)) | the UI built, developed by Pranay, the frontend owner: the account screens on the server in a dev build, every other screen, Pack Studio included, on stand-in data |
 | `core/<package>/` | sector-neutral Python packages, all uv workspace members | `common`, `db`, `identity`, `jobs`, `ledger`, `live`, `packs` and `storage` built; `models` holds the model gateway's types, errors, server-kind detection, model list and health question, answer readers, refusal classing, client for the model server, server profiles and chat requests and answers, model lists and embeddings over the OpenAI-compatible API and Ollama's own, a chat's whole and streamed answers and embeddings of texts, with their time limits, cap and `model.call` entry so far |
 | `packs/sector/<pack-id>/`, `packs/cross/<pack-id>/` | one industry or one department each | _planned_ |
