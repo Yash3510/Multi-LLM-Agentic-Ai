@@ -1,6 +1,6 @@
 # The bundled services 4CE talks to over the network, each unmodified (master plan §2.7).
 # They sit on an internal network with no route out. Images are pinned by digest; each one's
-# licence, notices and source are in deploy/third-party/<service>/.
+# licence, notices and source are in deploy/third-party/<image name>/.
 # Secrets come from .env (see .env.example); the stack refuses to start without them.
 name: fource
 
@@ -120,6 +120,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+
+  clamav:
+    <<: *hardened
+    image: clamav/clamav-debian:1.5.5@sha256:cae7b04f62d66416f2355847b4b300df1d6c18244a15cc6ec1733665eafac9a4
+    # clamd alone, as its own user. The image's entrypoint changes file owners and waits for a
+    # Unix socket, which a read-only root and a TCP-only clamd don't allow. There is no data
+    # volume: the signatures are the image's own, so a newer image brings newer ones.
+    user: clamav
+    entrypoint: ["clamd", "--foreground", "--config-file=/etc/clamav/clamd.conf"]
+    volumes:
+      - ../config/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD-SHELL", "echo PING | nc -w 2 localhost 3310 | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      # The signatures load before clamd listens.
+      start_period: 120s
 
 networks:
   core:
