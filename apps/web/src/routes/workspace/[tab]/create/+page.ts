@@ -3,12 +3,13 @@ import { data } from '$lib/data';
 import type { PageLoad } from './$types';
 
 // Each tab's create page (workspace F32). The model editor waits for its lookups first (F34),
-// its knowledge picker offering Knowledge's collections. A new knowledge base is a new
+// all but the base models, its knowledge picker offering Knowledge's collections. A new knowledge base is a new
 // collection on Knowledge now (WP-UI-09, part 5).
 export const load: PageLoad = async ({ params }) => {
   if (params.tab === 'models') {
-    const [baseModels, { collections }, tools, skills] = await Promise.all([
-      data.listBaseModels(),
+    // Not awaited: a model server still loading its model can keep this list waiting for minutes.
+    const baseModels = data.listBaseModels();
+    const [{ collections }, tools, skills] = await Promise.all([
       data.listCollections(),
       data.listTools(),
       data.listSkills(),

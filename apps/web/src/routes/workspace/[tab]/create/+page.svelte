@@ -4,7 +4,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { data as source } from '$lib/data';
+  import { data as source, type WorkspaceItem } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
   import CreatePromptDialog from '$lib/ui/components/CreatePromptDialog.svelte';
   import ModelEditor from '$lib/ui/components/ModelEditor.svelte';
@@ -14,6 +14,12 @@
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+
+  // The base models arrive after the page (+page.ts), and the picker fills then.
+  let baseModels = $state<WorkspaceItem[]>([]);
+  $effect(() => {
+    if (data.tab === 'models') void data.editor.baseModels.then((all) => (baseModels = all));
+  });
 
   const back = (tab: 'models' | 'prompts' | 'skills' | 'tools') =>
     goto(resolve(`/workspace/${tab}`), { invalidateAll: true });
@@ -34,6 +40,7 @@
 {#if data.tab === 'models'}
   <ModelEditor
     {...data.editor}
+    {baseModels}
     onsave={async (record) => {
       await source.saveModel(record);
       await back('models');
