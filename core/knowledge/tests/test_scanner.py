@@ -1,10 +1,20 @@
 import asyncio
+import socket
 from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
 
-from fource.knowledge import ClamdScanner, Scan, ScanResult
+from fource.common import Settings
+from fource.knowledge import (
+    ClamdScanner,
+    NoScanner,
+    Scan,
+    ScanLimit,
+    ScannerUnavailable,
+    ScanResult,
+    open_scanner,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -17,10 +27,12 @@ class FakeClamd:
     takes one command a connection."""
 
     def __init__(self) -> None:
-        self.replies: dict[bytes, bytes] = {
+        self.replies: dict[bytes, bytes | None] = {  # None: say nothing
             b"zVERSION\0": VERSION.encode() + b"\0",
             b"zINSTREAM\0": b"stream: OK\0",
+            b"zPING\0": b"PONG\0",
         }
+        self.hangs_up_early = False  # answers after a file's first frame
         self.received: list[bytes] = []
         self.port = 0
 
@@ -32,8 +44,14 @@ class FakeClamd:
             while size != END:
                 size = await reader.readexactly(4)
                 sent += size + await reader.readexactly(int.from_bytes(size))
+                if self.hangs_up_early:
+                    break
         self.received.append(bytes(sent))
-        writer.write(self.replies[command])
+        reply = self.replies[command]
+        if reply is None:
+            await reader.read()  # until the client gives up
+        else:
+            writer.write(reply)
         writer.close()
 
 
@@ -69,3 +87,63 @@ async def test_ok_is_clean_and_the_version_is_kept(clamd: FakeClamd, tmp_path: P
     scan = await scanner_of(clamd).scan(a_file(tmp_path))
     assert scan == Scan(ScanResult.CLEAN, None, VERSION)
     assert clamd.received[0] == b"zVERSION\0"
+
+
+async def test_a_found_signature_flags_the_file(clamd: FakeClamd, tmp_path: Path) -> None:
+    clamd.replies[b"zINSTREAM\0"] = b"stream: Eicar-Test-Signature FOUND\0"
+    scan = await scanner_of(clamd).scan(a_file(tmp_path))
+    assert scan == Scan(ScanResult.FLAGGED, "Eicar-Test-Signature", VERSION)
+
+
+@pytest.mark.parametrize(
+    ("reply", "raised"),
+    [
+        (b"stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND\0", ScanLimit),
+        (b"INSTREAM size limit exceeded. ERROR\0", ScanLimit),
+        (b"stream: Can't allocate memory ERROR\0", ScannerUnavailable),
+        (b"", ScannerUnavailable),  # hangs up without a word
+        (b"x" * 5000, ScannerUnavailable),  # no end within 4 KiB
+        (None, ScannerUnavailable),  # silence past the timeout
+    ],
+    ids=["too-deep", "too-long", "error", "closed", "endless", "silent"],
+)
+async def test_an_answer_that_is_no_verdict_is_an_error(
+    clamd: FakeClamd, tmp_path: Path, reply: bytes | None, raised: type[Exception]
+) -> None:
+    clamd.replies[b"zINSTREAM\0"] = reply
+    timeout = 0.2 if reply is None else 10
+    with pytest.raises(raised) as error:
+        await ClamdScanner("127.0.0.1", clamd.port, timeout=timeout).scan(a_file(tmp_path))
+    assert "Heuristics" not in str(error.value)  # no signature name reaches a message
+
+
+async def test_clamds_reason_is_read_when_it_hangs_up_mid_file(
+    clamd: FakeClamd, tmp_path: Path
+) -> None:
+    clamd.replies[b"zINSTREAM\0"] = b"INSTREAM size limit exceeded. ERROR\0"
+    clamd.hangs_up_early = True
+    with pytest.raises(ScanLimit):
+        await scanner_of(clamd).scan(a_file(tmp_path, bytes(8 << 20)))
+
+
+async def test_a_closed_port_means_the_scanner_is_unavailable(tmp_path: Path) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    scanner = ClamdScanner("127.0.0.1", port, timeout=10)
+    with pytest.raises(ScannerUnavailable):
+        await scanner.scan(a_file(tmp_path))
+    assert not await scanner.ping()
+
+
+async def test_a_ping_is_not_held_up_by_an_address_that_refuses(clamd: FakeClamd) -> None:
+    # On Windows localhost is ::1 first, which takes 2 s to refuse: all the time a ping has.
+    assert await ClamdScanner("localhost", clamd.port, timeout=10).ping()
+
+
+async def test_the_settings_choose_the_scanner(clamd: FakeClamd, tmp_path: Path) -> None:
+    chosen = Settings.model_construct(clamav_host="127.0.0.1", clamav_port=clamd.port)
+    assert await open_scanner(chosen).ping()
+    none = open_scanner(Settings.model_construct(knowledge_scanner="none"))
+    assert isinstance(none, NoScanner) and not await none.ping()
+    assert await none.scan(a_file(tmp_path)) == Scan(ScanResult.NOT_SCANNED, None, None)
