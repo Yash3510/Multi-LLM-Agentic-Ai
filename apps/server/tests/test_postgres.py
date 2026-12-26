@@ -20,7 +20,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings, new_id, now, set_clock
-from fource.db import Database
+from fource.db import Database, org_of
 from fource.identity import InvalidEmail, Role, create_user
 from fource.jobs import (
     Handler,
@@ -721,13 +721,28 @@ async def test_two_workers_leave_one_recurring_occurrence_per_organisation_on_po
     postgres: tuple[str, str],
     orgs: tuple[uuid.UUID, uuid.UUID],
     caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Both workers find nothing pending in an organisation, then both queue its occurrence.
+    Each worker's insert waits until the other has looked too. Left to chance, a worker whose
+    first connection opens late (100 ms is enough) looks only after the other has run the
+    occurrence, and rightly queues the next one, due an interval later (ADR-0040 point 7)."""
     caplog.set_level(logging.WARNING)
     ran: list[uuid.UUID] = []
 
     async def note(session: AsyncSession, job: HeldJob) -> None:
         ran.append(job.org_id)
 
+    real_enqueue = enqueue
+    looked = {org_id: asyncio.Barrier(2) for org_id in orgs}
+
+    async def enqueue_once_both_have_looked(
+        session: AsyncSession, *args: Any, **options: Any
+    ) -> uuid.UUID:
+        await asyncio.wait_for(looked[org_of(session)].wait(), 10)
+        return await real_enqueue(session, *args, **options)
+
+    monkeypatch.setattr("fource.jobs.worker.enqueue", enqueue_once_both_have_looked)
     hourly = Recurring("test.work", every=timedelta(hours=1))
     database = Database(postgres[1])
     try:
