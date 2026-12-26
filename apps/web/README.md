@@ -33,8 +33,8 @@ once in your clone, then `git lfs pull`.
 
 ## Builds and the 4CE server
 
-First-run setup, sign-up, sign-in, the session, sign-out, the Access roles tab, the sign-up switch
-and the base models come from the 4CE server; everything else is still stand-in data
+First-run setup, sign-up, sign-in, the session, sign-out, the Access roles tab, the sign-up switch,
+the base models and Knowledge's collections come from the 4CE server; everything else is still stand-in data
 ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)). The base models
 are the chat models of the server's [model server](../../docs/architecture/models.md), and none are
 listed until `.env` names one.
@@ -45,8 +45,8 @@ listed until `.env` names one.
 - **`VITE_4CE_DEMO=1`** runs or builds the app on stand-in data throughout, with no server.
 - **A production build** without it refuses to start in the browser until every screen is on
   the server.
-- **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in, approval and
-  model-list tests on the dev server against a throwaway server (`e2e/server.ts`, ports 4311 and
+- **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in, approval,
+  model-list and collections tests on the dev server against a throwaway server (`e2e/server.ts`, ports 4311 and
   4312, with a stand-in model server). The first-run and sign-up
   switch tests get a second one with no account (ports 4314 and 4315). Both need the Python environment from
   `just setup`.
