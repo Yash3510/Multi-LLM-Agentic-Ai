@@ -1,5 +1,6 @@
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { AdminUser, DataSource } from '$lib/data';
 import { createFakeSource } from '$lib/data/fake';
 import PeopleList from './PeopleList.svelte';
 
@@ -82,5 +83,71 @@ describe('people pager and chats (admin F25, F45 to F49)', () => {
     const row = getAllByRole('row')[1];
     await fireEvent.click(within(row).getByRole('button', { name: 'Chats' }));
     expect(await findByText('This person has no chats.')).toBeTruthy();
+  });
+});
+
+describe('people from a server (WP-UI-15, part 5)', () => {
+  const HOUR = 3_600_000;
+  // What a server knows: when each person joined and last signed in, but not when they last acted.
+  const person = (name: string, hours?: number): AdminUser => ({
+    id: name,
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+    role: 'user',
+    created: new Date(2026, 11, 1),
+    ...(hours === undefined ? {} : { lastSignIn: new Date(Date.now() - hours * HOUR) }),
+  });
+  const list = (over: Partial<DataSource>) =>
+    render(PeopleList, { props: { source: { ...createFakeSource({ pace: 0 }), ...over } } });
+
+  it('says when each last signed in, and sorts by it, with nobody shown as online', async () => {
+    const { findByRole, getByRole, getAllByRole, queryByTitle } = list({
+      listUsers: async () => [person('Ada', 0), person('Grace', 5), person('Alan')],
+    });
+    expect((await findByRole('row', { name: /^Ada/ })).textContent).toContain(
+      'Signed in a few seconds ago',
+    );
+    expect(getByRole('row', { name: /^Alan/ }).textContent).toContain('Never signed in');
+    expect(queryByTitle('Online')).toBeNull();
+    const names = () =>
+      getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].textContent?.trim());
+    await fireEvent.click(getByRole('button', { name: 'Last Active' }));
+    expect(names()).toEqual(['Alan', 'Grace', 'Ada']);
+    await fireEvent.click(getByRole('button', { name: 'Last Active' }));
+    expect(names()).toEqual(['Ada', 'Grace', 'Alan']);
+  });
+
+  it('shows why the list was refused, and lists people once it is read again', async () => {
+    const listUsers = vi
+      .fn<DataSource['listUsers']>()
+      .mockRejectedValueOnce(new Error('This needs the Admin role.'))
+      .mockResolvedValue([person('Ada', 1)]);
+    const { findByRole, queryByRole, queryByText, rerender } = list({ listUsers });
+    expect((await findByRole('alert')).textContent).toBe('This needs the Admin role.');
+    expect(queryByText('Loading…')).toBeNull();
+    await rerender({ version: 1 });
+    expect(await findByRole('row', { name: /^Ada/ })).toBeTruthy();
+    expect(queryByRole('alert')).toBeNull();
+  });
+
+  it('says why a person was not deleted, and keeps them listed', async () => {
+    const { findByRole, getByRole, queryByRole } = list({
+      listUsers: async () => [person('Ada', 1)],
+      deleteUser: async () => {
+        throw new Error("The server doesn't delete people.");
+      },
+    });
+    await findByRole('row', { name: /^Ada/ });
+    await fireEvent.click(getByRole('button', { name: 'Delete User' }));
+    const dialog = await findByRole('alertdialog');
+    await fireEvent.input(within(dialog).getByRole('textbox'), {
+      target: { value: 'ada@example.com' },
+    });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect((await findByRole('alert')).textContent).toBe("The server doesn't delete people.");
+    expect(getByRole('row', { name: /^Ada/ })).toBeTruthy();
+    expect(queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 });

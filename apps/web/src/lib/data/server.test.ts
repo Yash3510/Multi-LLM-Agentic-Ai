@@ -6,6 +6,7 @@ import {
   serverAdminSettings,
   serverKnowledge,
   serverModels,
+  serverPeople,
   serverSession,
   sessionEvents,
 } from './server';
@@ -399,6 +400,52 @@ describe('access roles on the server', () => {
   });
 });
 
+describe('the people list on the server', () => {
+  it('lists everyone, when they joined and last signed in, with no last activity', async () => {
+    const reviewer = { ...LISTED, id: 'r', roles: ['Reviewer'] };
+    const fetch = serve(answer(200, [LISTED, reviewer, GRACE]));
+    const people = await serverPeople().listUsers();
+    expect(fetch.mock.calls[0][0]).toBe('/api/admin/users');
+    const ada = {
+      id: ADA.id,
+      name: 'Ada Lovelace',
+      email: ADA.email,
+      role: 'admin',
+      created: new Date(LISTED.created_at),
+      lastSignIn: new Date(LISTED.last_signin_at),
+    };
+    expect(people).toEqual([
+      ada,
+      { ...ada, id: 'r', role: 'user' },
+      {
+        ...ada,
+        id: GRACE.id,
+        name: GRACE.email,
+        email: GRACE.email,
+        role: 'pending',
+        lastSignIn: undefined,
+      },
+    ]);
+    for (const one of people) expect(one).not.toHaveProperty('lastActive');
+  });
+
+  it('asks nothing of the server to add, edit or delete a person, which it cannot do', async () => {
+    const fetch = serve();
+    const people = serverPeople();
+    const ravi = { name: 'Ravi', email: 'ravi@example.com', role: 'user' as const };
+    await expect(people.addUser({ ...ravi, password: 'x' })).rejects.toThrow(
+      "Adding a person isn't on the server yet.",
+    );
+    await expect(people.updateUser(ADA.id, ravi)).rejects.toThrow(
+      "Editing a person isn't on the server yet. Change their roles on Access roles.",
+    );
+    const kept = "The server doesn't delete people. To end their access, remove their roles";
+    await expect(people.deleteUser(ADA.id)).rejects.toThrow(kept);
+    await expect(people.restoreUser(ADA.id)).rejects.toThrow(kept);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('the sign-up switch on the server', () => {
   const standIn = () => ({
     getAdminSettings: vi.fn(async () => ({ JWT_EXPIRES_IN: '1h' })),
@@ -510,6 +557,7 @@ describe('a session that changed under the app', () => {
   const standIn = { getAdminSettings: async () => ({}), saveAdminSettings: async () => {} };
   const admin: Record<string, () => Promise<unknown>> = {
     'the people list': () => serverAccess().listAccess(),
+    'the People page': () => serverPeople().listUsers(),
     'a role change': () => serverAccess().setAccessRoles(ADA.id, []),
     'reading the switch': () => serverAdminSettings(standIn).getAdminSettings('authentication'),
     'saving the switch': () =>
@@ -518,6 +566,7 @@ describe('a session that changed under the app', () => {
 
   it.each([
     ['the people list', 401, 'not_authenticated'],
+    ['the People page', 403, 'forbidden'],
     ['a role change', 403, 'approval_pending'],
     ['reading the switch', 401, 'not_authenticated'],
     ['saving the switch', 403, 'forbidden'],

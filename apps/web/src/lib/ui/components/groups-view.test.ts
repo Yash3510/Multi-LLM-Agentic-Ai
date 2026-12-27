@@ -1,5 +1,6 @@
 import { fireEvent, render, waitFor, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
+import type { DataSource } from '$lib/data';
 import { createFakeSource } from '$lib/data/fake';
 import GroupList from './GroupList.svelte';
 import GroupEditor from './GroupEditor.svelte';
@@ -173,5 +174,42 @@ describe('group member CSV import (admin F86)', () => {
       target: { files: [new File(['Name,Email\nAdmin,admin@4ce.local\n'], 'm.csv')] },
     });
     await waitFor(async () => expect((await source.listGroups())[0].members).toEqual(['u-admin']));
+  });
+});
+
+describe("a group's people from a server (WP-UI-15, part 5)", () => {
+  const openUsers = async (listUsers: DataSource['listUsers']) => {
+    const source = { ...createFakeSource({ pace: 0 }), listUsers };
+    const group = await source.createGroup({
+      name: 'Team',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    const props = { open: true, source, mode: 'edit' as const, group, defaults: {} };
+    const view = render(GroupEditor, { props: { ...props, onsaved: vi.fn(), onclose: vi.fn() } });
+    await view.findByRole('dialog', { name: 'Edit User Group' });
+    await fireEvent.click(view.getByRole('button', { name: 'Users' }));
+    return view;
+  };
+
+  it('says who has never signed in', async () => {
+    const alan = { id: 'a', name: 'Alan', email: 'alan@example.com', role: 'pending' as const };
+    const view = await openUsers(async () => [{ ...alan, created: new Date() }]);
+    expect((await view.findByRole('row', { name: /Alan/ })).textContent).toContain(
+      'Never signed in',
+    );
+  });
+
+  it('shows why the list was refused, rather than that nobody was found', async () => {
+    const view = await openUsers(async () => {
+      throw new Error('This needs the Admin role.');
+    });
+    expect((await view.findByRole('alert')).textContent).toBe('This needs the Admin role.');
+    expect(view.queryByText('No users were found.')).toBeNull();
+    const input = document.querySelector('input[accept=".csv"]') as HTMLInputElement;
+    const rows = new File(['Name,Email\nAlan,alan@example.com\n'], 'm.csv');
+    await fireEvent.change(input, { target: { files: [rows] } });
+    expect((await view.findByRole('status')).textContent).toBe('This needs the Admin role.');
   });
 });

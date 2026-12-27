@@ -25,11 +25,13 @@ describe('chooseSource', () => {
   });
 
   it('lists people and their access roles from the server in a dev build', async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response('[]'));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response('[]'));
     vi.stubGlobal('fetch', fetch);
     const source = chooseSource({ production: false, demo: false });
     expect(await source.listAccess()).toEqual([]);
-    expect(fetch.mock.calls[0][0]).toBe('/api/admin/users');
+    // The stand-in people are nobody on this server.
+    expect(await source.listUsers()).toEqual([]);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/admin/users', '/api/admin/users']);
   });
 
   it("goes by the person's own access roles in a dev build, the stand-in data's checks too", async () => {
