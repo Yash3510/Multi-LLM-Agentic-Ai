@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import anyio
 import httpx
 import pytest
 from sqlalchemy import select, update
@@ -63,17 +64,19 @@ class FakeModel:
     """A llama.cpp server that serves one model, keeps every request and gives each POST the
     next scripted answer."""
 
-    def __init__(self, *answers: httpx.Response, vision: bool = True) -> None:
+    def __init__(self, *answers: httpx.Response, vision: bool = True, delay: float = 0) -> None:
         self.answers = list(answers)
+        self.delay = delay  # seconds before each answer
         self.requests: list[httpx.Request] = []
         self.lists: dict[str, object] = {
             "/v1/models": {"models": [], "data": [{"id": MODEL, "meta": {"n_ctx": 4096}}]},
             "/props": {"modalities": {"vision": vision}},
         }
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if request.method == "POST":
+            await anyio.sleep(self.delay)
             return self.answers.pop(0)
         return httpx.Response(200, json=self.lists[request.url.path])
 
@@ -88,9 +91,14 @@ def gateway(fake: FakeModel, **more: Any) -> Gateway:
     return open_gateway(settings, transport=httpx.MockTransport(fake))
 
 
-def limits(cap: int = 200) -> Limits:
+def limits(cap: int = 200, page_seconds: int = 120) -> Limits:
     return Limits(
-        max_pages=50, parse_seconds=60, scan_seconds=90, ocr_max_pages=cap, ocr_image_px=300
+        max_pages=50,
+        parse_seconds=60,
+        scan_seconds=90,
+        ocr_max_pages=cap,
+        ocr_page_seconds=page_seconds,
+        ocr_image_px=300,
     )
 
 
@@ -137,9 +145,10 @@ async def ingest(orgs: Orgs, storage: Storage, ocr: OcrSetup | None, cap: int = 
     await Worker(database, {INGEST: handler}).run_once()
 
 
-async def work(orgs: Orgs, storage: Storage, ocr: OcrSetup | None) -> None:
+async def work(orgs: Orgs, storage: Storage, ocr: OcrSetup | None, page_seconds: int = 120) -> None:
     """Every job that is due, as the worker runs them."""
-    jobs = knowledge_jobs(orgs[0], storage, NoScanner(), Reader(limits()), limits(), ocr)
+    given = limits(page_seconds=page_seconds)
+    jobs = knowledge_jobs(orgs[0], storage, NoScanner(), Reader(given), given, ocr)
     await Worker(orgs[0], jobs).run_once()
 
 
@@ -280,6 +289,69 @@ async def test_a_retried_job_asks_only_for_pages_not_yet_read(orgs: Orgs, storag
 
     assert await pages_of(orgs) == [(1, "ocr", "one"), (2, "ocr", "two")]
     assert len(fake.posts) == 5  # page 1 once, page 2 three times busy and then answered
+
+
+def refusal(status: int, message: str) -> httpx.Response:
+    return httpx.Response(status, json={"error": {"message": message}})
+
+
+@pytest.mark.parametrize(
+    ("second", "code"),
+    [
+        (refusal(500, "image input is not supported"), "ocr_refused"),
+        (refusal(500, "something broke"), "ocr_failed"),
+        (refusal(400, "the request exceeds the available context size"), "ocr_too_large"),
+        (answer("half a li", finish="length"), "ocr_cut"),
+    ],
+    ids=["refused", "failed", "too-large", "cut"],
+)
+async def test_an_error_no_retry_would_mend_fails_the_document(
+    orgs: Orgs, storage: Storage, second: httpx.Response, code: str
+) -> None:
+    await upload(orgs, storage, [None, None])
+    await work(orgs, storage, OcrSetup(gateway(FakeModel(answer("one"), second)), MODEL))
+
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code, document.ocr_model) == ("failed", code, MODEL)
+    assert document.reason and "page 2" in document.reason.lower()
+    # What was read before stays, each answered call with its entry; a cut answer isn't kept.
+    assert await pages_of(orgs) == [(1, "ocr", "one"), (2, "pending", "")]
+    assert len(await entries(orgs, "model.call")) == (2 if code == "ocr_cut" else 1)
+    [entry] = await entries(orgs, "knowledge.document.parse")
+    assert (entry.refs["reason_code"], entry.outputs_sha256) == (code, None)
+    assert {job.state for job in await rows(orgs, Job)} == {"done"}
+
+
+async def test_a_model_listed_as_blind_is_never_sent_a_page(orgs: Orgs, storage: Storage) -> None:
+    await upload(orgs, storage, [None])
+    fake = FakeModel(vision=False)
+    await work(orgs, storage, OcrSetup(gateway(fake), MODEL))
+
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code) == ("failed", "ocr_refused")
+    assert fake.posts == [] and await entries(orgs, "model.call") == []
+
+
+@pytest.mark.parametrize(
+    ("fault", "kept"),
+    [("busy", "busy"), ("server-limit", "too long"), ("page-limit", "TimeoutError")],
+)
+async def test_a_fault_that_may_pass_is_tried_again(
+    orgs: Orgs, storage: Storage, fault: str, kept: str
+) -> None:
+    await upload(orgs, storage, [None])
+    busy = [httpx.Response(503, headers={"Retry-After": "0"}) for _ in range(3)]
+    fake = FakeModel(*busy) if fault == "busy" else FakeModel(answer("late"), delay=2)
+    seconds = {"model_timeout_seconds": 1} if fault == "server-limit" else {}
+    page_seconds = 1 if fault == "page-limit" else 120
+    await work(orgs, storage, OcrSetup(gateway(fake, **seconds), MODEL), page_seconds)
+
+    [job] = [job for job in await rows(orgs, Job) if job.kind == "knowledge.ocr"]
+    assert (job.state, job.attempts) == ("queued", 1)
+    assert job.last_error and kept in job.last_error
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code) == ("parsing", None)
+    assert await entries(orgs, "model.call") == []
 
 
 @pytest.mark.parametrize("change", ["removed", "no-model"])
