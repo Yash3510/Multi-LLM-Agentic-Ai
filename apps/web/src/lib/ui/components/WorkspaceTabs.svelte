@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The workspace's tab row (workspace look §1.2): four links with their counts at 60 %. The
+  // The workspace's tab row (workspace look §1.2): three links with their counts at 60 %. The
   // current tab is ink; the others are faint and darken on hover. No pill, no underline.
   import type { WorkspaceTab } from '$lib/data';
   import { resolve } from '$app/paths';
@@ -11,7 +11,6 @@
   const TABS: { tab: WorkspaceTab; label: string }[] = [
     { tab: 'models', label: 'Models' },
     { tab: 'prompts', label: 'Prompts' },
-    { tab: 'skills', label: 'Skills' },
     { tab: 'tools', label: 'Tools' },
   ];
   const short = new Intl.NumberFormat('en', { notation: 'compact' });

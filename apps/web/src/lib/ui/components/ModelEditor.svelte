@@ -396,7 +396,7 @@
           {/if}
         </div>
         {@render picked(skills, draft.skills, (ids) => (draft.skills = ids))}
-        <p class="help tight">To select skills here, add them to the "Skills" workspace first.</p>
+        <p class="help tight">Approved skills can be selected here.</p>
       </section>
 
       <hr class="rule" />

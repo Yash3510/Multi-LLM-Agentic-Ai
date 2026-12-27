@@ -12,7 +12,6 @@ import type {
   DataSource,
   Prompt,
   PromptVersion,
-  Skill,
   Tool,
   UserSettings,
   Automation,
@@ -1528,10 +1527,8 @@ export function createFakeSource({
   // Each change is a tick later than the last, so newest-first order holds within one millisecond.
   let clock = 0;
   const stamp = () => new Date((clock = Math.max(clock + 1, Date.now())));
-  const skills: Skill[] = [];
   const toolList = tools();
   const tool = (id: string) => toolList.find((one) => one.id === id);
-  const skill = (id: string) => skills.find((one) => one.id === id);
   const versions = new Map<string, PromptVersion[]>();
   const author = () => ({ name: user?.name ?? 'Deleted User' });
   const prompt = (id: string) => prompts.find((one) => one.id === id);
@@ -2052,7 +2049,6 @@ export function createFakeSource({
       return {
         models: models.length,
         prompts: prompts.length,
-        skills: skills.length,
         tools: toolList.length,
       };
     },
@@ -2194,38 +2190,6 @@ export function createFakeSource({
     async deleteTool(id) {
       const at = toolList.findIndex((one) => one.id === id);
       if (at >= 0) toolList.splice(at, 1);
-    },
-    async listSkills() {
-      return skills.map((one) => ({ ...one }));
-    },
-    async getSkill(id) {
-      const found = skill(id);
-      return found && { ...found };
-    },
-    async createSkill({ id, name, description, instructions }) {
-      if (skill(id)) throw new Error(`A skill with the id "${id}" already exists.`);
-      const made: Skill = {
-        id,
-        name,
-        description,
-        instructions,
-        active: true,
-        updated: new Date(),
-        owner: user && { name: user.name, email: user.email },
-        writable: true,
-      };
-      skills.unshift(made);
-      return { ...made };
-    },
-    async updateSkill(id, change) {
-      Object.assign(skill(id) ?? {}, change, { updated: new Date() });
-    },
-    async setSkillActive(id, active) {
-      Object.assign(skill(id) ?? {}, { active });
-    },
-    async deleteSkill(id) {
-      const at = skills.findIndex((one) => one.id === id);
-      if (at >= 0) skills.splice(at, 1);
     },
     async saveModel(record) {
       if ([...models, ...BASE_MODELS].some((model) => model.id === record.id)) {

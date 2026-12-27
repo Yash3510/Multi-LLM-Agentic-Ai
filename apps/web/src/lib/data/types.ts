@@ -766,7 +766,7 @@ export interface Automation {
 export type AutomationDraft = Omit<Automation, 'id' | 'runs'> & { id?: string };
 
 /** The workspace tabs, in the running app's order. */
-export type WorkspaceTab = 'models' | 'prompts' | 'skills' | 'tools';
+export type WorkspaceTab = 'models' | 'prompts' | 'tools';
 
 /** A custom model in the workspace (a preset over a base model). */
 export interface WorkspaceModel {
@@ -816,15 +816,6 @@ export interface PromptVersion {
   message?: string;
   author: { name: string };
   created: Date;
-}
-
-/** A skill: named markdown instructions a model or chat can switch on (workspace F100 to F106). */
-export interface Skill extends WorkspaceItem {
-  instructions: string;
-  active: boolean;
-  updated: Date;
-  owner?: { name: string; email?: string };
-  writable: boolean;
 }
 
 /** A tool: Python code a model can call (workspace F107 to F116). */
@@ -1324,22 +1315,6 @@ export interface DataSource {
     change: { name: string; description: string; content: string },
   ): Promise<void>;
   deleteTool(id: string): Promise<void>;
-  /** Every skill the person can see, switched off ones too. */
-  listSkills(): Promise<Skill[]>;
-  getSkill(id: string): Promise<Skill | undefined>;
-  /** Creates a skill, switched on; rejects when the id is taken. */
-  createSkill(draft: {
-    id: string;
-    name: string;
-    description: string;
-    instructions: string;
-  }): Promise<Skill>;
-  updateSkill(
-    id: string,
-    change: { name: string; description: string; instructions: string },
-  ): Promise<void>;
-  setSkillActive(id: string, active: boolean): Promise<void>;
-  deleteSkill(id: string): Promise<void>;
   /** Creates a custom model; rejects when the id is taken. */
   saveModel(model: ModelRecord): Promise<WorkspaceModel>;
   getChat(id: string): Promise<Chat | undefined>;
