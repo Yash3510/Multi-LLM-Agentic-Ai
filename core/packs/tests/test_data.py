@@ -78,7 +78,13 @@ def test_a_file_of_1_mib_loads_and_one_byte_more_is_refused() -> None:
     assert "larger than 1 MiB" in refused("pack.yaml", largest + b"x")
 
 
-@pytest.mark.parametrize("path", ["pack.yaml", "rules.json"])
+@pytest.mark.parametrize("path", ["README.md", "x.JSON", "pack"])
+def test_a_file_that_is_not_yaml_or_json_is_refused(path: str) -> None:
+    # Read as YAML, a file named x.JSON would get past JSON's refusal of NaN.
+    assert "is not a .yaml, .yml or .json file" in refused(path, b'{"a": NaN}')
+
+
+@pytest.mark.parametrize("path", ["pack.yaml", "pack.yml", "rules.json"])
 def test_32_levels_load(path: str) -> None:
     assert load_data(path, b"[" * 32 + b"]" * 32)
 
