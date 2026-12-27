@@ -7,19 +7,21 @@ import importlib.util
 import json
 import uuid
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from fource.common import Settings, new_id
+from fource.common import Settings, new_id, now
 from fource.db import Database
 from fource.identity import User
 from fource.jobs import Job, Worker
 from fource.knowledge import (
     INGEST,
+    OCR,
     Classification,
     Document,
     DocumentPage,
@@ -262,3 +264,44 @@ async def test_pages_with_nothing_on_them_leave_no_text(orgs: Orgs, storage: Sto
     assert await pages_of(orgs) == [(1, "ocr", ""), (2, "ocr", "")]
     [document] = await rows(orgs, Document)
     assert (document.state, document.reason_code, document.ocr_pages) == ("failed", "no_text", 2)
+
+
+async def test_a_retried_job_asks_only_for_pages_not_yet_read(orgs: Orgs, storage: Storage) -> None:
+    await upload(orgs, storage, [None, None])
+    busy = [httpx.Response(503, headers={"Retry-After": "0"}) for _ in range(3)]
+    fake = FakeModel(answer("one"), *busy, answer("two"))
+    ocr = OcrSetup(gateway(fake), MODEL)
+    await work(orgs, storage, ocr)
+    assert await pages_of(orgs) == [(1, "ocr", "one"), (2, "pending", "")]
+
+    async with orgs[0].org_session(orgs[1]) as session:  # don't wait for the back-off
+        await session.execute(update(Job).where(Job.state == "queued").values(run_at=now()))
+    await work(orgs, storage, ocr)
+
+    assert await pages_of(orgs) == [(1, "ocr", "one"), (2, "ocr", "two")]
+    assert len(fake.posts) == 5  # page 1 once, page 2 three times busy and then answered
+
+
+@pytest.mark.parametrize("change", ["removed", "no-model"])
+async def test_a_queued_job_asks_nothing_for_a_removed_document_or_without_a_model(
+    orgs: Orgs, storage: Storage, change: str
+) -> None:
+    await upload(orgs, storage, [None])
+    fake = FakeModel()
+    ocr = OcrSetup(gateway(fake), MODEL)
+    await ingest(orgs, storage, ocr)
+    if change == "removed":
+        async with orgs[0].org_session(orgs[1]) as session:
+            await session.execute(update(Document).values(removed_at=now()))
+    await work(orgs, storage, ocr if change == "removed" else None)
+
+    assert fake.posts == []
+    [document] = await rows(orgs, Document)
+    expected = ("parsing", None) if change == "removed" else ("failed", "no_ocr_model")
+    assert (document.state, document.reason_code) == expected
+    assert {job.state for job in await rows(orgs, Job)} == {"done"}
+
+
+async def test_the_lease_outlasts_a_batch(orgs: Orgs, storage: Storage) -> None:
+    jobs = knowledge_jobs(orgs[0], storage, NoScanner(), Reader(limits()), limits())
+    assert jobs[OCR].lease == timedelta(seconds=60 + 5 * 120 + 120)
