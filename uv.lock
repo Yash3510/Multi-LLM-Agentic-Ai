@@ -556,17 +556,23 @@ version = "0.1.0"
 source = { editable = "core/packs" }
 dependencies = [
     { name = "fource-common" },
+    { name = "fource-db" },
     { name = "fource-identity" },
+    { name = "fource-ledger" },
     { name = "jsonschema" },
     { name = "pyyaml" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fource-common", editable = "core/common" },
+    { name = "fource-db", editable = "core/db" },
     { name = "fource-identity", editable = "core/identity" },
+    { name = "fource-ledger", editable = "core/ledger" },
     { name = "jsonschema", specifier = ">=4.26.0" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.4" },
 ]
 
 [[package]]
