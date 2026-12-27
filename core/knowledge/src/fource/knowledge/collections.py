@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import lock_org, org_of
 from fource.identity import Role, User
+from fource.jobs import Job, JobState
 from fource.knowledge.errors import CollectionNameTaken, CollectionNotFound
 from fource.knowledge.models import DESCRIPTION_LENGTH, NAME_LENGTH, Collection, Document
 from fource.knowledge.values import Classification, DocumentState
@@ -95,7 +96,11 @@ async def get_collection(session: AsyncSession, collection_id: uuid.UUID) -> Col
 
 def _summaries(org_id: uuid.UUID) -> Select[Collection, str, int, int, datetime | None]:
     parsed = Document.state == DocumentState.PARSED
-    reading = Document.state.in_([DocumentState.SCANNING, DocumentState.PARSING])
+    reading = and_(
+        Document.state.in_([DocumentState.SCANNING, DocumentState.PARSING]),
+        # As `effective_state` says: a job that has failed for good is reading nothing.
+        Job.state.is_distinct_from(JobState.FAILED),
+    )
     live = and_(
         Document.collection_id == Collection.id,
         Document.org_id == Collection.org_id,
@@ -111,6 +116,7 @@ def _summaries(org_id: uuid.UUID) -> Select[Collection, str, int, int, datetime 
         )
         .join(User, User.id == Collection.owner_id)
         .outerjoin(Document, live)
+        .outerjoin(Job, and_(Job.id == Document.job_id, Job.org_id == Document.org_id))
         .where(Collection.org_id == org_id)
         .group_by(Collection.id, User.display_name)
     )

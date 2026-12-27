@@ -5,7 +5,7 @@ import uuid
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +22,7 @@ from fource.storage import FileTooLarge, Storage, StoredFile
 INGEST = "knowledge.ingest"
 # What the file store takes as a name (`stored_files.name`).
 FILE_NAME_LENGTH = 255
+_EXHAUSTED = "Reading this file failed every time it was tried."
 _MIB = 1024 * 1024
 
 
@@ -39,6 +40,23 @@ class DocumentSummary:
     name: str  # its file's name
     size: int
     added_by: str  # the person's display name
+    # What a person is told, which the row can be behind on (`effective_state`).
+    state: DocumentState
+    reason_code: ReasonCode | None
+    reason: str | None
+
+
+def effective_state(
+    document: Document, job_state: str | None
+) -> tuple[DocumentState, ReasonCode | None, str | None]:
+    """The document's state, reason code and reason as they are. Nothing is called when a
+    job's attempts run out, so an unfinished document whose job has failed has failed too."""
+    state = DocumentState(document.state)
+    unfinished = state in (DocumentState.SCANNING, DocumentState.PARSING)
+    if unfinished and job_state == JobState.FAILED:
+        return DocumentState.FAILED, ReasonCode.RETRIES_EXHAUSTED, _EXHAUSTED
+    code = None if document.reason_code is None else ReasonCode(document.reason_code)
+    return state, code, document.reason
 
 
 def file_name(name: str) -> str:
@@ -140,19 +158,26 @@ async def live_document(
     )
 
 
-def _summaries(org_id: uuid.UUID) -> Select[Document, str, int, str]:
+def _summaries(org_id: uuid.UUID) -> Select[Document, str, int, str, str]:
     return (
-        select(Document, StoredFile.name, StoredFile.size, User.display_name)
+        select(Document, StoredFile.name, StoredFile.size, User.display_name, Job.state)
         .join(StoredFile, StoredFile.id == Document.file_id)
         .join(User, User.id == Document.added_by)
+        .outerjoin(Job, and_(Job.id == Document.job_id, Job.org_id == Document.org_id))
         .where(Document.org_id == org_id, Document.removed_at.is_(None))
     )
+
+
+def _summary(
+    document: Document, name: str, size: int, added_by: str, job_state: str | None
+) -> DocumentSummary:
+    return DocumentSummary(document, name, size, added_by, *effective_state(document, job_state))
 
 
 async def document_summary(session: AsyncSession, document_id: uuid.UUID) -> DocumentSummary:
     """A document that is there: what an upload has just answered with."""
     query = _summaries(org_of(session)).where(Document.id == document_id)
-    return DocumentSummary(*(await session.execute(query)).one())
+    return _summary(*(await session.execute(query)).one())
 
 
 async def list_documents(session: AsyncSession, collection_id: uuid.UUID) -> list[DocumentSummary]:
@@ -162,20 +187,19 @@ async def list_documents(session: AsyncSession, collection_id: uuid.UUID) -> lis
         .where(Document.collection_id == collection_id)
         .order_by(Document.created_at.desc(), Document.id.desc())
     )
-    return [DocumentSummary(*row) for row in rows]
+    return [_summary(*row) for row in rows]
 
 
 async def _given_up(session: AsyncSession, document: Document) -> bool:
     """Whether the document's job has failed for good. Nothing tells the row, so it is marked
     here, or the index would refuse the same content for ever."""
-    state = await session.scalar(
+    job_state = await session.scalar(
         select(Job.state).where(Job.id == document.job_id, Job.org_id == document.org_id)
     )
-    if state != JobState.FAILED:
+    state, code, reason = effective_state(document, job_state)
+    if state != DocumentState.FAILED:
         return False
-    document.state = DocumentState.FAILED
-    document.reason_code = ReasonCode.RETRIES_EXHAUSTED
-    document.reason = "Reading this file failed every time it was tried."
+    document.state, document.reason_code, document.reason = state, code, reason
     await session.flush()
     return True
 
