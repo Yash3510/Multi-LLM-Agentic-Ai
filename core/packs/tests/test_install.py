@@ -1,5 +1,6 @@
 """Installing a version stores it with its files and writes its entry, once."""
 
+import asyncio
 import shutil
 import uuid
 from collections.abc import Callable
@@ -16,6 +17,7 @@ from fource.packs import (
     Installed,
     LoadedPack,
     PackVersion,
+    PackVersionConflict,
     PackVersionFile,
     install_pack,
     load_pack,
@@ -109,3 +111,39 @@ async def test_a_person_who_installs_is_the_entrys_actor(orgs: Orgs, tmp_path: P
     installed = await install(database, first, load(tmp_path), by=user.id)
     [entry] = await entries(database, first)
     assert (installed.version.installed_by, entry.actor) == (user.id, user_actor(user.id))
+
+
+async def test_the_same_version_again_changes_nothing(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    installed = await install(database, first, load(tmp_path))
+    again = await install(database, first, load(tmp_path))
+    assert (again.change, again.version.id) == ("none", installed.version.id)
+    assert len(await rows(database, first, PackVersion)) == 1
+    assert len(await entries(database, first)) == 1
+
+
+async def test_the_same_version_with_other_content_is_refused(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path))
+    other = load(tmp_path, edit=lambda text: text.replace("Example Department", "Example Office"))
+    with pytest.raises(PackVersionConflict, match="Give the changed pack a new version"):
+        await install(database, first, other)
+    assert len(await rows(database, first, PackVersion)) == 1
+    assert len(await entries(database, first)) == 1
+
+
+async def test_installs_at_once_take_turns(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    pack = load(tmp_path)
+    both = await asyncio.gather(install(database, first, pack), install(database, first, pack))
+    assert sorted(installed.change for installed in both) == ["new", "none"]
+    assert len(await rows(database, first, PackVersion)) == 1
+    assert len(await entries(database, first)) == 1
+
+
+async def test_another_organisation_sees_nothing(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    await install(database, first, load(tmp_path))
+    assert await rows(database, second, PackVersion) == []
+    assert (await install(database, second, load(tmp_path))).change == "new"
+    assert len(await entries(database, second)) == 1
