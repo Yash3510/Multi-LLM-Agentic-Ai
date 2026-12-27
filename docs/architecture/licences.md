@@ -86,8 +86,8 @@ On 2026-12-27, on Windows 11, with ClamAV added, `just licences` checked 81 comp
 
 **Open, for R4: what two of those wheels carry.** The gate reads only a package's own metadata, so it passes both, and neither point is approved.
 
-- **lxml**, which python-docx and python-pptx need, says in its `LICENSES.txt` that its binary wheels include iconv under LGPL-2.1. The policy allows LGPL only after an ADR, as a separate process or a dynamic link, and in the Windows wheel the library is linked into lxml's own modules. The Linux wheels weren't looked at.
-- **Pillow's** wheel carries FreeType, libjpeg-turbo, libpng, libtiff and others, under licences the policy doesn't name. ADR-0049 approves Pillow under MIT-CMU alone; for pypdfium2 the same kind of licences had an approval of their own.
+- **lxml**, which python-docx and python-pptx need, says in its `LICENSES.txt` that its binary wheels include iconv under LGPL-2.1. The policy allows LGPL only after an ADR, as a separate process or a dynamic link, and in the Windows and Linux x86-64 wheels the library is linked into lxml's own `etree` and `objectify` modules, not dynamically. The macOS and ARM wheels weren't looked at.
+- **Pillow's** wheel carries FreeType, libjpeg-turbo, libpng, libtiff and others, under licences the policy doesn't name. ADR-0049 approves Pillow under MIT-CMU alone; for pypdfium2 the same kind of licences had an approval of their own. Neither of those two wheels has GPL or LGPL code in what it bundles: FriBiDi (LGPL) would be loaded from the system at run time, libimagequant (GPL) isn't built in, and the LGPL and GPL parts of XZ are its tools and scripts, while its library, liblzma, is 0BSD. The Linux wheel also carries libxcb, libXau and libzstd as files of their own, and its licence file doesn't name Zstandard.
 
 On 2026-12-27, on Windows 11, with the Office readers added, `just licences` checked 89 components and scanned 197 files with no problems, and checked the 6 bundled services.
 
