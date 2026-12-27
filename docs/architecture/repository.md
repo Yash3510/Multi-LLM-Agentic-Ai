@@ -43,7 +43,7 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | `skills/<skill-name>/` | 4CE's built-in skills | _planned_ |
 | `tests/` | tests that cross package boundaries: `integration/`, `e2e/`, `security/` | _planned_ |
 | `evals/` | the eval harness; golden data lives in each pack | _planned_ |
-| `deploy/` | `compose/`, `config/<service>/` and `third-party/<component>/` ([bundled services](services.md)); `installer/` and `systemd/` later | partly built |
+| `deploy/` | `compose/`, `config/<service>/` and `third-party/<component>/` ([bundled services](services.md)); `licences/`, the licence texts that ship with the program because a Python package's wheel leaves them out ([licences](licences.md)); `installer/` and `systemd/` later | partly built |
 | `docs/` | the knowledge base and Obsidian vault ([documentation rules](documentation.md)) | built |
 | `tools/` | repository scripts, each run through a `just` command or a git hook | built |
 
