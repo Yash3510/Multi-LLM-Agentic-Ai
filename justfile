@@ -82,6 +82,14 @@ licences:
     uv run python tools/import_scan.py build/sbom/python.cdx.json
     uv run python tools/licence_gate.py --bundle
 
+# The PyMuPDF reader, a program of its own (AGPL-3.0) outside the workspace; not part of check
+pdf-helper:
+    uv sync --locked --directory deploy/pdf-helper
+
+# The PDF helper's own tests, in its own environment
+pdf-helper-test:
+    uv run --locked --directory deploy/pdf-helper pytest
+
 # Run the server with live reload, after bringing the database up to date (SQLite by default)
 dev:
     uv run fource-server migrate
