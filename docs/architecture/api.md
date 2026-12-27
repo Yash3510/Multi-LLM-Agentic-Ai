@@ -3,7 +3,7 @@ title: API
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-25
+updated: 2026-12-27
 covers:
   - apps/server/src/fource/server/
 tags: [4ce, architecture, server, security]
@@ -113,7 +113,7 @@ A collection is a named set of documents ([knowledge](knowledge.md)). Every appr
 - **The list** (`collections`) is by name, whatever its case. `may_create` is true for every approved account.
 - **The counts** leave removed documents out: `documents` are those read, `ingesting` those still being scanned or read (not one whose job failed for good), and `last_parsed_at` is when one last was. `owner.name` is the owner's display name, empty when the account has none.
 - **The view** adds `documents` (each with `id`, `name`, `kind`, `size`, `sha256`, `state`, `reason_code`, `reason`, `scan`, `ocr_pages`, `added_at` and `added_by`), `limits` (`kinds`, the accepted extensions, and `max_bytes`) and `may_upload`, true for the owner and for an Admin. Documents are newest first, without removed ones. `state` is `scanning`, `parsing`, `parsed` or `failed`, as the [worker](knowledge.md#ingest) leaves it; with no worker running, an upload stays `scanning`. A failed document has a `reason_code` and a `reason` in words; one whose job failed for good is shown as `failed` with `retries_exhausted`.
-- **Uploading** sends the file itself as the body, not a form: a form would be read before the guard has run. The file's name goes in the query as `name` (1 to 255 printable characters, else 422 `invalid_file_name`; with no `name` at all, 422 `validation_failed`). Its extension, in any case, must be `.txt`, `.md` or `.csv`, and its first 64 KiB must be UTF-8 with no NUL, else 415 `unsupported_file_type`. The `Content-Type` sent is ignored. A file over `FOURCE_KNOWLEDGE_MAX_FILE_MB` (50) is 413 `file_too_large`, from `Content-Length` before a byte is read, or as the bytes arrive.
+- **Uploading** sends the file itself as the body, not a form: a form would be read before the guard has run. The file's name goes in the query as `name` (1 to 255 printable characters, else 422 `invalid_file_name`; with no `name` at all, 422 `validation_failed`). Its extension, in any case, must be `.txt`, `.md`, `.csv` or `.pdf`. A PDF must start with `%PDF-` and the others' first 64 KiB must be UTF-8 with no NUL, else 415 `unsupported_file_type`. The `Content-Type` sent is ignored. A file over `FOURCE_KNOWLEDGE_MAX_FILE_MB` (50) is 413 `file_too_large`, from `Content-Length` before a byte is read, or as the bytes arrive.
 - **The same content again** in a collection answers 200 with the document already there and `duplicate` true, whatever its name; the new copy is deleted. A removed or failed document doesn't count, nor does one whose job failed for good, which is then marked `failed`.
 - **An id** of another organisation's collection, or of none, is 404 `collection_not_found`; one that isn't a UUID is 422 `validation_failed`.
 
