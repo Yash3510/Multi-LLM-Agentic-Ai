@@ -32,7 +32,7 @@ def test_a_good_result_validates() -> None:
     assert [page.number for page in result.pages] == [1, 3]
     assert result.pages[0].blocks[0].bbox == (72, 72, 540, 90.5)
     ReaderResult.model_validate_json(a_result({"image": "page-1.png"}), context=RENDER)
-    ReaderResult.model_validate_json(a_result({"number": 100_000}))
+    ReaderResult.model_validate_json(a_result({"number": 100_001}))  # one past the highest cap
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_a_good_result_validates() -> None:
         [{"blocks": [BLOCK | {"bbox": [0, 0, 1]}]}],
         [{"image": "page-1.png"}],  # nothing is rendered when reading
         [{"blocks": [BLOCK | {"text": "a\x00b"}]}],  # PostgreSQL takes no NUL in text
-        [{"number": 100_001}],  # past the highest page cap
+        [{"number": 100_002}],  # further past the highest page cap than one
     ],
 )
 def test_a_result_outside_the_contract_is_refused(pages: list[dict[str, object]]) -> None:
@@ -84,9 +84,9 @@ def validator() -> Validator:
     ("page", "good"),
     [
         ({"blocks": [BLOCK, BLOCK | {"kind": "ocr", "bbox": None}]}, True),
-        ({"number": 100_000, "width": 0, "textless": True, "image": "page-1.png"}, True),
+        ({"number": 100_001, "width": 0, "textless": True, "image": "page-1.png"}, True),
         ({"number": 0}, False),
-        ({"number": 100_001}, False),
+        ({"number": 100_002}, False),
         ({"width": -1}, False),
         ({"height": "792"}, False),
         ({"textless": None}, False),
