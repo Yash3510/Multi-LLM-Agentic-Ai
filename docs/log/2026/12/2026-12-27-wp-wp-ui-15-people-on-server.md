@@ -49,6 +49,8 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 - **People, tests first** (`42f27b5f`): the same command with `server.test.ts`, `source.test.ts`, `ago.test.ts`, `people-view.test.ts`, `groups-view.test.ts` and `people-page.test.ts`: 12 failed, 92 passed, with 8 unhandled refusals. With the code (`f9779a9e`): 138 files, 976 passed.
 - **Against a real server:** `npx playwright test people-server approve waiting verify-signed-out --project=server`: 5 passed (33.7s). Then the long email, without its fix: 1 failed (the email ended at 629.7 px, its column at 487.4), 2 passed; with it (`135fa322`): 3 passed (36.8s).
 - svelte-check 0 errors, 0 warnings, and ESLint and Prettier clean on the changed files, at each step.
+- **The first full check** (`a0d371c2`): 17 of 18 recipes, with 1 of 138 browser tests failed. `sign-up.spec.ts` signs up a Katherine Johnson on the same server, the seeded Skill Approver had that name too, and the tests find a person by name. `npx playwright test sign-up people-server --project=server --workers=2`: 1 failed, 3 passed; with the account renamed (`bd09ab88`), 4 passed. The long-email test still fails without its fix (631.4 px, the column at 486.8).
+- **The whole branch** (`bd09ab88`; only this entry and one sentence of the frontend page changed after it): all 18 recipes exit 0. pytest 1,420 passed, 125 deselected; 138 files, 976 unit tests; the web tools' 21; 138 browser tests, and the `server` project's 13 again one and two at a time, as the CI machines run them. `gitleaks` isn't installed here, so `just secrets` first runs in CI.
 
 **By hand, in Chromium,** on a real server with a new database and seven made-up accounts:
 
@@ -79,5 +81,6 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 - **The console warns** "Loading /api/auth/session using `window.fetch`" when Skills, Approvals or Pack Studio load in a dev build, because the stand-in data's calls take no `fetch`. It goes when those screens move to the server.
 - **On stand-in data anyone may release an ordinary run:** only a higher role is checked. It was so before this branch, and the server must check it.
 - **Before the first real answer shows,** an answer's markdown must stop loading images from another host. It is on the web's part of [the list](../../../architecture/frontend.md#to-settle).
+- **Two people with one name look the same in the Access roles tab's dialogs** ("Access roles for …", "Lock …?"): only the row behind them shows the email. Found by the clash above, not changed here.
 - **Found, not changed here:** the ledger page is 94 px wider than a tablet, and a CSV import that ends in an empty line counts it as a bad row.
 - The [open questions on the routes](../../../architecture/frontend.md#to-settle), who may ask first among them, are for R1 and the owner.
