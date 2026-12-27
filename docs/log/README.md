@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-28 | [Pack system: reading a pack's YAML and JSON strictly](2026/12/2026-12-28-wp-wp-pk-02-data.md) | WP-PK-02 |
 | 2026-12-28 | [Knowledge: the second PDF reader, a program of its own](2026/12/2026-12-28-wp-wp-kn-01-pdf-helper.md) | WP-KN-01 |
 | 2026-12-28 | [Knowledge: retrying and removing a document](2026/12/2026-12-28-wp-wp-kn-01-retry-remove.md) | WP-KN-01 |
 | 2026-12-28 | [Knowledge: reading pages with no text](2026/12/2026-12-28-wp-wp-kn-01-ocr.md) | WP-KN-01 |
