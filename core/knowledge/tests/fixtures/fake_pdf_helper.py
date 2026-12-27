@@ -32,5 +32,14 @@ if does in ("good", "image", "too-long", "answer-then-crash"):
         pages[0]["image"] = "page-1.png"
     result = {"reader": "fake", "version": "1", "pages": pages}
     answer.write_text(json.dumps(result), encoding="utf-8")
+if does in ("escape", "missing", "not-png", "other-page"):  # answers to a render request
+    number = 2 if does == "other-page" else 1
+    image = "../x.png" if does == "escape" else "page.png"
+    if does in ("not-png", "other-page"):
+        data = b"GIF89a" if does == "not-png" else b"\x89PNG\r\n\x1a\n"
+        (answer.parent / image).write_bytes(data)
+    pages = [PAGE | {"number": number, "image": image}]
+    result = {"reader": "fake", "version": "1", "pages": pages}
+    answer.write_text(json.dumps(result), encoding="utf-8")
 if does.endswith("crash"):
     sys.exit(1)

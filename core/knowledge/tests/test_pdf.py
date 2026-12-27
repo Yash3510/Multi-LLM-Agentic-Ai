@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 from jsonschema.protocols import Validator
+from pydantic import ValidationError
 
 from fource.common import Settings
 from fource.knowledge import (
@@ -23,9 +24,11 @@ from fource.knowledge import (
     Read,
     Reader,
     ReasonCode,
+    Rendered,
     pdf_backends,
     run_child,
 )
+from fource.knowledge.contract import RenderRequest
 from fource.knowledge.parsers.pdf_pdfium import read_pdf
 
 pytestmark = pytest.mark.anyio
@@ -44,6 +47,11 @@ SCHEMA = json.loads(files("fource.knowledge").joinpath("pdf-pages.schema.json").
 def requests() -> Validator:
     """What a reading program may be sent when reading."""
     return Draft202012Validator(SCHEMA | {"$ref": "#/$defs/readRequest"})
+
+
+def renders() -> Validator:
+    """What a reading program may be sent when rendering."""
+    return Draft202012Validator(SCHEMA | {"$ref": "#/$defs/renderRequest"})
 
 
 def answers() -> Validator:
@@ -104,6 +112,53 @@ async def test_bytes_that_are_not_a_pdf_are_unreadable(tmp_path: Path) -> None:
     path.write_bytes(b"%PDF-1.7\nnot really")
     outcome = await Reader(LIMITS).read(path, "pdf", tmp_path)
     assert outcome == Failed(ReasonCode.UNREADABLE, "The file couldn't be read as a PDF.")
+
+
+SMALL = Limits(max_pages=3, parse_seconds=60, scan_seconds=90, ocr_image_px=300)
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    return int.from_bytes(data[16:20]), int.from_bytes(data[20:24])
+
+
+@pytest.mark.parametrize("rotate", [0, 90])
+async def test_pages_asked_for_are_rendered_within_the_size(tmp_path: Path, rotate: int) -> None:
+    path = tmp_path / "scan.pdf"
+    make_pdf(path, [None] * 3, rotate=rotate)
+    outcome = await Reader(SMALL).render(path, [1, 3], tmp_path)
+    assert isinstance(outcome, Rendered), outcome
+    assert list(outcome.images) == [1, 3]
+    for image in outcome.images.values():
+        assert image.parent == tmp_path
+        width, height = png_size(image)
+        assert max(width, height) == 300 and (width > height) == (rotate == 90)
+
+
+@pytest.mark.parametrize("does", ["escape", "missing", "not-png", "other-page"])
+async def test_a_picture_that_is_not_what_was_asked_is_refused(tmp_path: Path, does: str) -> None:
+    path = tmp_path / "scan.pdf"
+    make_pdf(path, [None])
+    out = tmp_path / "out"
+    out.mkdir()
+    (tmp_path / "x.png").write_bytes(b"\x89PNG\r\n\x1a\n")  # what "../x.png" would reach
+    outcome = await Reader(SMALL, [stand_in(does)]).render(path, [1], out)
+    assert isinstance(outcome, Failed) and outcome.code == ReasonCode.UNREADABLE, outcome
+
+
+@pytest.mark.parametrize("count", [0, 1, 5, 6])
+def test_one_to_five_pages_are_rendered_at_a_time(count: int) -> None:
+    pages = list(range(1, count + 1))
+    sent: dict[str, Any] = {"mode": "render", "kind": "pdf", "file": "f", "out": "o"}
+    sent |= {"pages": pages, "max_side_px": 300, "seconds": 1}
+    refused = bool(list(renders().iter_errors(sent)))
+    assert refused == (count in (0, 6))
+    if refused:
+        with pytest.raises(ValidationError):
+            RenderRequest.model_validate(sent)
+    else:
+        assert RenderRequest.model_validate(sent).pages == pages
 
 
 def stand_in(does: str) -> PdfBackend:
