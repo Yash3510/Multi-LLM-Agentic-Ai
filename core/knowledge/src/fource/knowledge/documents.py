@@ -173,6 +173,24 @@ async def _queue_ingest(session: AsyncSession, document: Document, actor: uuid.U
     await session.flush()
 
 
+async def get_document(
+    session: AsyncSession, collection_id: uuid.UUID, document_id: uuid.UUID
+) -> Document:
+    """A collection's document, unless it was removed. A route asks this before it acts, so
+    an id is only reached through the collection whose guard has passed."""
+    document = await session.scalar(
+        select(Document).where(
+            Document.id == document_id,
+            Document.org_id == org_of(session),
+            Document.collection_id == collection_id,
+            Document.removed_at.is_(None),
+        )
+    )
+    if document is None:
+        raise DocumentNotFound("There is no such document.")
+    return document
+
+
 async def retry_document(
     session: AsyncSession, document_id: uuid.UUID, *, actor: uuid.UUID
 ) -> Document:
