@@ -1,6 +1,6 @@
 # fource-knowledge
 
-Collections of documents and what reading them leaves behind (master plan §7.5, §7.7): collections, their documents and the documents' pages. Collections can be made, listed and viewed, and text files uploaded to them; a clamd client is here, and ingest, parsing and OCR are built into this package one step at a time.
+Collections of documents and what reading them leaves behind (master plan §7.5, §7.7): collections, their documents and the documents' pages. Collections can be made, listed and viewed, and text files uploaded to them; a clamd client and the reading of text files are here, and ingest, the other kinds and OCR are built into this package one step at a time.
 
 **Owner:** R1 · **Page:** [knowledge](../../docs/architecture/knowledge.md)
 
@@ -17,6 +17,9 @@ Collections of documents and what reading them leaves behind (master plan §7.5,
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |
 | `open_scanner(settings)`, `Scanner`, `ClamdScanner`, `NoScanner`, `Scan` | The [malware scanner](../../docs/architecture/knowledge.md#malware-scanning): `scan(path)` and `ping()` |
 | `ScanLimit`, `ScannerUnavailable` | A file that can't be scanned whole; no verdict |
+| `Reader(limits)`, `Limits.from_settings`, `Read`, `Failed` | [Reads](../../docs/architecture/knowledge.md#reading-a-document) one file in a child process: its pages, or why not |
+| `ReaderResult`, `Page`, `Block` | What reading gives |
+| `run_child(argv, request, out=, seconds=)`, `ChildOutcome`, `Finished`, `ChildUnreadable`, `Crashed`, `TimedOut` | One reading child under a deadline |
 | `may_manage(collection, user_id, roles)` | True for the collection's owner and for an Admin |
 | `collection_name`, `collection_description` | The rules for both, raising `ValueError` |
 | `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType` | The errors, each with its code and status |

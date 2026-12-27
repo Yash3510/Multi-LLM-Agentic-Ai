@@ -11,7 +11,7 @@ tags: [4ce, architecture, knowledge, storage]
 
 # Knowledge
 
-How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, and text files can be uploaded to one. The [malware scanner's client](#malware-scanning) is built and health reports it, but nothing scans or reads an upload yet.
+How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, and text files can be uploaded to one. The [malware scanner's client](#malware-scanning) and the [reading of text files](#reading-a-document) are built, and health reports the scanner, but nothing scans or reads an upload yet.
 
 ## Public interface
 
@@ -29,6 +29,9 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `ScanLimit`, `ScannerUnavailable` | The errors for a file that can't be scanned whole (`scan_limit`, 422) and for no verdict (`scanner_unavailable`, 503). Neither message holds what was found |
 | `collection_name`, `collection_description` | The rules for both, giving the text as it is kept or `ValueError` |
 | `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType` | The [errors](api.md#errors) a caller can act on |
+| `Reader`, `Limits`, `Read`, `Failed` | [Reading a document](#reading-a-document): what one file holds, or the reason code and words for why it can't be read |
+| `ReaderResult`, `Page`, `Block` | What reading gives |
+| `run_child`, `ChildOutcome`, `Finished`, `ChildUnreadable`, `Crashed`, `TimedOut` | One reading child under a deadline, and how it ended |
 | `Classification` | `PUBLIC`, `INTERNAL`, `CONFIDENTIAL`, `RESTRICTED`, lowest first (master plan §7.5) |
 | `DocumentState` | `scanning`, `parsing`, `parsed`, `failed` |
 | `ReasonCode` | Why a document failed: `unreadable`, `timeout`, `page_limit`, `no_text`, `refused`, `scan_limit`, `no_ocr_model`, `ocr_refused`, `ocr_failed`, `ocr_too_large`, `ocr_cut`, `ocr_limit`, `retries_exhausted` |
@@ -72,6 +75,23 @@ A file that can't be opened is no answer of clamd's: `scan` raises the `OSError`
 
 `just services` also starts a clamd, on `127.0.0.1:3310` ([bundled services](services.md#clamav); not yet run), which the default settings reach. Its limits are in [`clamd.conf`](../../deploy/config/clamav/clamd.conf): it takes up to 100 MiB, and a file it can't scan whole, because it unpacks past a limit or takes over 60 s, is one `scan` raises `ScanLimit` for. With no clamd at `FOURCE_CLAMAV_HOST` and `FOURCE_CLAMAV_PORT`, health reports the scanner `unavailable` ([API](api.md#endpoints)).
 
+## Reading a document
+
+`Reader.read(path, kind, out)` reads one file in a child process, `python -I -m fource.knowledge.reader`, because the file is untrusted, a parser can crash or never return, and a thread can't be stopped ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)). One JSON request goes in on stdin, and the child leaves `result.json` in `out`, an empty folder of the caller's.
+
+- **Pages of blocks.** A block is a paragraph, a heading, a row or OCR text, with its box on the page where there are pages. The result names the reader and its version.
+- **Text files** are one page with no size. `.txt` is its paragraphs; `.md` too, with `#` headings as heading blocks outside fenced code; each `.csv` row with something in it is a block, its cells apart by tabs. The whole file must be UTF-8 with no NUL, not only the head the upload looked at.
+- **Limits:** `FOURCE_KNOWLEDGE_PARSE_SECONDS` (600) for the whole read, `FOURCE_KNOWLEDGE_MAX_PAGES` (2000), and 256 MiB for the answer. On Linux the child also limits itself to 2 GiB of address space and that many seconds of CPU before it opens the file.
+- **A child past its time is killed,** on POSIX with every process it started; on Windows only the child itself, which is good enough for development.
+- **The answer is checked** against the contract (`contract.py`): page numbers rising, sizes not negative, and no image except when rendering, then a bare file name. The child's output is discarded, since it can quote the document.
+
+| The child | `Reader.read` gives |
+| --- | --- |
+| answers | `Read`, or `Failed` with `page_limit` |
+| says it can't read the file (exit 3) | `Failed` with `unreadable` and its reason |
+| dies, leaves no answer or one outside the contract | `Failed` with `unreadable` |
+| runs past the deadline | `Failed` with `timeout` |
+
 ## Tables
 
 All three belong to one organisation and are under its [row-level security](database.md#row-level-security) (migration `0011`). Sessions, [organisation scoping](database.md#organisation-sessions) and commits are the caller's.
@@ -89,7 +109,7 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-Nothing scans or reads an uploaded document: there is no ingest handler, no reading or parsing, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+Nothing scans or reads an uploaded document: there is no ingest handler, no PDF or Office reader, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
@@ -97,4 +117,4 @@ Nothing scans or reads an uploaded document: there is no ingest handler, no read
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract, and reading text files in real child processes, with a child that runs past its deadline), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate).
