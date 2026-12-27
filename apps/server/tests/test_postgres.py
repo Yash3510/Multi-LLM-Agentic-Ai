@@ -1438,23 +1438,24 @@ async def test_the_app_role_cannot_reach_another_organisations_packs(
         "INSERT INTO pack_versions (id, org_id, created_at, pack_id, version, sha256, kind,"
         " risk_tier, manifest, signatures, rule_packs, file_count, size_bytes, active) VALUES"
         " (:id, :org, now(), 'example-department', :version, :sha, 'cross', 1, '{}', '{}',"
-        " '[]', 1, 1, true)"
+        " '[]', 1, 1, :active)"
     )
     file = text(
         "INSERT INTO pack_files (id, org_id, created_at, version_id, path, size, sha256,"
         " content) VALUES (:id, :org, now(), :of, 'pack.yaml', 1, :sha, :content)"
     )
-    theirs = {"org": orgs[1], "version": "0.1.0", "sha": "0" * 64, "content": b"x"}
+    theirs = {"org": orgs[1], "version": "0.1.0", "active": True, "sha": "0" * 64, "content": b"x"}
     with connect(postgres[1]) as connection:
         set_org(connection, orgs[1])
         version_id = new_id()
         connection.execute(version, theirs | {"id": version_id})
         connection.execute(file, theirs | {"id": new_id(), "of": version_id})
+        connection.execute(version, theirs | {"id": new_id(), "version": "0.2.0", "active": False})
         connection.commit()
 
         set_org(connection, orgs[1])
         with pytest.raises(DBAPIError, match="pack_versions_one_active"):
-            connection.execute(version, theirs | {"id": new_id(), "version": "0.2.0"})
+            connection.execute(version, theirs | {"id": new_id(), "version": "0.3.0"})
         connection.rollback()
         for statement in (
             "DELETE FROM pack_versions",
