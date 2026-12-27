@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "What a PDF reading program is sent and answers",
+  "description": "A program reads one request on stdin. It writes result.json in the request's `out` folder and exits 0, or writes `unreadable` there and exits 3; any other exit is a crash. This schema is an answer's; the requests and `unreadable` are under $defs. Page numbers rise, each given once; at most max_pages + 1 pages are needed, which says there are too many. A bbox is [left, top, right, bottom] in points from the top left of the page as shown. An image is given only when rendering.",
+  "$ref": "#/$defs/result",
+  "$defs": {
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reader", "version", "pages"],
+      "properties": {
+        "reader": { "$ref": "#/$defs/name" },
+        "version": { "$ref": "#/$defs/name" },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/page" } }
+      }
+    },
+    "name": { "type": "string", "maxLength": 64, "pattern": "^[^\\u0000]*$" },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "width", "height", "blocks", "textless", "image"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1, "maximum": 100000 },
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 },
+        "blocks": { "type": "array", "items": { "$ref": "#/$defs/block" } },
+        "textless": { "type": "boolean" },
+        "image": {
+          "description": "A PNG's bare file name inside `out`",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"
+        }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "text", "bbox"],
+      "properties": {
+        "kind": { "enum": ["text", "heading", "row", "ocr"] },
+        "text": { "type": "string", "pattern": "^[^\\u0000]*$" },
+        "bbox": {
+          "type": ["array", "null"],
+          "items": { "type": "number" },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "unreadable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unreadable"],
+      "properties": {
+        "unreadable": { "description": "Why, never quoting the file", "type": "string" }
+      }
+    },
+    "readRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "kind", "file", "out", "max_pages", "seconds"],
+      "properties": {
+        "mode": { "const": "read" },
+        "kind": { "const": "pdf" },
+        "file": { "type": "string" },
+        "out": { "type": "string" },
+        "max_pages": { "type": "integer" },
+        "seconds": { "description": "For the program's own CPU limit", "type": "integer" }
+      }
+    },
+    "renderRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "kind", "file", "out", "pages", "max_side_px", "seconds"],
+      "properties": {
+        "mode": { "const": "render" },
+        "kind": { "const": "pdf" },
+        "file": { "type": "string" },
+        "out": { "type": "string" },
+        "pages": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 },
+          "minItems": 1,
+          "maxItems": 5
+        },
+        "max_side_px": { "type": "integer", "minimum": 1 },
+        "seconds": { "type": "integer" }
+      }
+    }
+  }
+}
