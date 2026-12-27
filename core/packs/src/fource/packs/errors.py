@@ -30,3 +30,10 @@ class PackVersionConflict(FourceError):
 
     code = "pack_version_conflict"
     status = 409
+
+
+class PackSignatureConflict(FourceError):
+    """A signature block other than the one an installed version already has."""
+
+    code = "pack_signature_conflict"
+    status = 409

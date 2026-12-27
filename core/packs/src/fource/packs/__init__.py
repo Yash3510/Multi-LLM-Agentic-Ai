@@ -5,7 +5,12 @@ namespaced ids, versions and their ranges, the tables of installed versions and
 installing into them."""
 
 from fource.packs.data import MAX_DATA_BYTES, load_data
-from fource.packs.errors import PackInvalid, PackUnreadable, PackVersionConflict
+from fource.packs.errors import (
+    PackInvalid,
+    PackSignatureConflict,
+    PackUnreadable,
+    PackVersionConflict,
+)
 from fource.packs.hashing import pack_sha256
 from fource.packs.ids import qualified
 from fource.packs.install import Installed, install_pack
@@ -23,6 +28,7 @@ __all__ = [
     "LoadedPack",
     "PackFile",
     "PackInvalid",
+    "PackSignatureConflict",
     "PackUnreadable",
     "PackVersion",
     "PackVersionConflict",

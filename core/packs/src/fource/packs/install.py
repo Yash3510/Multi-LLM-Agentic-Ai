@@ -1,5 +1,6 @@
 """Installs a pack version in an organisation: its row, its files and its ledger entry, all in
-the caller's transaction. A version's content is never replaced."""
+the caller's transaction. A version's content is never replaced; a later copy may only add
+signatures."""
 
 import uuid
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import lock_org
 from fource.ledger import SYSTEM, Entry, EntryType, append, user_actor
-from fource.packs.errors import PackVersionConflict
+from fource.packs.errors import PackSignatureConflict, PackVersionConflict
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.validate import LoadedPack
 
@@ -21,15 +22,18 @@ class Installed:
 
     version: PackVersion
     change: Literal["new", "signatures", "none"]
+    # For "signatures", who signed the blocks that were added: author, approver or both.
+    added: tuple[str, ...] = ()
 
 
 async def install_pack(
     session: AsyncSession, pack: LoadedPack, *, by: uuid.UUID | None
 ) -> Installed:
     """Installs `pack` in the session's organisation, by the user `by`, or by the server's
-    operator when there is none. The same content again changes nothing; other content under an
-    installed version is `PackVersionConflict`. Call it first in its session: it takes the
-    organisation's lock, so that installs at once take turns."""
+    operator when there is none. The same content again changes nothing, or adds the signatures
+    the installed version lacks; a block other than the installed one is `PackSignatureConflict`,
+    and other content under an installed version is `PackVersionConflict`. Call it first in its
+    session: it takes the organisation's lock, so that installs at once take turns."""
     await lock_org(session)
     pack_id = cast("str", pack.manifest["id"])
     version = cast("str", pack.manifest["version"])
@@ -43,7 +47,26 @@ async def install_pack(
             f"{pack_id} {version} is already installed with other content. "
             "Give the changed pack a new version."
         )
-    return Installed(stored, "none")
+    signatures = cast("dict[str, object]", pack.manifest.get("signatures", {}))
+    added = await _add_signatures(session, stored, signatures, by)
+    return Installed(stored, "signatures" if added else "none", added)
+
+
+async def _add_signatures(
+    session: AsyncSession, row: PackVersion, offered: dict[str, object], by: uuid.UUID | None
+) -> tuple[str, ...]:
+    """Adds the blocks `row` lacks, with an entry, and returns their roles. A block it has is
+    never changed, and one the offered copy lacks stays."""
+    for role, block in offered.items():
+        if row.signatures.get(role, block) != block:
+            raise PackSignatureConflict(
+                f"{row.pack_id} {row.version} is already installed with another {role}'s signature."
+            )
+    added = tuple(role for role in offered if role not in row.signatures)
+    if added:
+        row.signatures = {**row.signatures, **offered}
+        await _record(session, row, by)
+    return added
 
 
 async def _insert(session: AsyncSession, pack: LoadedPack, by: uuid.UUID | None) -> PackVersion:
