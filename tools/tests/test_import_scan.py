@@ -31,6 +31,14 @@ def test_pymupdf_may_be_imported_nowhere_in_the_workspace() -> None:
     assert len(problems) == 1 and "may not import" in problems[0]
 
 
+def test_a_package_whose_licence_the_sbom_does_not_give_fails_closed() -> None:
+    # PyMuPDF's metadata names no SPDX id and no licence classifier: its SBOM entry has none.
+    path = "core/knowledge/src/fource/knowledge/parsers/pdf.py"
+    licences = LICENCES | {"pymupdf": ""}
+    problems = import_scan.check_imports({path: "import fitz\n"}, DISTS, licences)
+    assert problems == [f"{path}: imports fitz from PyMuPDF, whose licence the SBOM doesn't give"]
+
+
 def test_unknown_imports_fail_closed() -> None:
     problems = scan({"core/x/src/fource/x/a.py": "import mystery\n"})
     assert problems and "no installed package" in problems[0]
