@@ -67,6 +67,9 @@ async def test_each_line_comes_with_its_place_and_an_empty_page_is_textless(
     assert box is not None and box[0] == pytest.approx(72, abs=2)
     assert box[1] == pytest.approx(83, abs=2) and box[3] == pytest.approx(92, abs=3)
     assert (empty.number, empty.textless, empty.blocks) == (2, True, [])
+    # What the child really wrote, held to the schema a reader written apart from 4CE is.
+    answer = json.loads((tmp_path / "result.json").read_text("utf-8"))
+    assert not list(Draft202012Validator(SCHEMA).iter_errors(answer))
 
 
 async def test_a_turned_page_is_boxed_as_it_is_shown(tmp_path: Path) -> None:
