@@ -3,6 +3,7 @@ writes is believed until it fits the contract, and its output is thrown away unr
 can quote the document."""
 
 import json
+import math
 import os
 import signal
 import subprocess
@@ -30,6 +31,27 @@ from fource.knowledge.values import ReasonCode
 RESULT_BYTES = 256 * 1024 * 1024
 WHY_CHARS = 500  # of a child's reason: documents.reason holds 1,000
 _READER = (sys.executable, "-I", "-m", "fource.knowledge.reader")
+
+
+@dataclass(frozen=True)
+class PdfBackend:
+    """A program that reads PDFs: what it is chosen by, and how it is started."""
+
+    name: str
+    argv: tuple[str, ...]
+
+
+PDFIUM = PdfBackend("pypdfium2", _READER)
+
+
+def pdf_backends(settings: Settings) -> tuple[PdfBackend, ...]:
+    """The chosen PDF reader, then the other where it is set up, as its fallback."""
+    readers = {PDFIUM.name: PDFIUM}
+    if settings.knowledge_pdf_helper is not None:
+        helper = (str(settings.knowledge_pdf_helper),)
+        readers["pymupdf"] = PdfBackend("pymupdf", helper)
+    chosen = readers.pop(settings.knowledge_pdf_reader)
+    return (chosen, *readers.values())
 
 
 @dataclass(frozen=True)
@@ -77,6 +99,8 @@ def _run(
     seconds: float,
     max_result_bytes: int,
 ) -> ChildOutcome:
+    answer = out / RESULT_FILE
+    answer.unlink(missing_ok=True)  # an earlier reader's answer is not this one's
     process = subprocess.Popen(
         argv,
         stdin=subprocess.PIPE,
@@ -92,7 +116,6 @@ def _run(
         if process.returncode is None:
             _kill(process)
 
-    answer = out / RESULT_FILE
     if process.returncode not in (0, UNREADABLE_EXIT) or not answer.is_file():
         return Crashed()
     if answer.stat().st_size > max_result_bytes:
@@ -143,23 +166,37 @@ class Failed:
 
 
 class Reader:
-    """Reads one file in a child process."""
+    """Reads one file in a child process. A PDF one reader fails on is given to the next."""
 
-    def __init__(self, limits: Limits) -> None:
+    def __init__(self, limits: Limits, pdf: Sequence[PdfBackend] = (PDFIUM,)) -> None:
         self._limits = limits
+        self._pdf = tuple(pdf)
 
     async def read(self, path: Path, kind: Kind, out: Path) -> Read | Failed:
         """`out` is an empty folder of the caller's, for the child's answer."""
         seconds, max_pages = self._limits.parse_seconds, self._limits.max_pages
-        request = ReadRequest(
-            mode="read",
-            kind=kind,
-            file=str(path),
-            out=str(out),
-            max_pages=max_pages,
-            seconds=seconds,
-        )
-        match await run_child(_READER, request.model_dump(), out=out, seconds=seconds):
+        deadline = anyio.current_time() + seconds  # one for every reader tried
+
+        async def attempt(argv: tuple[str, ...]) -> ChildOutcome:
+            left = deadline - anyio.current_time()
+            request = ReadRequest(
+                mode="read",
+                kind=kind,
+                file=str(path),
+                out=str(out),
+                max_pages=max_pages,
+                seconds=max(1, math.ceil(left)),
+            )
+            return await run_child(argv, request.model_dump(), out=out, seconds=left)
+
+        first, *others = [each.argv for each in self._pdf] if kind == "pdf" else [_READER]
+        outcome = await attempt(first)
+        for argv in others:
+            # A limit reached is not tried again: a hostile file would take the time twice.
+            if isinstance(outcome, Finished | TimedOut):
+                break
+            outcome = await attempt(argv)
+        match outcome:
             case Finished(result) if len(result.pages) > max_pages:
                 return Failed(ReasonCode.PAGE_LIMIT, f"The file has more than {max_pages} pages.")
             case Finished(result):

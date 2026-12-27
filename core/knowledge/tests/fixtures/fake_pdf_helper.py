@@ -5,7 +5,13 @@ import sys
 import time
 from pathlib import Path
 
-PAGE = {"width": 612, "height": 792, "blocks": [], "textless": True, "image": None}
+PAGE: dict[str, object] = {
+    "width": 612,
+    "height": 792,
+    "blocks": [],
+    "textless": True,
+    "image": None,
+}
 
 does = sys.argv[1]
 request = json.load(sys.stdin)

@@ -17,7 +17,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from fource.common import Settings
 from fource.db import Database, table_missing
 from fource.jobs import Handler, Job, Recurring, Worker
-from fource.knowledge import Document, Limits, Reader, knowledge_jobs, open_scanner
+from fource.knowledge import Document, Limits, Reader, knowledge_jobs, open_scanner, pdf_backends
 from fource.ledger import UnusableKey, load_private_key
 from fource.server.ledger_commands import key_file
 from fource.server.main import UnsafeDatabaseRole, check_database_role
@@ -80,7 +80,8 @@ async def run_worker(settings: Settings, *, once: bool) -> int:
         handlers[ERASE] = erase_handler(storage)
         limits = Limits.from_settings(settings)
         scanner = open_scanner(settings)
-        handlers.update(knowledge_jobs(database, storage, scanner, Reader(limits), limits))
+        reader = Reader(limits, pdf_backends(settings))
+        handlers.update(knowledge_jobs(database, storage, scanner, reader, limits))
         await check_database_role(database)
         worker = Worker(database, handlers, recurring=recurring)
         # A pass swallows its errors (the worker logs them and carries on), so look at what it

@@ -42,15 +42,18 @@ from fource.knowledge.kinds import (
 )
 from fource.knowledge.models import Collection, Document, DocumentPage
 from fource.knowledge.runner import (
+    PDFIUM,
     ChildOutcome,
     ChildUnreadable,
     Crashed,
     Failed,
     Finished,
     Limits,
+    PdfBackend,
     Read,
     Reader,
     TimedOut,
+    pdf_backends,
     run_child,
 )
 from fource.knowledge.scanner import ClamdScanner, NoScanner, Scan, Scanner, open_scanner
@@ -66,6 +69,7 @@ __all__ = [
     "FILE_NAME_LENGTH",
     "INGEST",
     "KINDS",
+    "PDFIUM",
     "SNIFF_BYTES",
     "Added",
     "Block",
@@ -92,6 +96,7 @@ __all__ = [
     "NotCollectionOwner",
     "Page",
     "PageSource",
+    "PdfBackend",
     "Read",
     "Reader",
     "ReaderResult",
@@ -120,5 +125,6 @@ __all__ = [
     "list_documents",
     "may_manage",
     "open_scanner",
+    "pdf_backends",
     "run_child",
 ]
