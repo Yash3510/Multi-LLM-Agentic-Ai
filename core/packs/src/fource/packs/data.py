@@ -64,7 +64,7 @@ def load_data(path: str, data: bytes) -> object:
 
 def _check(path: str, result: object) -> None:
     """Refuses nesting over `MAX_DEPTH` and a lone surrogate in any key or value, which the
-    pack's hash couldn't encode. A list is walked, not the stack."""
+    pack's hash couldn't encode. It keeps its own list, so depth can't overflow the stack."""
     left: list[tuple[object, int]] = [(result, 1)]
     while left:
         item, level = left.pop()
