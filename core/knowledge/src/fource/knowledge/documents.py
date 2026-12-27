@@ -5,16 +5,23 @@ import uuid
 from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
 
-from sqlalchemy import Select, and_, select
+from sqlalchemy import Select, and_, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.db import org_of
 from fource.identity import User
 from fource.jobs import Job, JobState, enqueue
-from fource.knowledge.errors import CollectionNotFound, InvalidFileName
+from fource.knowledge.errors import (
+    CollectionNotFound,
+    DocumentNotFailed,
+    DocumentNotFound,
+    DocumentRefused,
+    DuplicateDocument,
+    InvalidFileName,
+)
 from fource.knowledge.kinds import KINDS, Kind
-from fource.knowledge.models import Collection, Document
+from fource.knowledge.models import Collection, Document, DocumentPage
 from fource.knowledge.values import DocumentState, ReasonCode
 from fource.ledger import EntryType, append, user_actor
 from fource.storage import FileTooLarge, Storage, StoredFile
@@ -24,6 +31,23 @@ INGEST = "knowledge.ingest"
 FILE_NAME_LENGTH = 255
 _EXHAUSTED = "Reading this file failed every time it was tried."
 _MIB = 1024 * 1024
+# What reading a document leaves in its row, all of it empty again for a retry.
+_UNREAD = dict.fromkeys(
+    (
+        "reason_code",
+        "reason",
+        "scan",
+        "scanner_version",
+        "scan_signature",
+        "reader",
+        "reader_version",
+        "page_count",
+        "ocr_pages",
+        "ocr_model",
+        "text_sha256",
+        "parsed_at",
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -130,17 +154,76 @@ async def add_document(
             if held is None:  # some other constraint
                 raise
         else:
-            document.job_id = await enqueue(
-                session,
-                INGEST,
-                {"document": str(document.id), "actor": str(actor)},
-                key=f"{INGEST}:{document.id}",
-            )
-            await session.flush()
+            await _queue_ingest(session, document, actor)
             return Added(document, duplicate=False)
     await storage.delete(session, stored.id, actor=user_actor(actor))
     await _record(session, held, file=stored.id, outcome="duplicate", actor=actor)
     return Added(held, duplicate=True)
+
+
+async def _queue_ingest(session: AsyncSession, document: Document, actor: uuid.UUID) -> None:
+    """Queues the reading of a document, which points at the job."""
+    document.job_id = await enqueue(
+        session,
+        INGEST,
+        {"document": str(document.id), "actor": str(actor)},
+        key=f"{INGEST}:{document.id}",
+    )
+    await session.flush()
+
+
+async def retry_document(
+    session: AsyncSession, document_id: uuid.UUID, *, actor: uuid.UUID
+) -> Document:
+    """Sends a failed document through ingest again, as `scanning` with no pages. The caller
+    has checked that `actor` may manage its collection."""
+    mine = (
+        Document.id == document_id,
+        Document.org_id == org_of(session),
+        Document.removed_at.is_(None),
+    )
+    # A write that changes nothing comes first. It locks the row (on SQLite, the database), so
+    # of two retries at once the second reads what the first left.
+    document = await session.scalar(
+        update(Document).where(*mine).values(removed_at=None).returning(Document)
+    )
+    if document is None:
+        raise DocumentNotFound("There is no such document.")
+    job_state = await session.scalar(
+        select(Job.state).where(Job.id == document.job_id, Job.org_id == document.org_id)
+    )
+    state, code, _ = effective_state(document, job_state)
+    if state != DocumentState.FAILED:
+        raise DocumentNotFailed("Only a document that failed can be tried again.")
+    if code == ReasonCode.REFUSED:
+        raise DocumentRefused("The malware scan refused this file, so it was deleted.")
+    try:
+        # The savepoint keeps the session usable when the index refuses the row.
+        async with session.begin_nested():
+            await session.execute(
+                update(Document).where(*mine).values(state=DocumentState.SCANNING, **_UNREAD)
+            )
+    except IntegrityError:
+        if await live_document(session, document.collection_id, document.sha256) is None:
+            raise  # some other constraint
+        raise DuplicateDocument("The collection already holds this content.") from None
+    await session.execute(
+        delete(DocumentPage).where(
+            DocumentPage.document_id == document.id, DocumentPage.org_id == document.org_id
+        )
+    )
+    await append(
+        session,
+        EntryType.KNOWLEDGE_DOCUMENT_RETRY,
+        actor=user_actor(actor),
+        refs={
+            "collection": str(document.collection_id),
+            "document": str(document.id),
+            "reason_code": str(code),
+        },
+    )
+    await _queue_ingest(session, document, actor)
+    return document
 
 
 async def live_document(
