@@ -7,6 +7,11 @@ from fource.packs import PackUnreadable, load_data
 DEEP = "nested too deeply"
 
 
+def short(value: object) -> str:
+    """An id for a case: a long one doesn't fit in an environment variable on Windows."""
+    return repr(value)[:24]
+
+
 def refused(path: str, data: bytes) -> str:
     with pytest.raises(PackUnreadable) as caught:
         load_data(path, data)
@@ -18,8 +23,8 @@ def refused(path: str, data: bytes) -> str:
 @pytest.mark.parametrize(
     ("text", "says"),
     [
-        ("a: &x 1", "line 1: anchors"),
-        ("a: *x", "line 1: aliases"),
+        ("a: &x [1]\nb: *x", "line 1: anchors and aliases"),
+        ("a: *x", "undefined alias"),
         ("a: 1\na: 2", "line 2: duplicate key 'a'"),
         ("1: a", "a key must be text"),
         ("a: !!python/object:os.system [echo]", "constructor for the tag"),
@@ -31,9 +36,10 @@ def refused(path: str, data: bytes) -> str:
         ("a: " + "9" * 5000, "4300 digits"),
         ("[" * 33 + "]" * 33, DEEP),
         ("[" * 200_000, DEEP),
-        ("a: 1\n---\nb: 2", "single document"),
+        ("a: 1\n---\nb: 2", "found another document"),
         ("a: " + "x" * 1024 * 1024, "larger than 1 MiB"),
     ],
+    ids=short,
 )
 def test_hostile_yaml_is_refused(text: str, says: str) -> None:
     assert says in refused("pack.yaml", text.encode())
@@ -51,6 +57,7 @@ def test_hostile_yaml_is_refused(text: str, says: str) -> None:
         (b"{", "line 1"),
         (b'"\xff"', "not UTF-8"),
     ],
+    ids=short,
 )
 def test_hostile_json_is_refused(data: bytes, says: str) -> None:
     assert says in refused("rules.json", data)
