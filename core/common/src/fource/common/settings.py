@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     knowledge_max_file_mb: int = Field(default=50, gt=0, le=65_536)  # one document
     knowledge_max_pages: int = Field(default=2000, ge=1, le=100_000)  # one document
     knowledge_parse_seconds: int = Field(default=600, ge=10, le=3600)  # to read one document
+    # The other PDF reader is the fallback, where it is set up: PyMuPDF's is a program apart.
+    knowledge_pdf_reader: Literal["pypdfium2", "pymupdf"] = "pypdfium2"
+    knowledge_pdf_helper: Path | None = None  # that program, for pymupdf
     knowledge_scanner: Literal["clamav", "none"] = "clamav"  # none: files are not scanned
     clamav_host: str = "localhost"
     clamav_port: int = Field(default=3310, gt=0, le=65_535)
@@ -182,6 +185,17 @@ class Settings(BaseSettings):
         for name, cap in caps.items():
             if self.knowledge_max_file_mb > cap:
                 raise ValueError(f"FOURCE_KNOWLEDGE_MAX_FILE_MB may not be above {name}")
+        return self
+
+    @model_validator(mode="after")
+    def _the_pdf_helper_is_there(self) -> Self:
+        helper = self.knowledge_pdf_helper
+        if helper is not None and not helper.is_file():
+            raise ValueError("FOURCE_KNOWLEDGE_PDF_HELPER names no file")
+        if self.knowledge_pdf_reader == "pymupdf" and helper is None:
+            raise ValueError(
+                "FOURCE_KNOWLEDGE_PDF_READER=pymupdf needs FOURCE_KNOWLEDGE_PDF_HELPER"
+            )
         return self
 
     @model_validator(mode="after")
