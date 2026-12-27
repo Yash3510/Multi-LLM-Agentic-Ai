@@ -1,3 +1,5 @@
+import type { AdminUser } from '$lib/data';
+
 // How long ago, worded as the running app words it ("a few seconds ago", "a day ago",
 // "2 months ago"): its thresholds round to the nearest whole unit and say "a"/"an" for one.
 const MINUTE = 60;
@@ -23,6 +25,16 @@ export function ago(when: Date, now = new Date()) {
   const seconds = Math.max(0, (now.getTime() - when.getTime()) / 1000);
   const [, words] = STEPS.find(([limit]) => seconds < limit) ?? STEPS[STEPS.length - 1];
   return `${words(seconds)} ago`;
+}
+
+/** What a list of people says under Last Active. A server keeps when each person last signed in,
+ * not when they last did anything, so it says which one it is. */
+export function lastSeen(
+  { lastActive, lastSignIn }: Pick<AdminUser, 'lastActive' | 'lastSignIn'>,
+  now = new Date(),
+) {
+  if (lastActive) return ago(lastActive, now);
+  return lastSignIn ? `Signed in ${ago(lastSignIn, now)}` : 'Never signed in';
 }
 
 /** The full date, for the tooltip on a relative time. */

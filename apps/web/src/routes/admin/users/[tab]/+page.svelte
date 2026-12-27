@@ -49,8 +49,10 @@
 
   $effect(() => {
     void version;
-    void Promise.all([source.listUsers(), source.listGroups()]).then(
+    Promise.all([source.listUsers(), source.listGroups()]).then(
       ([people, groups]) => (counts = { people: people.length, groups: groups.length }),
+      // Refused: the tabs go without counts, and the list shown says why.
+      () => {},
     );
   });
 </script>

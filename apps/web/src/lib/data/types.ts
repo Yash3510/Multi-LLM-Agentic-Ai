@@ -395,7 +395,9 @@ export interface User {
 /** A person as the admin People list shows them (admin F9). */
 export interface AdminUser extends User {
   created: Date;
-  lastActive: Date;
+  /** When they last did anything, where that is kept: the server keeps only their last sign-in. */
+  lastActive?: Date;
+  lastSignIn?: Date;
   /** The default picture or initials drawn from the name. */
   avatar?: 'default' | 'initials';
 }

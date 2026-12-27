@@ -4,7 +4,7 @@
   // change at once; deleting needs the group's name typed in. Every change lands in the ledger.
   import { Dialog } from 'bits-ui';
   import type { AdminUser, DataSource, Group, StoredPermissions } from '$lib/data';
-  import { ago } from '$lib/ui/ago';
+  import { lastSeen } from '$lib/ui/ago';
   import type { IconName } from '$lib/ui/icons/generated/icons';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { DEFAULT_PERMISSIONS, fillPermissions, type Permissions } from '$lib/ui/permissions';
@@ -53,6 +53,7 @@
   let permissions = $state<Permissions>(fillPermissions({}));
   let members = $state<string[]>([]);
   let people = $state<AdminUser[]>([]);
+  let problem = $state('');
   let query = $state('');
   let access = $state<Awaited<ReturnType<DataSource['previewAccess']>>>();
   let busy = $state(false);
@@ -68,7 +69,13 @@
     const file = input.files?.[0];
     input.value = '';
     if (!file || !group) return;
-    const everyone = await source.listUsers();
+    let everyone: AdminUser[];
+    try {
+      everyone = await source.listUsers();
+    } catch (error) {
+      importNote = error instanceof Error ? error.message : String(error);
+      return;
+    }
     const missing: string[] = [];
     let added = 0;
     for (const line of (await file.text()).split('\n').slice(1)) {
@@ -109,7 +116,13 @@
   });
 
   $effect(() => {
-    if (open && tab === 'users') void source.listUsers().then((loaded) => (people = loaded));
+    if (open && tab === 'users') {
+      problem = '';
+      source.listUsers().then(
+        (loaded) => (people = loaded),
+        (error: unknown) => (problem = error instanceof Error ? error.message : String(error)),
+      );
+    }
     if (open && tab === 'preview' && group) {
       access = undefined;
       void source.previewAccess(group.id).then((loaded) => (access = loaded));
@@ -260,11 +273,13 @@
                           </td>
                           <td class="who" title={person.email}>{person.name}</td>
                           <td data-role={person.role} class="role">{person.role}</td>
-                          <td>{ago(person.lastActive)}</td>
+                          <td>{lastSeen(person)}</td>
                         </tr>
                       {/each}
                     </tbody>
                   </table>
+                {:else if problem}
+                  <p class="none" role="alert">{problem}</p>
                 {:else}
                   <p class="none">No users were found.</p>
                 {/if}

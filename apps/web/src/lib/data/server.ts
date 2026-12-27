@@ -1,5 +1,5 @@
-// First-run setup, sign-up, sign-in, the session, sign-out, access roles, the sign-up switch, the
-// base models and collections on the 4CE server (docs/architecture/api.md).
+// First-run setup, sign-up, sign-in, the session, sign-out, the people list, access roles, the
+// sign-up switch, the base models and collections on the 4CE server (docs/architecture/api.md).
 // Every other DataSource call still comes from the fake replay until the server serves it
 // (ADR-0046). The browser keeps the HttpOnly session cookie itself, so the token in an answer that
 // signs someone in is ignored.
@@ -214,7 +214,14 @@ const accessRoles = (names: string[]): AccessRole[] =>
 interface ServerPerson extends ServerUser {
   is_active: boolean;
   last_signin_at: string | null;
+  created_at: string;
 }
+
+async function readPeople(): Promise<ServerPerson[]> {
+  return (await sendSignedIn('/api/admin/users')).json();
+}
+
+const lastSignIn = ({ last_signin_at: at }: ServerPerson) => (at ? new Date(at) : undefined);
 
 const access = (one: ServerPerson): UserAccess => ({
   id: one.id,
@@ -222,7 +229,7 @@ const access = (one: ServerPerson): UserAccess => ({
   email: one.email,
   roles: accessRoles(one.roles),
   groups: [],
-  lastSignIn: one.last_signin_at ? new Date(one.last_signin_at) : undefined,
+  lastSignIn: lastSignIn(one),
   // Only a deactivated account: a 15-minute lockout (locked_until) passes on its own.
   locked: !one.is_active,
 });
@@ -230,8 +237,7 @@ const access = (one: ServerPerson): UserAccess => ({
 export function serverAccess(): Pick<DataSource, 'listAccess' | 'setAccessRoles' | 'setLocked'> {
   return {
     async listAccess() {
-      const people: ServerPerson[] = await (await sendSignedIn('/api/admin/users')).json();
-      return people.map(access);
+      return (await readPeople()).map(access);
     },
     async setAccessRoles(id, roles) {
       const names = ROLES.filter(([, role]) => roles.includes(role)).map(([name]) => name);
@@ -247,6 +253,39 @@ export function serverAccess(): Pick<DataSource, 'listAccess' | 'setAccessRoles'
     },
     async setLocked() {
       throw new Error("Locking an account isn't on the server yet.");
+    },
+  };
+}
+
+/** People are never deleted (ADR-0048, point 12), so none is restored either. */
+const KEPT =
+  "The server doesn't delete people. To end their access, remove their roles on Access roles.";
+
+export function serverPeople(): Pick<
+  DataSource,
+  'listUsers' | 'addUser' | 'updateUser' | 'deleteUser' | 'restoreUser'
+> {
+  return {
+    async listUsers() {
+      return (await readPeople()).map((one) => ({
+        ...person(one),
+        created: new Date(one.created_at),
+        lastSignIn: lastSignIn(one),
+      }));
+    },
+    async addUser() {
+      throw new Error("Adding a person isn't on the server yet.");
+    },
+    async updateUser() {
+      throw new Error(
+        "Editing a person isn't on the server yet. Change their roles on Access roles.",
+      );
+    },
+    async deleteUser() {
+      throw new Error(KEPT);
+    },
+    async restoreUser() {
+      throw new Error(KEPT);
     },
   };
 }

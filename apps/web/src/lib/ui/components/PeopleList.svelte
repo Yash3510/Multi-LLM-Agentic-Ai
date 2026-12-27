@@ -3,7 +3,7 @@
   // with their role, email, last activity and join date. Deleting needs the person's email typed
   // in, and can be undone straight after; every change lands in the admin ledger.
   import type { AdminUser, DataSource } from '$lib/data';
-  import { ago } from '$lib/ui/ago';
+  import { ago, lastSeen } from '$lib/ui/ago';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { Dialog } from 'bits-ui';
   import { resolve } from '$app/paths';
@@ -36,6 +36,7 @@
   ];
 
   let people = $state<AdminUser[]>();
+  let problem = $state<string>();
   let query = $state('');
   let sort = $state<{ column: Column; ascending: boolean }>({
     column: 'created',
@@ -60,15 +61,30 @@
       .map((part) => part.charAt(0).toUpperCase())
       .join('');
 
+  const refused = (error: unknown) => {
+    problem = error instanceof Error ? error.message : String(error);
+  };
+
   async function load() {
-    people = await source.listUsers();
-    now = new Date();
+    problem = undefined;
+    try {
+      people = await source.listUsers();
+      now = new Date();
+    } catch (error) {
+      refused(error);
+    }
   }
 
   $effect(() => {
     void version;
     void load();
   });
+
+  // Under Last Active, whichever time the row shows; someone never seen comes before everyone.
+  const sortKey = (person: AdminUser, column: Column) =>
+    column === 'lastActive'
+      ? (person.lastActive ?? person.lastSignIn ?? new Date(0))
+      : person[column];
 
   const shown = $derived.by(() => {
     const value = query.trim().toLowerCase();
@@ -78,7 +94,7 @@
         (one) => one.name.toLowerCase().includes(value) || one.email.toLowerCase().includes(value),
       )
       .sort((a, b) => {
-        const [x, y] = [a[sort.column], b[sort.column]];
+        const [x, y] = [sortKey(a, sort.column), sortKey(b, sort.column)];
         return (
           sign *
           (x instanceof Date && y instanceof Date
@@ -94,7 +110,8 @@
     year: 'numeric',
   });
   const roleLabel = (role: string) => role.charAt(0).toUpperCase() + role.slice(1);
-  const online = (person: AdminUser) => now.getTime() - person.lastActive.getTime() < 180_000;
+  const online = ({ lastActive }: AdminUser) =>
+    lastActive !== undefined && now.getTime() - lastActive.getTime() < 180_000;
 
   function sortBy(column: Column) {
     sort = { column, ascending: sort.column === column ? !sort.ascending : true };
@@ -105,22 +122,31 @@
     const person = deleting;
     deleting = undefined;
     typed = '';
-    await source.deleteUser(person.id);
-    undo = person;
-    await load();
+    try {
+      await source.deleteUser(person.id);
+      undo = person;
+      await load();
+    } catch (error) {
+      refused(error);
+    }
   }
 
   async function restore() {
     if (!undo) return;
-    await source.restoreUser(undo.id);
-    undo = undefined;
-    await load();
+    try {
+      await source.restoreUser(undo.id);
+      undo = undefined;
+      await load();
+    } catch (error) {
+      refused(error);
+    }
   }
 </script>
 
 <div class="people">
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if !people}
-    <p class="loading" aria-busy="true">Loading…</p>
+    {#if !problem}<p class="loading" aria-busy="true">Loading…</p>{/if}
   {:else}
     <div class="toolbar">
       <label class="search">
@@ -189,7 +215,7 @@
                 >
               </td>
               <td class="email"><span class="text">{person.email}</span></td>
-              <td>{ago(person.lastActive, now)}</td>
+              <td>{lastSeen(person, now)}</td>
               <td>{joined.format(person.created)}</td>
               <td class="actions">
                 <span class="buttons">
@@ -304,6 +330,12 @@
     color: var(--color-gray-500);
     font-size: var(--text-caption);
     text-align: center;
+  }
+
+  .problem {
+    margin-block-end: 8px;
+    color: var(--color-stop);
+    font-size: var(--text-caption);
   }
 
   .toolbar {
