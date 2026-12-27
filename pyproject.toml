@@ -92,7 +92,7 @@ type = "layers"
 layers = [
     "fource.server",
     "fource.knowledge",
-    "fource.storage | fource.models",
+    "fource.storage | fource.models | fource.packs",
     "fource.identity",
     "fource.jobs",
     "fource.live",
@@ -146,6 +146,7 @@ source_modules = [
     "fource.ledger",
     "fource.jobs",
     "fource.identity",
+    "fource.packs",
     "fource.storage",
     "fource.models",
     "fource.knowledge",
