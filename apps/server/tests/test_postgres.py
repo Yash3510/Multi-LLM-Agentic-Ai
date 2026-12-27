@@ -1402,6 +1402,83 @@ async def test_the_app_role_cannot_reach_another_organisations_knowledge(
         connection.commit()
 
 
+def test_the_pack_tables_are_under_forced_row_level_security(
+    postgres: tuple[str, str],
+) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0011")
+    upgrade(owner)
+    with connect(owner) as connection:
+        for table, expected in (
+            ("pack_versions", {"SELECT", "INSERT", "UPDATE"}),  # ledger entries name a version
+            ("pack_files", {"SELECT", "INSERT"}),  # its bytes are what the hash covers
+        ):
+            flags = connection.execute(
+                text(
+                    "SELECT relrowsecurity, relforcerowsecurity FROM pg_class"
+                    " WHERE relname = :table"
+                ),
+                {"table": table},
+            ).one()
+            granted = connection.execute(
+                text(
+                    "SELECT privilege_type FROM information_schema.role_table_grants"
+                    " WHERE table_name = :table AND grantee = 'fource_app'"
+                ),
+                {"table": table},
+            ).scalars()
+            assert (tuple(flags), set(granted)) == ((True, True), expected), table
+
+
+async def test_the_app_role_cannot_reach_another_organisations_packs(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    version = text(
+        "INSERT INTO pack_versions (id, org_id, created_at, pack_id, version, sha256, kind,"
+        " risk_tier, manifest, signatures, rule_packs, file_count, size_bytes, active) VALUES"
+        " (:id, :org, now(), 'example-department', :version, :sha, 'cross', 1, '{}', '{}',"
+        " '[]', 1, 1, true)"
+    )
+    file = text(
+        "INSERT INTO pack_files (id, org_id, created_at, version_id, path, size, sha256,"
+        " content) VALUES (:id, :org, now(), :of, 'pack.yaml', 1, :sha, :content)"
+    )
+    theirs = {"org": orgs[1], "version": "0.1.0", "sha": "0" * 64, "content": b"x"}
+    with connect(postgres[1]) as connection:
+        set_org(connection, orgs[1])
+        version_id = new_id()
+        connection.execute(version, theirs | {"id": version_id})
+        connection.execute(file, theirs | {"id": new_id(), "of": version_id})
+        connection.commit()
+
+        set_org(connection, orgs[1])
+        with pytest.raises(DBAPIError, match="pack_versions_one_active"):
+            connection.execute(version, theirs | {"id": new_id(), "version": "0.2.0"})
+        connection.rollback()
+        for statement in (
+            "DELETE FROM pack_versions",
+            "DELETE FROM pack_files",
+            "UPDATE pack_files SET size = 2",
+        ):
+            set_org(connection, orgs[1])
+            with pytest.raises(DBAPIError, match="permission denied"):
+                connection.execute(text(statement))
+            connection.rollback()
+
+        set_org(connection, orgs[0])
+        for table in ("pack_versions", "pack_files"):
+            count = connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()
+            assert count == 0, table
+        assert connection.execute(text("UPDATE pack_versions SET active = false")).rowcount == 0
+        connection.rollback()
+        for insert, values in ((version, {}), (file, {"of": version_id})):
+            set_org(connection, orgs[0])
+            with pytest.raises(DBAPIError, match="row-level security"):
+                connection.execute(insert, theirs | values | {"id": new_id()})
+            connection.rollback()
+
+
 async def switched_while_locked(
     postgres: tuple[str, str], org: uuid.UUID, client: httpx.AsyncClient, statement: str
 ) -> tuple[httpx.Response, int, list[str]]:
