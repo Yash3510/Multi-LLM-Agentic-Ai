@@ -356,9 +356,7 @@
             >
           </div>
         {/if}
-        <p class="help">
-          To attach knowledge base here, add them to the "Knowledge" workspace first.
-        </p>
+        <p class="help">Collections from Knowledge can be selected here.</p>
       </section>
 
       <section class="block">
