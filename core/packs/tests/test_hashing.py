@@ -22,10 +22,11 @@ def sha256(text: str) -> str:
 
 
 def test_a_known_pack_has_a_known_hash_in_any_file_order(tmp_path: Path, write_pack: Write) -> None:
-    root = write_pack(tmp_path, {"pack.yaml": MANIFEST, "README.md": "read me\n"})
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST, "README.md": "a pack\n"})
     # `pack.yaml` counts as its content in canonical JSON, the other files as their bytes.
     content = '{"id":"example-sector","title":"Exämple Sector"}'
-    lines = [f"{sha256(content)}  pack.yaml\n", f"{sha256('read me\n')}  README.md\n"]
+    lines = [f"{sha256(content)}  pack.yaml\n", f"{sha256('a pack\n')}  README.md\n"]
+    assert sorted(lines) == lines  # the lines are sorted, not the paths: README.md comes last
     manifest, files = read_folder(root)
     assert pack_sha256(manifest, files) == sha256("".join(sorted(lines)))
     assert pack_sha256(manifest, reversed(files)) == sha256("".join(sorted(lines)))
