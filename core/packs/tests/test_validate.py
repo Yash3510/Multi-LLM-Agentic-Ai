@@ -56,3 +56,11 @@ def test_every_schema_problem_is_listed_with_its_file_and_place(tmp_path: Path) 
         "rules/example-rules.yaml: missing_reading: "
         "'PASS' is not one of ['NO DATA', 'REVIEW', 'FAIL']",
     )
+
+
+def test_a_name_ending_in_a_line_break_is_refused(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "pack.yaml", "id: example-sector", r'id: "example-sector\n"')
+    assert problems(root) == (
+        r"pack.yaml: id: 'example-sector\n' does not match '^[a-z0-9]+(-[a-z0-9]+)*$'",
+    )
