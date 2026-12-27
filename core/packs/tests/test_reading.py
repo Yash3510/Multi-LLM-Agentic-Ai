@@ -3,7 +3,7 @@
 import hashlib
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 import pytest
@@ -91,13 +91,13 @@ def test_names_that_differ_only_in_case_are_refused(
     assert case_twin(["a.md", "b.md"]) is None
     if (root / "demo" / "A.md").exists():  # this file system can't hold both
 
-        def found(names: object) -> str:
-            return "a.md"
+        def found(names: Iterable[str]) -> str | None:
+            return "a.md" if "a.md" in names else None
 
         monkeypatch.setattr("fource.packs.reading.case_twin", found)
     else:
         (root / "demo" / "A.md").write_bytes(b"")
-    assert "differs only in case" in refused(root)
+    assert "demo/a.md: differs only in case" in refused(root)
 
 
 def test_a_link_is_refused(tmp_path: Path, write_pack: Write) -> None:
@@ -205,3 +205,30 @@ def test_a_file_the_system_will_not_give_is_refused(
 
     monkeypatch.setattr(os, "open", denied)
     assert "pack.yaml: could not be read (Permission denied)" in refused(root)
+
+
+def test_a_refusal_from_the_system_gives_the_path_in_the_pack(
+    tmp_path: Path, write_pack: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST, "demo/deep/a.md": ""})
+    opened = os.open
+
+    def denied(path: str, flags: int) -> int:
+        if Path(path).name == "a.md":
+            raise PermissionError(13, "Permission denied", str(path))
+        return opened(path, flags)
+
+    monkeypatch.setattr(os, "open", denied)
+    assert refused(root) == "demo/deep/a.md: could not be read (Permission denied)"
+
+
+def test_a_folder_the_system_will_not_list_is_named_as_given(
+    tmp_path: Path, write_pack: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST})
+
+    def denied(path: Path) -> None:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(os, "scandir", denied)
+    assert refused(root) == f"{root}: could not be read (Permission denied)"
