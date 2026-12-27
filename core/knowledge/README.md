@@ -1,6 +1,6 @@
 # fource-knowledge
 
-Collections of documents and what reading them leaves behind (master plan §7.5, §7.7): collections, their documents and the documents' pages. Collections can be made, listed and viewed, text files, PDFs and Office files uploaded to them, and the worker scans and reads those, pages with no text by a vision model; retry and removal are built into this package one step at a time.
+Collections of documents and what reading them leaves behind (master plan §7.5, §7.7): collections, their documents and the documents' pages. Collections can be made, listed and viewed, text files, PDFs and Office files uploaded to them, and the worker scans and reads those, pages with no text by a vision model. A failed document can be retried, and any document removed.
 
 **Owner:** R1 · **Page:** [knowledge](../../docs/architecture/knowledge.md)
 
@@ -12,6 +12,9 @@ Collections of documents and what reading them leaves behind (master plan §7.5,
 | `create_collection(session, name=, description=, classification=, owner=)` | A new collection and its ledger entry; `CollectionNameTaken` |
 | `get_collection(session, id)`, `collection_summary(session, id)`, `list_collections(session)` | The organisation's collections; `CollectionNotFound`. A `CollectionSummary` adds the owner's name and the document counts |
 | `add_document(session, storage, collection, chunks, name=, kind=, max_bytes=, actor=)` | Stores the file, records the document and queues its ingest; content already there answers `Added(document, duplicate=True)`. `InvalidFileName`, `FileTooLarge` |
+| `get_document(session, collection_id, id)` | A collection's document that isn't removed; `DocumentNotFound` |
+| `retry_document(session, id, actor=)` | A failed document queued to be read again; `DocumentNotFailed`, `DocumentRefused`, `DuplicateDocument` |
+| `remove_document(session, storage, id, actor=)` | Marks the document removed and deletes its pages and file; `DocumentNotFound` |
 | `list_documents(session, collection_id)`, `document_summary(session, id)` | Documents with their file's name and size, who added them and each one's state as shown (`failed`, `retries_exhausted`, when its job has failed for good), newest first, without removed ones |
 | `knowledge_jobs(database, storage, scanner, reader, limits, ocr)`, `ingest_handler(…)` | The worker's handlers: [ingest](../../docs/architecture/knowledge.md#ingest) scans and reads an uploaded file and records its pages, or why it failed; [OCR](../../docs/architecture/knowledge.md#ocr) reads the pages with no text |
 | `OcrSetup(gateway, model)`, `OCR`, `ocr_model_problem(model)` | What OCR reads pages with, its job's kind, and why a model's id can't be used |
@@ -25,7 +28,7 @@ Collections of documents and what reading them leaves behind (master plan §7.5,
 | `run_child(argv, request, out=, seconds=)`, `ChildOutcome`, `Finished`, `ChildUnreadable`, `Crashed`, `TimedOut` | One reading child under a deadline |
 | `may_manage(collection, user_id, roles)` | True for the collection's owner and for an Admin |
 | `collection_name`, `collection_description` | The rules for both, raising `ValueError` |
-| `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType` | The errors, each with its code and status |
+| `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType`, `DocumentNotFound`, `DocumentNotFailed`, `DocumentRefused`, `DuplicateDocument` | The errors, each with its code and status |
 | `Classification`, `DocumentState`, `ReasonCode`, `ScanResult`, `PageSource` | The values the tables hold ([knowledge](../../docs/architecture/knowledge.md#public-interface)) |
 
 ## Notices

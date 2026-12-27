@@ -35,6 +35,8 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `POST /api/collections` | signed in to an approved account, plus the CSRF header | sends `{"name", "description", "classification"}`; answers 201 with the new collection, owned by the caller |
 | `GET /api/collections/{id}` | signed in to an approved account | `{"collection", "documents", "limits", "may_upload"}` |
 | `POST /api/collections/{id}/documents?name=` | the collection's owner or an Admin, plus the CSRF header | sends the file as the raw body; answers 201 `{"document", "duplicate"}`, or 200 when the collection already holds it ([below](#collections)) |
+| `POST /api/collections/{id}/documents/{document_id}/retry` | the collection's owner or an Admin, plus the CSRF header | tries a failed document again; answers 202 with no body ([below](#collections)) |
+| `DELETE /api/collections/{id}/documents/{document_id}` | the collection's owner or an Admin, plus the CSRF header | removes the document; answers 204 ([below](#collections)) |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -115,6 +117,9 @@ A collection is a named set of documents ([knowledge](knowledge.md)). Every appr
 - **The view** adds `documents` (each with `id`, `name`, `kind`, `size`, `sha256`, `state`, `reason_code`, `reason`, `scan`, `ocr_pages`, `added_at` and `added_by`), `limits` (`kinds`, the accepted extensions, and `max_bytes`) and `may_upload`, true for the owner and for an Admin. Documents are newest first, without removed ones. `state` is `scanning`, `parsing`, `parsed` or `failed`, as the [worker](knowledge.md#ingest) leaves it; with no worker running, an upload stays `scanning`. A scanned PDF stays `parsing` while [OCR](knowledge.md#ocr) reads it, and `ocr_pages` says afterwards how many pages a model read. A failed document has a `reason_code` and a `reason` in words; one whose job failed for good is shown as `failed` with `retries_exhausted`.
 - **Uploading** sends the file itself as the body, not a form: a form would be read before the guard has run. The file's name goes in the query as `name` (1 to 255 printable characters, else 422 `invalid_file_name`; with no `name` at all, 422 `validation_failed`). Its extension, in any case, must be `.txt`, `.md`, `.csv`, `.pdf`, `.docx`, `.xlsx` or `.pptx`. A PDF must start with `%PDF-`, an Office file with a zip's header, and the first 64 KiB of the others must be UTF-8 with no NUL, else 415 `unsupported_file_type`. The `Content-Type` sent is ignored. A file over `FOURCE_KNOWLEDGE_MAX_FILE_MB` (50) is 413 `file_too_large`, from `Content-Length` before a byte is read, or as the bytes arrive.
 - **The same content again** in a collection answers 200 with the document already there and `duplicate` true, whatever its name; the new copy is deleted. A removed or failed document doesn't count, nor does one whose job failed for good, which is then marked `failed`.
+- **Retrying** a failed document sends it back to `scanning`; read the collection to follow it. 409 `document_not_failed` when it didn't fail, `document_refused` when the malware scan refused it and its file is deleted, and `duplicate_document` when the collection now holds the same content in another document ([knowledge](knowledge.md#retry-and-removal)).
+- **Removing** a document, in any state, takes it out of the list and the counts and deletes its pages and file. The same content can then be uploaded again.
+- **A document id** is looked up in the collection in the path: one that is removed, unknown or another collection's is 404 `document_not_found`.
 - **An id** of another organisation's collection, or of none, is 404 `collection_not_found`; one that isn't a UUID is 422 `validation_failed`.
 
 ## Roles and the guard
@@ -172,6 +177,10 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `not_collection_owner` | 403 | the message: only the collection's owner or an Admin may change it |
 | `invalid_file_name` | 422 | the message: the upload's `name` can't be a file's |
 | `unsupported_file_type` | 415 | the message: the extension isn't one a collection takes, or the content isn't what it says |
+| `document_not_found` | 404 | the message: no such document in this collection, or it was removed; reload the collection |
+| `document_not_failed` | 409 | the message: only a failed document can be tried again; reload the collection |
+| `document_refused` | 409 | the message: the malware scan refused the file, so it can only be removed |
+| `duplicate_document` | 409 | the message: the collection already holds this content |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |

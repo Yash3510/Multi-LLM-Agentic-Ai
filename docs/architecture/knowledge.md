@@ -11,7 +11,7 @@ tags: [4ce, architecture, knowledge, storage]
 
 # Knowledge
 
-How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files, PDFs and Office files can be uploaded to one, and the worker [scans and reads](#ingest) them, pages with no text by [OCR](#ocr).
+How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files, PDFs and Office files can be uploaded to one, and the worker [scans and reads](#ingest) them, pages with no text by [OCR](#ocr). A failed document can be [retried](#retry-and-removal), and any document removed.
 
 ## Public interface
 
@@ -21,6 +21,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `create_collection`, `get_collection`, `collection_summary`, `list_collections` | [Collections](#collections), in the caller's organisation session |
 | `CollectionSummary` | A collection with its owner's name, its parsed documents, those still being read and the latest reading |
 | `add_document`, `Added` | [Adding a document](#adding-a-document), and whether the collection already held it |
+| `get_document`, `retry_document`, `remove_document` | A collection's document that isn't removed, and [retry and removal](#retry-and-removal) |
 | `list_documents`, `document_summary`, `DocumentSummary` | A document with its file's name and size, who added it and its state as shown: `failed` (`retries_exhausted`) when its job has failed for good; a list is newest first, without removed ones |
 | `Kind`, `KindInfo`, `KINDS`, `kind_of`, `first_bytes_match`, `SNIFF_BYTES` | The kinds of file taken and how one is told |
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |
@@ -30,6 +31,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `ScanLimit`, `ScannerUnavailable` | The errors for a file that can't be scanned whole (`scan_limit`, 422) and for no verdict (`scanner_unavailable`, 503). Neither message holds what was found |
 | `collection_name`, `collection_description` | The rules for both, giving the text as it is kept or `ValueError` |
 | `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType` | The [errors](api.md#errors) a caller can act on |
+| `DocumentNotFound`, `DocumentNotFailed`, `DocumentRefused`, `DuplicateDocument` | No such document (404), and why one can't be retried (409) |
 | `Reader`, `Limits`, `Read`, `Rendered`, `Failed` | [Reading a document](#reading-a-document): what one file holds, or pictures of a PDF's pages, or the reason code and words for why not |
 | `OcrSetup`, `OCR`, `ocr_model_problem` | The gateway and model [OCR](#ocr) reads pages with, the OCR job's kind, and why a model's id can't be used |
 | `ReaderResult`, `Page`, `Block` | What reading gives |
@@ -88,8 +90,8 @@ A flagged file's bytes are unreadable as soon as the job commits, and the `stora
 
 A page of a PDF with no readable text is read by a vision model through the [model gateway](models.md), in `knowledge.ocr` [jobs](jobs.md#kinds) ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)).
 
-- **Setup:** `FOURCE_KNOWLEDGE_OCR_MODEL` names the model on the server `FOURCE_MODEL_SERVER_URL` points at. Unset, or with the gateway off, a document with such a page fails with `no_ocr_model`. An id the gateway wouldn't take, such as a file path, stops the worker at start.
-- **The cap:** at most `FOURCE_KNOWLEDGE_OCR_MAX_PAGES` (200) pages of one document are read this way. A document with more fails with `ocr_limit` before any call. An administrator can raise the cap, or remove it with `0`, and restart the worker; the document can't be tried again until retry is built.
+- **Setup:** `FOURCE_KNOWLEDGE_OCR_MODEL` names the model on the server `FOURCE_MODEL_SERVER_URL` points at. Unset, or with the gateway off, a document with such a page fails with `no_ocr_model`, and can be [retried](#retry-and-removal) once a model is set and the worker restarted. An id the gateway wouldn't take, such as a file path, stops the worker at start.
+- **The cap:** at most `FOURCE_KNOWLEDGE_OCR_MAX_PAGES` (200) pages of one document are read this way. A document with more fails with `ocr_limit` before any call. An administrator can raise the cap, or remove it with `0`, restart the worker and [retry](#retry-and-removal) the document.
 - **Batches:** one job renders up to 5 pending pages in the [child process](#reading-a-document), each a PNG of at most `FOURCE_KNOWLEDGE_OCR_IMAGE_PX` (1600) on its longer side, and sends them one at a time, asking for at most 4,096 tokens a page. With pages left it queues the next job (key `knowledge.ocr:<document>:<first pending page>`) and points the document at it. A job the document doesn't point at, or for a removed or finished document, does nothing.
 - **One page, one transaction:** the `model.call` entry and the page's text commit together, so every call that answers has its page or, for a cut answer, its entry, whatever happens after, and a retried job never asks for a page already read. A call with no answer has no entry.
 - **A page read** has source `ocr` and one block: kind `ocr`, the text, the whole page as its box, the model and the prompt's version. The prompt is a constant in the code with a version (`OCR_PROMPT_VERSION`). An empty answer leaves the page with no text. When the last page is read the document is `parsed`, or `failed` with `no_text`, with `ocr_pages`, `ocr_model` and the parse entry.
@@ -107,6 +109,16 @@ A page of a PDF with no readable text is read by a vision model through the [mod
 | the page can't be rendered | `failed`, `unreadable` or `timeout` | done |
 
 Pages read before a failure keep their text.
+
+## Retry and removal
+
+Both are for the collection's owner or an Admin. The [routes](api.md#collections) check that (`may_manage`) and that the document is in the collection in their path (`get_document`). Each is one transaction, the caller's.
+
+- **Retry** (`retry_document`) takes a failed document, one whose job failed for good included. It goes back to `scanning` with the reason and all the last reading left in its row cleared, its pages deleted, one `knowledge.document.retry` entry naming the failure retried, and a new `knowledge.ingest` job under the same key. Pages a model had read are read again. The job's actor is the person who retried, so its model calls and parse entry are theirs.
+- **It refuses** a document that didn't fail (`DocumentNotFailed`), one the scan refused, whose file is gone (`DocumentRefused`), and one whose content the collection now holds in another document, which the index `documents_live_content` turns away inside a savepoint (`DuplicateDocument`).
+- **Two retries at once** record one: a write that changes nothing comes first and locks the row, so the second finds the document `scanning`.
+- **Removal** (`remove_document`) takes a document in any state. The row is marked (`removed_at`, `removed_by`), its pages are deleted, its file is deleted (unreadable at once, erased by the worker's `storage.erase` job) and `knowledge.document.remove` is written. A refused file was deleted by ingest already.
+- **A job still running** for a removed document records nothing on it, because its last write skips a removed row. An OCR job part way through a batch still sends the rest of the batch to the model, and each answered call keeps its `model.call` entry.
 
 ## Malware scanning
 
@@ -181,14 +193,14 @@ All three belong to one organisation and are under its [row-level security](data
 | `documents` | one file in a collection | the stored file, its kind and SHA-256, its own classification (optional), state and why it failed, the scan's result, the reader and its version, page counts, the OCR model, the text's SHA-256, its job, who added and removed it and when |
 | `document_pages` | one page of a document as read | number, size, source, text, and the text in positioned blocks (JSON), which chunking and provenance need |
 
-- **Never deleted:** collections and documents, because [ledger](ledger.md) entries name them by id. The app role has no `DELETE` on them, and on SQLite, which has no roles, the triggers `collections_no_delete` and `documents_no_delete` refuse one. Removing a document will mark its row (`removed_at`) and delete its pages.
+- **Never deleted:** collections and documents, because [ledger](ledger.md) entries name them by id. The app role has no `DELETE` on them, and on SQLite, which has no roles, the triggers `collections_no_delete` and `documents_no_delete` refuse one. [Removing](#retry-and-removal) a document marks its row (`removed_at`) and deletes its pages.
 - **One live document per content.** The partial unique index `documents_live_content` allows one document with a given SHA-256 in a collection while it is neither removed nor `failed`. It has to be the database that refuses a second one: a [job key](jobs.md) only stops two unfinished jobs, and every upload is stored as a file of its own.
 - **Classification is stored, not enforced.** A collection has a level and a document may set its own; where both are set the higher is meant to apply (master plan §7.5). Nothing enforces either yet; the collection routes return a collection's level.
 - **A foreign key doesn't check the organisation.** `add_document` refuses a collection of another organisation than the session's, and the route finds the collection in that session first, as [file storage](storage.md#keys-records-and-the-ledger) finds a file.
 
 ## What is not built yet
 
-There is no PyMuPDF program, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+There is no PyMuPDF program. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
@@ -196,4 +208,4 @@ There is no PyMuPDF program, and no retry or removal. Chunking, embedding and in
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files, PDFs and Office files in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner; OCR against a stand-in model server), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files, PDFs and Office files in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner; OCR against a stand-in model server; retry and removal around a real worker), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection, upload, retry and removal routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
