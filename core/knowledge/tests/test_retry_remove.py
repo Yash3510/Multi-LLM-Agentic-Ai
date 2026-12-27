@@ -32,6 +32,7 @@ from fource.knowledge import (
     ScanResult,
     add_document,
     create_collection,
+    get_document,
     knowledge_jobs,
     remove_document,
     retry_document,
@@ -211,6 +212,21 @@ async def test_of_two_retries_at_once_one_is_recorded(orgs: Orgs, storage: Stora
     assert len(await entries(orgs, "knowledge.document.retry")) == 1
 
 
+async def test_a_retry_reads_again_a_document_the_session_already_holds(
+    orgs: Orgs, storage: Storage
+) -> None:
+    collection, owner = await a_collection(orgs)
+    added = await add(orgs, storage, collection)
+    await work(orgs, storage)
+    async with orgs[0].org_session(orgs[1]) as session:
+        held = await get_document(session, collection.id, added.id)
+        await retry(orgs, added.id, owner)  # another request's, committed since the look-up
+        with pytest.raises(DocumentNotFailed):
+            await retry_document(session, added.id, actor=owner)
+        assert held.state == "scanning"
+    assert len(await entries(orgs, "knowledge.document.retry")) == 1
+
+
 async def test_removing_a_document_deletes_its_pages_and_erases_its_file(
     orgs: Orgs, storage: Storage
 ) -> None:
@@ -247,6 +263,20 @@ async def test_a_refused_document_can_be_removed_though_its_file_is_gone(
     [document] = await rows(orgs, Document)
     assert document.removed_at
     assert len(await entries(orgs, "file.delete")) == 1
+
+
+async def test_a_removal_reads_again_a_document_the_session_already_holds(
+    orgs: Orgs, storage: Storage
+) -> None:
+    collection, owner = await a_collection(orgs)
+    added = await add(orgs, storage, collection)
+    async with orgs[0].org_session(orgs[1]) as session:
+        held = await get_document(session, collection.id, added.id)
+        await work(orgs, storage, Flags())  # refuses it and deletes its file, since the look-up
+        await remove_document(session, storage, added.id, actor=owner)
+        assert held.reason_code == "refused"
+    assert len(await entries(orgs, "file.delete")) == 1
+    assert len(await entries(orgs, "knowledge.document.remove")) == 1
 
 
 async def test_a_removal_while_the_file_is_read_wins(orgs: Orgs, storage: Storage) -> None:
