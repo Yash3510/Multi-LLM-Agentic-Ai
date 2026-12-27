@@ -373,7 +373,13 @@ def test_the_knowledge_cap_is_within_what_clamd_takes(env: pytest.MonkeyPatch) -
 
 @pytest.mark.parametrize(
     ("name", "default", "low", "high"),
-    [("knowledge_max_pages", 2000, 1, 100_000), ("knowledge_parse_seconds", 600, 10, 3600)],
+    [
+        ("knowledge_max_pages", 2000, 1, 100_000),
+        ("knowledge_parse_seconds", 600, 10, 3600),
+        ("knowledge_ocr_max_pages", 200, 0, 100_000),  # 0 is no cap
+        ("knowledge_ocr_page_seconds", 120, 10, 600),
+        ("knowledge_ocr_image_px", 1600, 256, 2048),
+    ],
 )
 def test_the_reading_limits(
     env: pytest.MonkeyPatch, name: str, default: int, low: int, high: int
@@ -383,6 +389,16 @@ def test_the_reading_limits(
         env.setenv(f"FOURCE_{name.upper()}", str(good))
         assert getattr(Settings(), name) == good
         env.setenv(f"FOURCE_{name.upper()}", str(bad))
+        with pytest.raises(ValidationError):
+            Settings()
+
+
+def test_the_ocr_model_is_unset_or_a_plain_id(env: pytest.MonkeyPatch) -> None:
+    assert Settings().knowledge_ocr_model is None
+    env.setenv("FOURCE_KNOWLEDGE_OCR_MODEL", "vision model:7b")
+    assert Settings().knowledge_ocr_model == "vision model:7b"
+    for bad in ("", " padded", "padded ", "two\nlines", "x" * 201):
+        env.setenv("FOURCE_KNOWLEDGE_OCR_MODEL", bad)
         with pytest.raises(ValidationError):
             Settings()
 
