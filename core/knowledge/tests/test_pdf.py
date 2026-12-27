@@ -1,12 +1,26 @@
-"""PDFs read in real child processes: by pypdfium2."""
+"""PDFs read in real child processes: by pypdfium2, and by a stand-in for the other reader."""
 
 import importlib.util
+import sys
+from collections.abc import Mapping, Sequence
 from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
-from fource.knowledge import Failed, Limits, Read, Reader, ReasonCode
+from fource.common import Settings
+from fource.knowledge import (
+    PDFIUM,
+    ChildOutcome,
+    Failed,
+    Limits,
+    PdfBackend,
+    Read,
+    Reader,
+    ReasonCode,
+    pdf_backends,
+    run_child,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -63,3 +77,71 @@ async def test_bytes_that_are_not_a_pdf_are_unreadable(tmp_path: Path) -> None:
     path.write_bytes(b"%PDF-1.7\nnot really")
     outcome = await Reader(LIMITS).read(path, "pdf", tmp_path)
     assert outcome == Failed(ReasonCode.UNREADABLE, "The file couldn't be read as a PDF.")
+
+
+def stand_in(does: str) -> PdfBackend:
+    return PdfBackend("fake", (sys.executable, "-I", str(FIXTURES / "fake_pdf_helper.py"), does))
+
+
+async def read_with(folder: Path, *readers: PdfBackend, seconds: int = 60) -> Read | Failed:
+    path = folder / "notes.pdf"
+    make_pdf(path, [[(72, 700, "Notes")]])
+    limits = Limits(max_pages=3, parse_seconds=seconds, scan_seconds=90)
+    return await Reader(limits, readers).read(path, "pdf", folder)
+
+
+@pytest.mark.parametrize("does", ["good", "crash", "unreadable", "bad-json", "image"])
+async def test_the_other_reader_follows_one_that_fails(tmp_path: Path, does: str) -> None:
+    outcome = await read_with(tmp_path, stand_in(does), PDFIUM)
+    assert isinstance(outcome, Read), outcome
+    assert outcome.result.reader == ("fake" if does == "good" else "pypdfium2")
+
+
+@pytest.mark.parametrize(
+    ("does", "code"), [("sleep", ReasonCode.TIMEOUT), ("too-long", ReasonCode.PAGE_LIMIT)]
+)
+async def test_a_limit_tries_no_other_reader(tmp_path: Path, does: str, code: ReasonCode) -> None:
+    other = PdfBackend("never", (str(tmp_path / "never-started"),))  # starting it would raise
+    outcome = await read_with(tmp_path, stand_in(does), other, seconds=2)
+    assert isinstance(outcome, Failed) and outcome.code == code, outcome
+
+
+async def test_an_answer_left_behind_is_not_the_next_readers(tmp_path: Path) -> None:
+    outcome = await read_with(tmp_path, stand_in("answer-then-crash"), stand_in("silent"))
+    assert isinstance(outcome, Failed) and outcome.code == ReasonCode.UNREADABLE, outcome
+
+
+async def test_the_other_reader_gets_only_what_is_left_of_the_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: list[float] = []
+
+    async def spy(
+        argv: Sequence[str], request: Mapping[str, object], *, out: Path, seconds: float
+    ) -> ChildOutcome:
+        given.append(seconds)
+        return await run_child(argv, request, out=out, seconds=seconds)
+
+    monkeypatch.setattr("fource.knowledge.runner.run_child", spy)
+    await read_with(tmp_path, stand_in("slow-crash"), PDFIUM)
+    first, second = given
+    assert first == pytest.approx(60, abs=0.1) and second <= first - 0.5
+
+
+@pytest.mark.parametrize(
+    ("chosen", "helper", "order"),
+    [
+        ("pypdfium2", False, ["pypdfium2"]),
+        ("pypdfium2", True, ["pypdfium2", "pymupdf"]),
+        ("pymupdf", True, ["pymupdf", "pypdfium2"]),
+    ],
+)
+def test_the_chosen_reader_is_first_and_a_set_up_other_follows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen: str, helper: bool, order: list[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)  # no .env file of the developer's
+    program = tmp_path / "fource-pdf-helper"
+    program.touch()
+    given = {"knowledge_pdf_reader": chosen, "knowledge_pdf_helper": program if helper else None}
+    settings = Settings.model_validate({"secret_key": "x" * 40} | given)
+    assert [reader.name for reader in pdf_backends(settings)] == order
