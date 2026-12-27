@@ -3,8 +3,9 @@
     uv run python tools/import_scan.py build/sbom/python.cdx.json
 
 Scans the imports of every Python file in core/, apps/ and packs/, maps each to the package
-that provides it, and reads that package's licence from the SBOM. deploy/ isn't scanned: the
-PDF helper there is a separate program, run as a child process (ADR-0024).
+that provides it, and reads that package's licence from the SBOM; an import of a package the
+SBOM gives no licence fails too. deploy/ isn't scanned: the PDF helper there is a separate
+program, run as a child process (ADR-0024).
 """
 
 import ast
@@ -48,6 +49,10 @@ def check_imports(
                 licence = licences.get(key, "")
                 if key not in licences:
                     problems.append(f"{path}: imports {name} from {dist}, which is not in the SBOM")
+                elif not licence.strip():
+                    problems.append(
+                        f"{path}: imports {name} from {dist}, whose licence the SBOM doesn't give"
+                    )
                 elif licence_gate.denied(licence):
                     problems.append(
                         f"{path}: imports {name} from {dist} ({licence}), "
