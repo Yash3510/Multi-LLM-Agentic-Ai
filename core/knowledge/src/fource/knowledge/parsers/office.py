@@ -3,8 +3,8 @@ presentation a page per slide. None says where its text stands, so no block has 
 pictures are not read."""
 
 import zipfile
-from collections.abc import Iterable, Iterator
-from contextlib import closing
+from collections.abc import Generator, Iterable, Iterator
+from contextlib import closing, contextmanager
 from itertools import groupby, islice
 from pathlib import Path
 
@@ -25,21 +25,28 @@ UNPACKED_BYTES = 512 * 1024**2
 MAX_PARTS = 10_000
 
 
-def _check_size(path: Path) -> None:
-    """Refuses a zip that unpacks past the caps, going by its directory, before any library
-    opens it. No library reads more of a part than the directory says it holds."""
-    with zipfile.ZipFile(path) as package:
-        parts = package.infolist()
-    if len(parts) > MAX_PARTS or sum(part.file_size for part in parts) > UNPACKED_BYTES:
-        raise Unreadable("Unpacked, the file is over 512 MiB or 10,000 parts.")
+@contextmanager
+def _opening(path: Path, what: str) -> Generator[None]:
+    """Around all of one file's reading. A zip that unpacks past the caps is refused by its
+    directory, before a library opens it; none reads more of a part than the directory says."""
+    try:
+        with zipfile.ZipFile(path) as package:
+            parts = package.infolist()
+        if len(parts) > MAX_PARTS or sum(part.file_size for part in parts) > UNPACKED_BYTES:
+            raise Unreadable("Unpacked, the file is over 512 MiB or 10,000 parts.")
+        yield
+    except Unreadable:
+        raise
+    except Exception as error:  # a broken file fails these libraries in many ways
+        raise Unreadable(f"The file couldn't be read as {what}.") from error
 
 
 def read_docx(path: Path, max_pages: int) -> list[Page]:
     """Headings, paragraphs and table rows, in the body's order. Headers, footers, footnotes
     and text boxes are left out."""
-    _check_size(path)
-    document = docx.Document(str(path))
-    return [_page(1, _word(document.iter_inner_content()))]
+    with _opening(path, "a Word file"):
+        document = docx.Document(str(path))
+        return [_page(1, _word(document.iter_inner_content()))]
 
 
 def _word(items: Iterable[Paragraph | Table]) -> Iterator[Block]:
@@ -58,8 +65,8 @@ def _word(items: Iterable[Paragraph | Table]) -> Iterator[Block]:
 def read_xlsx(path: Path, max_pages: int) -> list[Page]:
     """Each row with something in it is one block, as in a CSV file. A formula gives the value
     saved with it."""
-    _check_size(path)
-    with path.open("rb") as file:  # by name, openpyxl would want the name to end .xlsx
+    with _opening(path, "an Excel file"), path.open("rb") as file:
+        # By name, openpyxl would want the name to end .xlsx.
         with closing(openpyxl.load_workbook(file, read_only=True, data_only=True)) as book:
             pages: list[Page] = []
             # One page past the cap is enough to say there are too many.
@@ -73,13 +80,13 @@ def read_xlsx(path: Path, max_pages: int) -> list[Page]:
 
 def read_pptx(path: Path, max_pages: int) -> list[Page]:
     """Each slide's text frames and table rows, those in groups too. Notes are left out."""
-    _check_size(path)
-    slides = islice(pptx.Presentation(str(path)).slides, max_pages + 1)
-    pages: list[Page] = []
-    for number, slide in enumerate(slides, 1):
-        title = slide.shapes.title
-        pages.append(_page(number, _slide(slide.shapes, title and title.shape_id)))
-    return pages
+    with _opening(path, "a PowerPoint file"):
+        slides = islice(pptx.Presentation(str(path)).slides, max_pages + 1)
+        pages: list[Page] = []
+        for number, slide in enumerate(slides, 1):
+            title = slide.shapes.title
+            pages.append(_page(number, _slide(slide.shapes, title and title.shape_id)))
+        return pages
 
 
 def _slide(shapes: Iterable[BaseShape], title: int | None) -> Iterator[Block]:
