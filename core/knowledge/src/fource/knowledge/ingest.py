@@ -22,15 +22,20 @@ from fource.knowledge.documents import INGEST
 from fource.knowledge.errors import ScanLimit
 from fource.knowledge.kinds import Kind
 from fource.knowledge.models import Document, DocumentPage
-from fource.knowledge.ocr import OcrSetup, barred, queue_ocr
-from fource.knowledge.records import all_read, append_parse_entry, copy_file, failed
+from fource.knowledge.ocr import OCR, OcrSetup, barred, ocr_handler, queue_ocr
+from fource.knowledge.records import (
+    SPARE_SECONDS,
+    all_read,
+    append_parse_entry,
+    copy_file,
+    failed,
+)
 from fource.knowledge.runner import Failed, Limits, Reader
 from fource.knowledge.scanner import Scanner
 from fource.knowledge.values import DocumentState, PageSource, ReasonCode, ScanResult
 from fource.ledger import user_actor
 from fource.storage import Storage
 
-_SPARE_SECONDS = 120  # to copy the file out and record what came of it
 _UNFINISHED = (DocumentState.SCANNING, DocumentState.PARSING)
 # What to record of a document: its columns' new values, and the pages read from it.
 _Outcome = tuple[dict[str, object], Sequence[Page]]
@@ -89,15 +94,24 @@ def ingest_handler(
             await _record(session, storage, job, *found)
 
     # Past the lease another worker may start the job again.
-    lease = timedelta(seconds=limits.scan_seconds + limits.parse_seconds + _SPARE_SECONDS)
+    lease = timedelta(seconds=limits.scan_seconds + limits.parse_seconds + SPARE_SECONDS)
     return Handler(run, lease=lease)
 
 
 def knowledge_jobs(
-    database: Database, storage: Storage, scanner: Scanner, reader: Reader, limits: Limits
+    database: Database,
+    storage: Storage,
+    scanner: Scanner,
+    reader: Reader,
+    limits: Limits,
+    ocr: OcrSetup | None = None,
 ) -> dict[str, Handler]:
-    """The handlers a worker needs for documents, by job kind."""
-    return {INGEST: ingest_handler(database, storage, scanner, reader, limits)}
+    """The handlers a worker needs for documents, by job kind. OCR jobs are handled with or
+    without a model, so one queued before a model was unset still ends."""
+    return {
+        INGEST: ingest_handler(database, storage, scanner, reader, limits, ocr),
+        OCR: ocr_handler(database, storage, reader, ocr, limits),
+    }
 
 
 def _page_text(page: Page) -> str:
