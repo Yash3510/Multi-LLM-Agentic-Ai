@@ -234,7 +234,10 @@
     color: var(--color-stop);
   }
 
+  /* Positioned, so the hidden Actions label (absolute) scrolls with the table rather than widen the
+     page. */
   .scroll {
+    position: relative;
     overflow-x: auto;
   }
 

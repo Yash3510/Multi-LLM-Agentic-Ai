@@ -1,7 +1,7 @@
 // People and their own roles against a real 4CE server (web-screens.md, /admin/users and
 // /admin/skills): Overview lists the server's accounts and says why one can't be deleted; and an
 // account that is only a Skill Approver opens Skills, may approve there, and gets no other admin
-// page.
+// page. Real emails are longer than the stand-in ones, so the lists are measured with one.
 import { expect, type Page, test } from '@playwright/test';
 import { ACCOUNTS } from './account';
 
@@ -55,4 +55,26 @@ test('a Skill Approver who is not an Admin opens Skills, and no other admin page
   await page.goto('/admin/users/overview');
   await expect(page).toHaveURL(/:\d+\/$/);
   await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
+});
+
+test('a long email stays in its column, and the lists keep the page to a tablet', async ({
+  page,
+}) => {
+  const width = 820;
+  await page.setViewportSize({ width, height: 1180 });
+  await page.goto('/admin/users/overview');
+  await signIn(page, ada);
+  const cells = page.getByRole('row', { name: new RegExp(`^${katherine.name}`) }).getByRole('cell');
+  const email = (await cells.nth(2).getByText(katherine.email).boundingBox())!;
+  const lastActive = (await cells.nth(3).boundingBox())!;
+  expect(email.x + email.width).toBeLessThanOrEqual(lastActive.x);
+
+  // Each list scrolls sideways in its own box, never the page.
+  const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
+  expect(await pageWidth()).toBe(width);
+  await page.getByRole('link', { name: 'Access roles' }).click();
+  await expect(
+    page.getByRole('button', { name: `Edit roles for ${katherine.name}` }),
+  ).toBeAttached();
+  expect(await pageWidth()).toBe(width);
 });

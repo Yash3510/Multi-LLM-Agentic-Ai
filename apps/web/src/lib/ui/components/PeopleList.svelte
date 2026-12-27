@@ -448,7 +448,10 @@
     color: var(--color-white);
   }
 
+  /* Positioned, so the hidden Actions label (absolute) scrolls with the table rather than widen the
+     page. */
   .scroller {
+    position: relative;
     max-inline-size: 100%;
     overflow-x: auto;
     scrollbar-width: none;
@@ -600,6 +603,11 @@
 
   .email {
     max-inline-size: 192px;
+  }
+
+  /* A block, so a long email is cut short in its column rather than run over the next one. */
+  .email .text {
+    display: block;
   }
 
   .actions {
