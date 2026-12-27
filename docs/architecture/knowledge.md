@@ -11,7 +11,7 @@ tags: [4ce, architecture, knowledge, storage]
 
 # Knowledge
 
-How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files, PDFs and Office files can be uploaded to one, and the worker [scans and reads](#ingest) them.
+How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files, PDFs and Office files can be uploaded to one, and the worker [scans and reads](#ingest) them, pages with no text by [OCR](#ocr).
 
 ## Public interface
 
@@ -30,7 +30,8 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `ScanLimit`, `ScannerUnavailable` | The errors for a file that can't be scanned whole (`scan_limit`, 422) and for no verdict (`scanner_unavailable`, 503). Neither message holds what was found |
 | `collection_name`, `collection_description` | The rules for both, giving the text as it is kept or `ValueError` |
 | `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType` | The [errors](api.md#errors) a caller can act on |
-| `Reader`, `Limits`, `Read`, `Failed` | [Reading a document](#reading-a-document): what one file holds, or the reason code and words for why it can't be read |
+| `Reader`, `Limits`, `Read`, `Rendered`, `Failed` | [Reading a document](#reading-a-document): what one file holds, or pictures of a PDF's pages, or the reason code and words for why not |
+| `OcrSetup`, `OCR`, `ocr_model_problem` | The gateway and model [OCR](#ocr) reads pages with, the OCR job's kind, and why a model's id can't be used |
 | `ReaderResult`, `Page`, `Block` | What reading gives |
 | `PdfBackend`, `PDFIUM`, `pdf_backends` | A program that reads PDFs, pypdfium2's, and the ones the settings name, in the order they are tried |
 | `run_child`, `ChildOutcome`, `Finished`, `ChildUnreadable`, `Crashed`, `TimedOut` | One reading child under a deadline, and how it ended |
@@ -64,7 +65,7 @@ The `knowledge.ingest` job ([jobs](jobs.md#kinds)) takes a stored file to `parse
 1. **A removed or finished document** is left alone: the job completes and records nothing.
 2. **Copy and scan.** The file is copied out of the store, which checks its hash, into a temporary folder that goes when the attempt ends, and the copy is [scanned](#malware-scanning). A clean or unscanned file makes the document `parsing`, with the scan's result and the scanner's version; a flagged file, or one past the scanner's limits, goes straight to step 4 as `failed`.
 3. **Read** the copy in a [child process](#reading-a-document).
-4. **Record,** in the transaction that completes the job: the document's columns, its pages (any an earlier read left are replaced) and one `knowledge.document.parse` entry ([ledger](ledger.md)). The update of the document comes first and skips a removed one, so a removal wins.
+4. **Record,** in the transaction that completes the job: the document's columns, its pages (any an earlier read left are replaced) and one `knowledge.document.parse` entry ([ledger](ledger.md)). The update of the document comes first and skips a removed one, so a removal wins. A PDF with pages that hold no text is not finished here: those pages are stored as `pending`, the document stays `parsing`, the first [OCR](#ocr) job is queued in the same transaction, and the job that reads the last page writes the entry.
 
 Steps 1 to 3 use short sessions of their own, so SQLite's write lock isn't held through the scan and the read.
 
@@ -77,9 +78,35 @@ A page's text is its blocks' text, a blank line apart, and `text_sha256` is the 
 | the file is past the scanner's limits | `failed`, `scan_limit` | done |
 | it can't be read, takes too long or has too many pages | `failed`, `unreadable`, `timeout` or `page_limit` | done |
 | no page has any text | `failed`, `no_text` | done |
+| pages have no text and no model can read them, or more pages than the cap | `failed`, `no_ocr_model` or `ocr_limit`, before any call | done |
+| pages have no text and a model can read them | stays `parsing` | done, and an OCR job queued |
 | the scanner or the file store can't answer | stays `scanning` or `parsing` | tried again, up to 5 attempts |
 
 A flagged file's bytes are unreadable as soon as the job commits, and the `storage.erase` job it queues erases them ([file storage](storage.md#writing-reading-deleting)). The signature's name is kept in `documents.scan_signature`, for an administrator, and is in no ledger entry, reason, job error or answer of the API.
+
+## OCR
+
+A page of a PDF with no readable text is read by a vision model through the [model gateway](models.md), in `knowledge.ocr` [jobs](jobs.md#kinds) ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)).
+
+- **Setup:** `FOURCE_KNOWLEDGE_OCR_MODEL` names the model on the server `FOURCE_MODEL_SERVER_URL` points at. Unset, or with the gateway off, a document with such a page fails with `no_ocr_model`. An id the gateway wouldn't take, such as a file path, stops the worker at start.
+- **The cap:** at most `FOURCE_KNOWLEDGE_OCR_MAX_PAGES` (200) pages of one document are read this way. A document with more fails with `ocr_limit` before any call. An administrator can raise the cap, or remove it with `0`, and restart the worker; the document can't be tried again until retry is built.
+- **Batches:** one job renders up to 5 pending pages in the [child process](#reading-a-document), each a PNG of at most `FOURCE_KNOWLEDGE_OCR_IMAGE_PX` (1600) on its longer side, and sends them one at a time, asking for at most 4,096 tokens a page. With pages left it queues the next job (key `knowledge.ocr:<document>:<first pending page>`) and points the document at it. A job the document doesn't point at, or for a removed or finished document, does nothing.
+- **One page, one transaction:** the `model.call` entry and the page's text commit together, so every call that answers has its page or, for a cut answer, its entry, whatever happens after, and a retried job never asks for a page already read. A call with no answer has no entry.
+- **A page read** has source `ocr` and one block: kind `ocr`, the text, the whole page as its box, the model and the prompt's version. The prompt is a constant in the code with a version (`OCR_PROMPT_VERSION`). An empty answer leaves the page with no text. When the last page is read the document is `parsed`, or `failed` with `no_text`, with `ocr_pages`, `ocr_model` and the parse entry.
+- **Time:** each call has `FOURCE_KNOWLEDGE_OCR_PAGE_SECONDS` (120); rendering has the read's deadline.
+
+| What happens at a page | The document | The job |
+| --- | --- | --- |
+| the gateway is off (`ModelUnavailable`, `off`) | `failed`, `no_ocr_model` | done |
+| the server is unreachable, busy or loading, or refuses the key | stays `parsing` | tried again |
+| the model takes too long (`ModelTimeout`, or past the page's time) | stays `parsing` | tried again |
+| the model isn't served or can't read images (`ModelUnsupported`) | `failed`, `ocr_refused` | done |
+| the server answers with an error (`ModelFailed`) | `failed`, `ocr_failed` | done |
+| the picture doesn't fit the model's context (`ModelContextExceeded`) | `failed`, `ocr_too_large` | done |
+| the answer is cut at its length limit | `failed`, `ocr_cut`; the cut text is not kept | done |
+| the page can't be rendered | `failed`, `unreadable` or `timeout` | done |
+
+Pages read before a failure keep their text.
 
 ## Malware scanning
 
@@ -124,10 +151,11 @@ A file that can't be opened is no answer of clamd's: `scan` raises the `OSError`
 pypdfium2 (PDFium) reads them inside the same child ([ADR-0024](../adr/0024-pdf-readers.md)).
 
 - **A block is a line of text,** in the order PDFium gives, with `bbox` as left, top, right and bottom in points from the top left of the page as it is shown (turned and cropped as the file says). The page's size is the shown one. A word PDFium finds broken by a hyphen at a line's end is one line, the hyphen kept.
-- **A page with no line of text** is `textless`. There is no OCR yet, so it is stored empty, and a PDF with no text at all fails with `no_text`.
+- **A page with no line of text** is `textless`, and is read by [OCR](#ocr).
+- **Rendering** is the contract's second mode: `Reader.render` gives 1 to 5 pages as PNGs, drawn by PDFium and saved with Pillow. The answer has to give the pages asked for and no others, each naming a PNG that is there, in the folder and at most 20 MiB, or the next reader is tried.
 - **A broken file or one behind a password** is `unreadable`. One page past the cap is read, which is enough for `page_limit`.
 - **A second reader** can stand in. `FOURCE_KNOWLEDGE_PDF_READER` names the one tried first (`pypdfium2` unless set), and `FOURCE_KNOWLEDGE_PDF_HELPER` the file of PyMuPDF's program, which is started in pypdfium2's place or after it. The next reader is tried when one says it can't read the file, crashes or answers outside the contract, within what is left of the one deadline; a timeout or the page cap tries no other. The program itself is not built yet, so by default there is one reader.
-- **The contract** a reading program answers to is [`pdf-pages.schema.json`](../../core/knowledge/src/fource/knowledge/pdf-pages.schema.json): the request on stdin, `result.json` or `unreadable` in `out`, and the exit codes. It already holds the request for rendering pages, which nothing sends yet.
+- **The contract** a reading program answers to is [`pdf-pages.schema.json`](../../core/knowledge/src/fource/knowledge/pdf-pages.schema.json): the requests to read and to render on stdin, `result.json` or `unreadable` in `out`, and the exit codes.
 
 ### Office files
 
@@ -160,7 +188,7 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-There is no OCR, no PyMuPDF program, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+There is no PyMuPDF program, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
@@ -168,4 +196,4 @@ There is no OCR, no PyMuPDF program, and no retry or removal. Chunking, embeddin
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files, PDFs and Office files in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files, PDFs and Office files in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner; OCR against a stand-in model server), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
