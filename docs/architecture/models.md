@@ -11,7 +11,7 @@ tags: [4ce, architecture, models, security]
 
 # Model gateway
 
-How 4CE calls a model. The code is [`core/models`](../../core/models/README.md), whose README has the exact behaviour; this page is for setting a server up and knowing what to expect of it. 4CE talks to one model server, whichever it supports: llama.cpp's server, Ollama, vLLM, LM Studio or Bionic (the development server, on `http://localhost:1234/v1`, which serves LM Studio's API), or any other server with the OpenAI-compatible API. Nothing is tied to a model vendor. The server builds the gateway for health, the `models` command and [the model list](api.md#the-model-list) a signed-in account reads; nothing in 4CE calls a model yet.
+How 4CE calls a model. The code is [`core/models`](../../core/models/README.md), whose README has the exact behaviour; this page is for setting a server up and knowing what to expect of it. 4CE talks to one model server, whichever it supports: llama.cpp's server, Ollama, vLLM, LM Studio or Bionic (the development server, on `http://localhost:1234/v1`, which serves LM Studio's API), or any other server with the OpenAI-compatible API. Nothing is tied to a model vendor. The server builds the gateway for health, the `models` command and [the model list](api.md#the-model-list) a signed-in account reads. The worker's [OCR](knowledge.md#ocr) is the one thing in 4CE that calls a model so far.
 
 ## Configuration
 
