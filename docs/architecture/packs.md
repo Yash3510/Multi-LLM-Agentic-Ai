@@ -18,7 +18,7 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | Name | What it is |
 | --- | --- |
 | `SCHEMAS`, `schema(name)` | The published JSON Schemas of the pack manifest and the rule pack |
-| `load_data(path, data)` | What a `.yaml`, `.yml` or `.json` file of a pack says. `path` picks the parser and names the file in a refusal |
+| `load_data(path, data)` | What a `.yaml`, `.yml` or `.json` file of a pack says. `path` picks the parser by its ending, in lower case, and names the file in a refusal; any other ending is refused |
 | `MAX_DATA_BYTES` | 1 MiB, the largest data file read |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 

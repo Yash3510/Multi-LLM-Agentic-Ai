@@ -34,6 +34,8 @@ _SCALARS = (
 
 def load_data(path: str, data: bytes) -> object:
     """What a `.yaml`, `.yml` or `.json` file of a pack says. `path` names it in a refusal."""
+    if not path.endswith((".yaml", ".yml", ".json")):
+        raise _refused(path, "is not a .yaml, .yml or .json file")
     if len(data) > MAX_DATA_BYTES:
         raise _refused(path, "is larger than 1 MiB")
     try:
