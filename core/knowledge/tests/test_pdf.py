@@ -147,13 +147,21 @@ async def test_a_picture_that_is_not_what_was_asked_is_refused(tmp_path: Path, d
     assert isinstance(outcome, Failed) and outcome.code == ReasonCode.UNREADABLE, outcome
 
 
-@pytest.mark.parametrize("count", [0, 1, 5, 6])
-def test_one_to_five_pages_are_rendered_at_a_time(count: int) -> None:
-    pages = list(range(1, count + 1))
+@pytest.mark.parametrize(
+    ("pages", "good"),
+    [
+        ([], False),
+        ([1], True),
+        ([1, 2, 3, 4, 5], True),
+        ([1, 2, 3, 4, 5, 6], False),
+        ([0], False),  # pages count from 1
+    ],
+)
+def test_one_to_five_pages_are_rendered_at_a_time(pages: list[int], good: bool) -> None:
     sent: dict[str, Any] = {"mode": "render", "kind": "pdf", "file": "f", "out": "o"}
     sent |= {"pages": pages, "max_side_px": 300, "seconds": 1}
     refused = bool(list(renders().iter_errors(sent)))
-    assert refused == (count in (0, 6))
+    assert refused != good
     if refused:
         with pytest.raises(ValidationError):
             RenderRequest.model_validate(sent)
