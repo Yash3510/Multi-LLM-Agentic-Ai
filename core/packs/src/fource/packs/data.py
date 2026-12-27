@@ -5,15 +5,19 @@ import json
 import math
 import re
 from collections.abc import Hashable
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
 from fource.packs.errors import PackUnreadable
 
 MAX_DATA_BYTES = 1024 * 1024
+MAX_DEPTH = 32
 _TOO_DEEP = "nested too deeply"
 _YAML = "tag:yaml.org,2002:"
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+# PyYAML doesn't join an escaped pair, so the advice is the character or one long escape.
+_LONE = 'holds a lone surrogate: write the character itself, or an escape such as "\\U0001F600"'
 # YAML 1.2's core scalars without its octal and hex, with the characters each can start with.
 # PyYAML's own are YAML 1.1's, where yes and 1:30 are not text and a date is not a string.
 _SCALARS = (
@@ -35,13 +39,14 @@ def load_data(path: str, data: bytes) -> object:
     try:
         if path.endswith(".json"):
             # surrogatepass lets raw surrogate bytes through, to be refused by name.
-            return json.loads(
+            result = json.loads(
                 data.decode("utf-8", "surrogatepass"),
                 object_pairs_hook=_object,
                 parse_float=_finite,
                 parse_constant=_finite,
             )
-        return yaml.load(data.decode("utf-8"), Loader=_StrictLoader)
+        else:
+            result = yaml.load(data.decode("utf-8"), Loader=_StrictLoader)
     except RecursionError:
         raise _refused(path, _TOO_DEEP) from None
     except UnicodeDecodeError:
@@ -52,6 +57,28 @@ def load_data(path: str, data: bytes) -> object:
         raise _refused(path, f"{where}{error.problem}") from None
     except (yaml.YAMLError, ValueError) as error:
         raise _refused(path, " ".join(str(error).split())) from None
+    _check(path, result)
+    return result
+
+
+def _check(path: str, result: object) -> None:
+    """Refuses nesting over `MAX_DEPTH` and a lone surrogate in any key or value, which the
+    pack's hash couldn't encode. A list is walked, not the stack."""
+    left: list[tuple[object, int]] = [(result, 1)]
+    while left:
+        item, level = left.pop()
+        if isinstance(item, str):
+            if _SURROGATE.search(item):
+                raise _refused(path, _LONE)
+        elif isinstance(item, dict | list):
+            if level > MAX_DEPTH:
+                raise _refused(path, _TOO_DEEP)
+            if isinstance(item, dict):
+                found = cast("dict[object, object]", item)
+                inside = [*found, *found.values()]
+            else:
+                inside = cast("list[object]", item)
+            left.extend((child, level + 1) for child in inside)
 
 
 def _refused(path: str, problem: str) -> PackUnreadable:
