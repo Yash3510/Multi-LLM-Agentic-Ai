@@ -484,13 +484,13 @@ describe('fake source', () => {
 describe('fake workspace', () => {
   it('counts each workspace tab and lists models', async () => {
     const source = createFakeSource({ pace: 0 });
-    expect(await source.workspaceCounts()).toEqual({ models: 0, prompts: 0, skills: 0, tools: 7 });
+    expect(await source.workspaceCounts()).toEqual({ models: 0, prompts: 0, tools: 7 });
     expect(await source.listModels()).toEqual([]);
   });
 });
 
 describe('fake model editor data', () => {
-  it('offers the base models, collections, tools and skills the capture account has', async () => {
+  it('offers the base models, collections and tools the capture account has', async () => {
     const source = createFakeSource({ pace: 0 });
     expect((await source.listBaseModels()).map((model) => model.name)).toEqual([
       '4CE / TONY (Orchestrator)',
@@ -499,7 +499,6 @@ describe('fake model editor data', () => {
     ]);
     expect((await source.listCollections()).collections).toHaveLength(2);
     expect(await source.listTools()).toHaveLength(7);
-    expect(await source.listSkills()).toEqual([]);
   });
 
   it('saves a model into the list and its count', async () => {
@@ -557,37 +556,6 @@ describe('fake prompts', () => {
     expect(await source.getPrompt(made.id)).toMatchObject({ active: false, command: 'brief' });
     await source.deletePrompt(made.id);
     expect(await source.listPrompts()).toEqual([]);
-  });
-});
-
-describe('fake skills', () => {
-  const draft = {
-    id: 'ratio-check',
-    name: 'Ratio Check',
-    description: 'Checks ratios.',
-    instructions: '# Ratio check',
-  };
-
-  it('creates, lists and counts skills, and refuses a taken id', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const made = await source.createSkill(draft);
-    expect(made).toMatchObject({ id: 'ratio-check', active: true, writable: true });
-    expect((await source.workspaceCounts()).skills).toBe(1);
-    await expect(source.createSkill(draft)).rejects.toThrow('ratio-check');
-  });
-
-  it('edits, switches off and deletes a skill', async () => {
-    const source = createFakeSource({ pace: 0 });
-    await source.createSkill(draft);
-    await source.setSkillActive('ratio-check', false);
-    await source.updateSkill('ratio-check', {
-      name: 'Ratios',
-      description: 'D',
-      instructions: 'I',
-    });
-    expect(await source.getSkill('ratio-check')).toMatchObject({ name: 'Ratios', active: false });
-    await source.deleteSkill('ratio-check');
-    expect(await source.listSkills()).toEqual([]);
   });
 });
 

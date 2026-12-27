@@ -2,6 +2,7 @@
 // installed skills, each with its source, its status and what it may do in plain words; one more
 // installed from its folder; a draft read in full, approved by two people, disabled and
 // uninstalled; and a Skill Approver who isn't an Admin, who opens them and no other admin page.
+// The workspace's old skill addresses come here, and the model editor offers the approved ones.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -180,4 +181,26 @@ test('a Skill Approver who is not an Admin opens Skills, and no other admin page
   await page.evaluate(() => history.go(-3));
   await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
   await expect(strip).toHaveCount(0);
+});
+
+test("the workspace's old skill addresses open Skills", async ({ page }) => {
+  for (const old of [
+    '/workspace/skills',
+    '/workspace/skills/create',
+    '/workspace/skills/ratio-check',
+  ]) {
+    await page.goto(old);
+    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/admin\/skills$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Skills' })).toBeVisible();
+  }
+});
+
+test("the model editor's skill picker offers the approved skills alone", async ({ page }) => {
+  await page.goto('/workspace/models/create');
+  await page.getByRole('button', { name: 'Select Skill' }).click();
+  await expect(page.getByRole('button', { name: 'cite-sources' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'summarise-document' })).toBeVisible();
+  // One is a draft, the other disabled.
+  await expect(page.getByRole('button', { name: 'reference-lookup' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'weekly-summary' })).toHaveCount(0);
 });
