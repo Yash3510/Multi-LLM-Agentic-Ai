@@ -23,3 +23,46 @@ copyright notice appears in all copies.
 
 HarfBuzz ("Old MIT"): its copyright holders and its two paragraphs are in
 BUILD_LICENSES/harfbuzz.txt in the folder above.
+
+
+GNU libiconv in lxml 6.2.1, which the Word and PowerPoint readers use (ADR-0050)
+
+lxml's binary wheels have GNU libiconv linked into them. GNU libiconv is covered by the GNU
+Lesser General Public License, version 2.1, whose text ships with 4CE in
+deploy/licences/lgpl-2.1.txt. 4CE uses lxml unmodified, exactly as PyPI ships it. The source:
+
+lxml 6.2.1, sha256 6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6
+https://files.pythonhosted.org/packages/7c/b6/bf9f4746ced527642368ca56a9afe7f8c640fbf672c0f3d64d90f3d4a11f/lxml-6.2.1.tar.gz
+
+GNU libiconv 1.18 (Linux wheels), sha256 3b08f5f4f9b4eb82f151a7040bfd6fe6c6fb922efe4b1659c66ea933276965e8
+https://ftp.gnu.org/gnu/libiconv/libiconv-1.18.tar.gz
+
+GNU libiconv 1.19 (Windows wheels), sha256 88dd96a8c0464eca144fc791ae60cd31cd8ee78321e67397e25fc095c4a19aa6
+https://ftp.gnu.org/gnu/libiconv/libiconv-1.19.tar.gz
+
+
+Credit notices for Pillow 13.0.0, which the PowerPoint reader brings (ADR-0050)
+
+Pillow carries the libraries ADR-0050 lists. Their licence texts and copyright notices come with
+the package, in pillow-13.0.0.dist-info/licenses/LICENSE, and ship with every copy of it. The
+Windows wheel's file leaves out two of them, libaom and libraqm: theirs ship with 4CE in
+deploy/licences/aom.txt and deploy/licences/raqm.txt.
+
+The Python Imaging Library is Copyright (c) 1997-2011 by Secret Labs AB and (c) 1995-2011 by
+Fredrik Lundh and contributors. Pillow is Copyright (c) 2010 by Jeffrey 'Alex' Clark and
+contributors.
+
+This software is based in part on the work of the FreeType Team
+(https://www.freetype.org).
+
+This software is based in part on the work of the Independent JPEG Group.
+
+libtiff: the notice above is Pillow's copy's too. The LZW code in it was developed by the
+University of California, Berkeley; Copyright (c) 1985, 1986 The Regents of the University of
+California.
+
+HarfBuzz ("Old MIT"): its copyright holders and its two paragraphs are in Pillow's LICENSE file.
+
+libXau and libXdmcp (Linux wheels): Copyright 1988, 1993, 1994, 1998 The Open Group, and
+Copyright 1989, 1998 The Open Group (author Keith Packard). Their permission notices are in
+Pillow's LICENSE file.
