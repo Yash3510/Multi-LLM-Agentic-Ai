@@ -3,6 +3,7 @@ the page as it is shown, turned and cropped as the file says. A page with no lin
 `textless`."""
 
 import ctypes
+from collections.abc import Sequence
 from itertools import groupby
 from pathlib import Path
 
@@ -24,6 +25,25 @@ def read_pdf(path: Path, max_pages: int) -> list[Page]:
         return [_page(pdf[index], index + 1) for index in range(min(len(pdf), max_pages + 1))]
     except pypdfium2.PdfiumError as error:  # broken, or behind a password
         raise Unreadable(NOT_A_PDF) from error
+
+
+def render_pdf(path: Path, pages: Sequence[int], max_side_px: int, out: Path) -> list[Page]:
+    """Each page asked for as a PNG in `out`, its longer side `max_side_px` pixels."""
+    try:
+        pdf = pypdfium2.PdfDocument(path)
+        return [_picture(pdf[number - 1], number, max_side_px, out) for number in pages]
+    except pypdfium2.PdfiumError as error:
+        raise Unreadable(NOT_A_PDF) from error
+
+
+def _picture(page: pypdfium2.PdfPage, number: int, max_side_px: int, out: Path) -> Page:
+    width, height = page.get_size()
+    # PDFium rounds a picture's size up, so aim half a pixel short.
+    scale = (max_side_px - 0.5) / max(width, height, 1)
+    name = f"page-{number}.png"
+    page.render(scale=scale).to_pil().save(out / name)
+    found = {"number": number, "width": width, "height": height, "image": name}
+    return Page.model_validate(found | {"blocks": [], "textless": True}, context={"mode": "render"})
 
 
 def _page(page: pypdfium2.PdfPage, number: int) -> Page:
