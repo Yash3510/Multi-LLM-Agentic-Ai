@@ -139,3 +139,40 @@ async def test_textless_pages_wait_for_an_ocr_job(orgs: Orgs, storage: Storage) 
     assert (job.id, job.key) == (document.job_id, f"knowledge.ocr:{added.id}:2")
     assert job.payload == {"document": str(added.id), "actor": str(document.added_by)}
     assert await entries(orgs, "knowledge.document.parse") == []
+
+
+@pytest.mark.parametrize("missing", ["model", "server"])
+async def test_without_a_model_a_scan_fails_before_any_call(
+    orgs: Orgs, storage: Storage, missing: str
+) -> None:
+    await upload(orgs, storage, [None])
+    fake = FakeModel()
+    off = OcrSetup(gateway(fake, model_server_url=None), MODEL)
+    await ingest(orgs, storage, None if missing == "model" else off)
+
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code) == ("failed", "no_ocr_model")
+    assert document.reason and "FOURCE_KNOWLEDGE_OCR_MODEL" in document.reason
+    [entry] = await entries(orgs, "knowledge.document.parse")
+    assert entry.refs["reason_code"] == "no_ocr_model"
+    assert fake.requests == []
+    assert [job.kind for job in await rows(orgs, Job)] == ["knowledge.ingest"]
+
+
+@pytest.mark.parametrize(("cap", "code"), [(2, None), (1, "ocr_limit"), (0, None)])
+async def test_more_textless_pages_than_the_cap_are_not_read(
+    orgs: Orgs, storage: Storage, cap: int, code: str | None
+) -> None:
+    await upload(orgs, storage, [None, None])
+    fake = FakeModel()
+    await ingest(orgs, storage, OcrSetup(gateway(fake), MODEL), cap)
+
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code) == ("failed" if code else "parsing", code)
+    queued = [job for job in await rows(orgs, Job) if job.kind == "knowledge.ocr"]
+    assert len(queued) == (0 if code else 1)
+    if code:
+        assert document.reason and document.reason.startswith("2 pages")
+        assert "FOURCE_KNOWLEDGE_OCR_MAX_PAGES" in document.reason
+        assert len(await entries(orgs, "knowledge.document.parse")) == 1
+    assert fake.requests == []
