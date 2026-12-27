@@ -80,11 +80,11 @@ def test_a_reviewed_licence_applies_only_to_the_version_that_was_read() -> None:
     assert problems and "grimp 3.18" in problems[0]
 
 
-def test_a_commercially_licensed_library_passes() -> None:
+def test_pymupdf_is_refused_like_any_agpl_library() -> None:
     problems = licence_gate.check_components(
-        [component("PyMuPDF", "1.26.0", "AGPL-3.0-or-later")], reviewed={}
+        [component("PyMuPDF", "1.28.2", "AGPL-3.0-or-later")], reviewed={}
     )
-    assert problems == []
+    assert len(problems) == 1 and "denied" in problems[0]
 
 
 def test_reviewed_file_is_read_into_name_and_version() -> None:
