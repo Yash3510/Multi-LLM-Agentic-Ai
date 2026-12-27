@@ -37,6 +37,7 @@ from fource.ledger import EntryType, append, read_entries, verify_ledger
 from fource.server import cli
 from fource.server.main import UnsafeDatabaseRole, create_app
 from fource.server.migrate import downgrade, upgrade
+from fource.server.worker import run_worker
 
 pytestmark = [pytest.mark.postgres, pytest.mark.anyio]
 SECRET = "s" * 40
@@ -372,6 +373,35 @@ async def test_a_collection_is_created_and_listed_through_the_app_role_on_postgr
     view = await pg_client.get(f"/api/collections/{made.json()['id']}")
     assert (made.status_code, again.status_code, view.status_code) == (201, 409, 200)
     assert listed == [made.json()] == [view.json()["collection"]]
+
+
+async def test_the_worker_reads_an_upload_through_the_app_role_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], tmp_path: Path
+) -> None:
+    """Ingest's own short sessions, the update that returns the row, the pages and the entry
+    all run as fource_app under row-level security."""
+    settings = Settings(
+        secret_key=SecretStr(SECRET),
+        database_url=SecretStr(postgres[1]),
+        data_dir=tmp_path,
+        knowledge_scanner="none",
+    )
+    app = create_app(settings)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        body = {"email": "first@example.com", "password": PASSWORD}
+        assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        name = {"name": "Handbooks"}
+        made = await client.post("/api/collections", json=name, headers=headers)
+        collection = f"/api/collections/{made.json()['id']}"
+        path = f"{collection}/documents?name=notes.txt"
+        await client.post(path, content=b"Line 3.", headers=headers)
+        assert await run_worker(settings, once=True) == 0
+        view = (await client.get(collection)).json()
+    await app.state.database.dispose()
+    assert [each["state"] for each in view["documents"]] == ["parsed"]
+    assert (view["collection"]["documents"], view["collection"]["ingesting"]) == (1, 0)
 
 
 async def test_a_racing_upload_is_answered_as_a_duplicate_on_postgres(

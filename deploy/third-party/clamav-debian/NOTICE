@@ -1,0 +1,7 @@
+ClamAV 1.5.5, used unmodified as a separate service through the Debian image the
+ClamAV team publishes, which also carries the signature database as of its build.
+Copyright (C) Cisco Systems, Inc. and/or its affiliates. This line is 4CE's wording,
+without years: it has not been compared with the notices in ClamAV's source.
+ClamAV is licensed under the GNU General Public License version 2 only. LICENSE is
+that licence's text as the Free Software Foundation publishes it; it has not been
+compared with the COPYING.txt of ClamAV's own source.

@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from fource.common import FourceError, Settings
 from fource.db import APP_ROLE, Database
+from fource.knowledge import Scanner, open_scanner
 from fource.live import Live, open_live
 from fource.models import Gateway, open_gateway
 from fource.server.errors import install_error_handlers
@@ -65,11 +66,13 @@ def create_app(
     live: Live | None = None,
     storage: Storage | None = None,
     models: Gateway | None = None,
+    scanner: Scanner | None = None,
 ) -> FastAPI:
     """The 4CE API. The engine, the live store (Redis when FOURCE_REDIS_URL is set, else this
     process's own), the file store (FOURCE_STORAGE) and the model gateway
-    (FOURCE_MODEL_SERVER_URL) are created here and closed on shutdown; tests may pass their own
-    `live`, `storage` and `models`. On PostgreSQL the lifespan connects at start-up to check the
+    (FOURCE_MODEL_SERVER_URL) are created here and closed on shutdown. So is the malware scanner
+    (FOURCE_KNOWLEDGE_SCANNER), which holds nothing open. Tests may pass their own `live`,
+    `storage`, `models` and `scanner`. On PostgreSQL the lifespan connects at start-up to check the
     role (not a superuser, not BYPASSRLS, not the owner of a table under row-level security), so
     an unreachable database fails start-up.
 
@@ -105,6 +108,7 @@ def create_app(
     app.state.live = store
     app.state.storage = files
     app.state.models = gateway
+    app.state.scanner = scanner if scanner is not None else open_scanner(settings)
     install_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)

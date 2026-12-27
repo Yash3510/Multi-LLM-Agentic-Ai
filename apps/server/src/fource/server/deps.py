@@ -17,6 +17,7 @@ from fource.identity import (
     authenticate,
     read_token,
 )
+from fource.knowledge import Scanner
 from fource.live import Live
 from fource.models import Gateway
 from fource.server.errors import ApprovalPending, CsrfFailed, SetupIncomplete
@@ -46,6 +47,11 @@ def live_of(request: Request) -> Live:
 def models_of(request: Request) -> Gateway:
     models: Gateway = request.app.state.models
     return models
+
+
+def scanner_of(request: Request) -> Scanner:
+    scanner: Scanner = request.app.state.scanner
+    return scanner
 
 
 def storage_of(request: Request) -> Storage:

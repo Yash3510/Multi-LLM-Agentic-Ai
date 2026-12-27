@@ -14,10 +14,16 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 | Date | Entry | Work package |
 | --- | --- | --- |
 | 2026-12-27 | [apps/web: outside images in answers, and people who share a name](2026/12/2026-12-27-fix-wp-ui-15-outside-images-and-namesakes.md) | WP-UI-15 (fix) |
+| 2026-12-27 | [Knowledge: reading Office files](2026/12/2026-12-27-wp-wp-kn-01-office.md) | WP-KN-01 |
 | 2026-12-27 | [apps/web: people and each person's own roles from the server](2026/12/2026-12-27-wp-wp-ui-15-people-on-server.md) | WP-UI-15 (part 5) |
 | 2026-12-27 | [docs: the state after knowledge and skills](2026/12/2026-12-27-docs-wp-sk-05-state.md) | WP-SK-05 |
+| 2026-12-27 | [Knowledge: reading PDFs](2026/12/2026-12-27-wp-wp-kn-01-pdf.md) | WP-KN-01 |
 | 2026-12-27 | [apps/web: the workspace loses its skills](2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md) | WP-SK-05 (part 9) |
 | 2026-12-27 | [apps/web: installing a skill from the Skills page](2026/12/2026-12-27-wp-wp-sk-05-install.md) | WP-SK-05 (part 8) |
+| 2026-12-27 | [Knowledge: scanning and reading an upload](2026/12/2026-12-27-wp-wp-kn-01-ingest.md) | WP-KN-01 |
+| 2026-12-27 | [Knowledge: reading a document in a child process](2026/12/2026-12-27-wp-wp-kn-01-reader.md) | WP-KN-01 |
+| 2026-12-27 | [Knowledge: ClamAV as a bundled service](2026/12/2026-12-27-wp-wp-kn-01-clamav.md) | WP-KN-01 |
+| 2026-12-27 | [Knowledge: the malware scanner's client](2026/12/2026-12-27-wp-wp-kn-01-scanner.md) | WP-KN-01 |
 | 2026-12-27 | [apps/web: collections and uploads from the server](2026/12/2026-12-27-wp-wp-ui-09-collections-on-server.md) | WP-UI-09 (part 7) |
 | 2026-12-27 | [Knowledge: uploading documents](2026/12/2026-12-27-wp-wp-kn-01-upload.md) | WP-KN-01 |
 | 2026-12-26 | [apps/web: installing a skill on the fake](2026/12/2026-12-26-wp-wp-sk-05-install-data.md) | WP-SK-05 (part 7) |

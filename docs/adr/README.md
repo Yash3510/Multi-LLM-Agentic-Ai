@@ -23,6 +23,7 @@ Numbers 0009 to 0034 are reserved by the master plan (§15) for the decisions it
 | [0015](0015-licence-allowlist-and-sbom-gate.md)     | Licence allowlist and SBOM gate                       | proposed        |
 | [0018](0018-sector-neutral-core.md)                 | A sector-neutral core; industries as packs            | proposed        |
 | [0023](0023-third-party-services.md)                | Third-party services: unmodified, separate, with source | proposed      |
+| [0024](0024-pdf-readers.md)                          | PDF readers                                           | proposed        |
 | [0026](0026-redis-for-live-state.md) | Redis for live events, cache, locks and rate limits | proposed |
 | [0029](0029-repository-layout-and-working-rules.md) | Repository layout and working rules                   | proposed        |
 | [0031](0031-documentation-knowledge-base.md)        | Documentation as the project's knowledge base         | proposed        |
@@ -41,4 +42,5 @@ Numbers 0009 to 0034 are reserved by the master plan (§15) for the decisions it
 | [0046](0046-connect-screens-to-the-server-one-at-a-time.md) | Connect screens to the server one at a time | proposed; amended 2026-11-25 (WP-UI-05 in two parts), 2026-12-26 (the session-change signal) and 2026-12-27 (whose roles the stand-in screens check) |
 | [0047](0047-ignore-one-gitleaks-finding-on-stand-in-data.md) | Ignore one gitleaks finding on stand-in data | accepted 2026-12-08 |
 | [0048](0048-managing-accounts.md) | Managing accounts | proposed; amended 2026-12-24 (the owner's word on sign-up) and 2026-12-25 (after review: what nobody has approved yet, and wording; point 1: the sign-up switch in a settings table of its own, migration `0009`) |
-| [0049](0049-ingest-and-malware-scanning.md) | Ingest and malware scanning | proposed |
+| [0049](0049-ingest-and-malware-scanning.md) | Ingest and malware scanning | accepted 2026-12-26 |
+| [0050](0050-licences-inside-lxml-and-pillow.md) | Licences inside the lxml and Pillow wheels | accepted 2026-12-27 |

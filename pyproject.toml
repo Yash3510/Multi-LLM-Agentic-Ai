@@ -44,6 +44,7 @@ pythonVersion = "3.12"
 include = ["core", "apps", "tools"]
 strict = ["core", "apps"]
 extraPaths = ["tools"]
+stubPath = "core/knowledge/stubs"  # types for pypdfium2, which ships none
 
 [tool.importlinter]
 root_packages = ["fource"]

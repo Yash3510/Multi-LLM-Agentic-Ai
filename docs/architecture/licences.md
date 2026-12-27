@@ -18,12 +18,12 @@ tags: [4ce, architecture, licences]
 
 ## The policy
 
-Master plan Appendix A. Changing it is R4's decision, recorded in an ADR; it is never changed to get a build green.
+Master plan Appendix A, as amended by ADR-0049. Changing it is R4's decision, recorded in an ADR; it is never changed to get a build green.
 
 | Class | Licences | Rule |
 | --- | --- | --- |
 | Allowed anywhere | MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PostgreSQL, PSF-2.0, Zlib, HPND, Unicode, OFL-1.1 (fonts), CC0-1.0, CC-BY-4.0 (data, with attribution) | Use freely, through our interfaces |
-| Allowed as an unmodified separate service | AGPL-3.0, including Redis's AGPL option | Never imported into 4CE code and never modified. Licence, notices and source ship with every image and update. |
+| Allowed as an unmodified separate service | AGPL-3.0, including Redis's AGPL option; GPL-2.0-only for ClamAV ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)) | Never imported into 4CE code and never modified. Licence, notices and source ship with every image and update. |
 | Allowed as a library only under a commercial licence | AGPL or GPL libraries whose owner sells one | Signed before the first install outside the team. Today: PyMuPDF (Artifex). |
 | Review required | MPL-2.0, LGPL-2.1/3.0, EPL-2.0; vendor redistributable runtimes | Only unmodified, as a separate process or dynamic link, and only after an ADR |
 | Denied | SSPL, RSAL, BSL, Commons Clause, Elastic License; AGPL or GPL code imported without a commercial licence; non-commercial licences | Never shipped |
@@ -76,6 +76,19 @@ On 2026-11-21, at commit `b4f3487`, on Linux, with file storage added, `just lic
 
 On 2026-12-26, at commit `ac7b6b7a`, on Windows 11, with `fource-models` added, the steps of `just licences` checked 80 components and scanned 139 files with no problems, and checked the 5 bundled services.
 
+**ClamAV** (the [malware scanner](services.md#clamav)) is GPL-2.0-only and runs as a separate, unmodified service: nothing of it is imported, and 4CE's client of its own reaches it over TCP alone. The policy named only AGPL-3.0 for that class, so R4 added ClamAV to it on 2026-12-26 ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)). No Python dependency came with it.
+
+On 2026-12-27, on Windows 11, with ClamAV added, `just licences` checked 81 components and scanned 181 files with no problems, and checked the 6 bundled services.
+
+**pypdfium2** (the default [PDF reader](knowledge.md#reading-a-document)) names no SPDX licence: its metadata says `BSD-3-Clause, Apache-2.0, dependency licenses`. Its own code is `Apache-2.0 OR BSD-3-Clause`; it carries PDFium and the libraries built into it, several under licences the policy doesn't name (the FreeType License, IJG, libpng-2.0, libtiff, HarfBuzz's "Old MIT", Anti-Grain Geometry 2.3, Apache-2.0 with the LLVM exception). The project lead approved them on 2026-12-27 for version 5.16.1 ([ADR-0024](../adr/0024-pdf-readers.md)): `tools/licence-review.toml` records the expression, read from the wheel's licence files that day, and an `[[approved]]` entry names ADR-0024 for exactly it. The musl wheels also carry the GCC runtime under GPL-3.0 with its exception; the expression leaves it out, and 4CE ships no musl build. The credits those licences ask for are in [`core/knowledge/NOTICE`](../../core/knowledge/NOTICE), and the full texts ship inside the package.
+
+**Office readers** (for [Office files](knowledge.md#office-files)), read from each package's metadata and licence files on 2026-12-27: python-docx 1.2.0, openpyxl 3.1.5, python-pptx 1.0.2 and et-xmlfile 2.0.0 (MIT), XlsxWriter 3.3.7 (BSD-2-Clause), lxml 6.2.1 (BSD-3-Clause) and Pillow 13.0.0 (MIT-CMU). Two of their wheels carry more than their metadata names, which the gate doesn't read. The owner's go-ahead of 2026-12-27 approved both for those versions ([ADR-0050](../adr/0050-licences-inside-lxml-and-pillow.md)): each has a `[[package]]` entry with its whole expression and an `[[approved]]` entry naming ADR-0050 for exactly it.
+
+- **lxml**, which python-docx and python-pptx need, has GNU libiconv (LGPL-2.1) statically linked into its own `etree` and `objectify` modules in the Windows and Linux x86-64 wheels. The policy allows LGPL only after an ADR, as a separate process or a dynamic link; ADR-0050 makes an exception for this library, unmodified, exactly as PyPI ships it, with the [LGPL-2.1 text](../../deploy/licences/lgpl-2.1.txt), and a credit and where the source is in [`core/knowledge/NOTICE`](../../core/knowledge/NOTICE). A new lxml passes the gate on its own metadata, so whoever updates it reads its licence files again.
+- **Pillow's** wheels carry FreeType, libjpeg-turbo, libpng, libtiff and others, under licences the policy doesn't name; ADR-0050 lists and approves each. Neither wheel bundles GPL or LGPL code: FriBiDi (LGPL) would be loaded from the system at run time, libimagequant (GPL) isn't built in, and the LGPL and GPL parts of XZ are its tools and scripts. The Windows wheel's licence file leaves out [libaom](../../deploy/licences/aom.txt) and [libraqm](../../deploy/licences/raqm.txt), which are compiled into it, so their texts ship with 4CE.
+
+On 2026-12-27, on Windows 11, with the Office readers added, `just licences` checked 89 components and scanned 197 files with no problems, and checked the 6 bundled services.
+
 ## Decisions
 
-[ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); all four are proposed.
+[ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); those four are proposed. [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and pypdfium2's licences) is proposed, [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ClamAV, and Pillow) and [ADR-0050](../adr/0050-licences-inside-lxml-and-pillow.md) (what lxml's and Pillow's wheels carry) are accepted.

@@ -1,8 +1,8 @@
 """The worker process: `fource-server worker` (master plan §6.2, ADR-0040).
 
-The same code as the server, a different role: it runs queued jobs, erasing the bytes of
-deleted files (storage.erase), and the scheduled ledger checkpoint when
-FOURCE_LEDGER_CHECKPOINT_MINUTES is set.
+The same code as the server, a different role: it runs queued jobs, reading uploaded
+documents (knowledge.ingest), erasing the bytes of deleted files (storage.erase), and the
+scheduled ledger checkpoint when FOURCE_LEDGER_CHECKPOINT_MINUTES is set.
 """
 
 import asyncio
@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from fource.common import Settings
 from fource.db import Database, table_missing
 from fource.jobs import Handler, Job, Recurring, Worker
+from fource.knowledge import Document, Limits, Reader, knowledge_jobs, open_scanner, pdf_backends
 from fource.ledger import UnusableKey, load_private_key
 from fource.server.ledger_commands import key_file
 from fource.server.main import UnsafeDatabaseRole, check_database_role
@@ -77,6 +78,10 @@ async def run_worker(settings: Settings, *, once: bool) -> int:
     try:
         storage = open_storage(settings)
         handlers[ERASE] = erase_handler(storage)
+        limits = Limits.from_settings(settings)
+        scanner = open_scanner(settings)
+        reader = Reader(limits, pdf_backends(settings))
+        handlers.update(knowledge_jobs(database, storage, scanner, reader, limits))
         await check_database_role(database)
         worker = Worker(database, handlers, recurring=recurring)
         # A pass swallows its errors (the worker logs them and carries on), so look at what it
@@ -86,6 +91,7 @@ async def run_worker(settings: Settings, *, once: bool) -> int:
         async with database.session() as session:
             await session.scalar(select(Job.id).limit(1))
             await session.scalar(select(StoredFile.id).limit(1))
+            await session.scalar(select(Document.id).limit(1))
         # Before the first pass, which can run long: a SIGTERM then stops the worker cleanly.
         task = asyncio.current_task()
         if task is not None and sys.platform != "win32":  # Windows: Ctrl+C stops at once

@@ -37,7 +37,8 @@ A worker visits every organisation in turn. On PostgreSQL it LISTENs on a connec
 
 ## Kinds
 
-- **`storage.erase`** (always run): deletes the bytes of a deleted file and marks its record erased ([file storage](storage.md#writing-reading-deleting)). Payload `{"file": "<file id>"}`, key `storage.erase:<file id>`, queued by `Storage.delete` in the caller's transaction with 30 attempts (the back-off doubles to an hour, so it keeps trying for about a day), and a lease of 5 minutes, longer than one S3 call with its three attempts, since the worker holds every job for the longest lease it has.
+- **`storage.erase`** (always run): deletes the bytes of a deleted file and marks its record erased ([file storage](storage.md#writing-reading-deleting)). Payload `{"file": "<file id>"}`, key `storage.erase:<file id>`, queued by `Storage.delete` in the caller's transaction with 30 attempts (the back-off doubles to an hour, so it keeps trying for about a day), and a lease of 5 minutes, longer than one S3 call with its three attempts.
+- **`knowledge.ingest`** (always run): [scans and reads](knowledge.md#ingest) an uploaded document. Payload `{"document": "<document id>", "actor": "<user id>"}`, key `knowledge.ingest:<document id>`, queued by the upload with 5 attempts. Its lease is the scan's timeout, the read's and 2 minutes more: 14 minutes unless `FOURCE_CLAMAV_TIMEOUT_SECONDS` or `FOURCE_KNOWLEDGE_PARSE_SECONDS` say otherwise. A PDF is read by the [readers](knowledge.md#pdfs) the settings name.
 - **`ledger.checkpoint`** (recurring, only when `FOURCE_LEDGER_CHECKPOINT_MINUTES` is set): below.
 
 ## Recurring and scheduled jobs
@@ -48,11 +49,11 @@ A recurring job is an ordinary job with the key `recurring:<kind>`: at the start
 
 ## The worker command
 
-`fource-server worker [--once]` (`just worker`) first loads the signing key if checkpoints are on (and refuses to start without a usable one), opens the file store (`FOURCE_STORAGE`) and always runs `storage.erase` jobs, which delete the bytes of deleted files (5 minutes of lease, 30 attempts; [ADR-0044](../adr/0044-file-storage-behind-one-interface.md)), then checks its database role as the server does and refuses a superuser, a `BYPASSRLS` role or a table owner ([database](database.md#row-level-security)), and runs until stopped. `--once` runs the jobs that are due and exits, printing how many attempts it made; it exits 1 when any attempt or any organisation's pass failed, so cron and scripts can tell. The first SIGINT or SIGTERM lets the running job finish; a second stops at once. On Windows, Ctrl+C stops at once. Stopping at once prints `Stopped.` and exits 130. A database that isn't migrated says to run `just migrate`.
+`fource-server worker [--once]` (`just worker`) first loads the signing key if checkpoints are on (and refuses to start without a usable one), opens the file store (`FOURCE_STORAGE`) and always runs `storage.erase` jobs, which delete the bytes of deleted files (5 minutes of lease, 30 attempts; [ADR-0044](../adr/0044-file-storage-behind-one-interface.md)) and `knowledge.ingest` jobs with the scanner `FOURCE_KNOWLEDGE_SCANNER` names, then checks its database role as the server does and refuses a superuser, a `BYPASSRLS` role or a table owner ([database](database.md#row-level-security)), and runs until stopped. `--once` runs the jobs that are due and exits, printing how many attempts it made; it exits 1 when any attempt or any organisation's pass failed, so cron and scripts can tell. The first SIGINT or SIGTERM lets the running job finish; a second stops at once. On Windows, Ctrl+C stops at once. Stopping at once prints `Stopped.` and exits 130. A database that isn't migrated says to run `just migrate`.
 
 ## Known limits
 
-- **No heartbeats:** a handler must finish within its lease. The worker holds every job for the longest lease among its handlers, 5 minutes, because `storage.erase` is always registered (the checkpoint handler asks for 2). One that doesn't may run twice; only one run commits, and effects outside the database (files) must be safe to repeat.
+- **No heartbeats:** a handler must finish within its lease. The worker holds every job for the longest lease among its handlers, ingest's 14 minutes by default (`storage.erase` asks for 5 and the checkpoint for 2), so after a worker is lost, any job it held may wait that long before another takes it. One that doesn't may run twice; only one run commits, and effects outside the database (files) must be safe to repeat.
 - **Finished jobs are kept;** there is no pruning and no priority yet.
 - **SQLite:** one worker takes a job at a time, and nothing wakes a worker but its poll.
 - **One query per organisation per pass,** to look for work.

@@ -17,6 +17,9 @@ services:
   grafana:
     networks: [core, host-access]
     ports: ["127.0.0.1:3000:3000"]
+  clamav:
+    networks: [core, host-access]
+    ports: ["127.0.0.1:3310:3310"]
 
 networks:
   host-access: {}

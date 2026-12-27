@@ -43,7 +43,7 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | `skills/<skill-name>/` | 4CE's built-in skills | _planned_ |
 | `tests/` | tests that cross package boundaries: `integration/`, `e2e/`, `security/` | _planned_ |
 | `evals/` | the eval harness; golden data lives in each pack | _planned_ |
-| `deploy/` | `compose/`, `config/<service>/` and `third-party/<component>/` ([bundled services](services.md)); `installer/` and `systemd/` later | partly built |
+| `deploy/` | `compose/`, `config/<service>/` and `third-party/<component>/` ([bundled services](services.md)); `licences/`, the licence texts that ship with the program because a Python package's wheel leaves them out ([licences](licences.md)); `installer/` and `systemd/` later | partly built |
 | `docs/` | the knowledge base and Obsidian vault ([documentation rules](documentation.md)) | built |
 | `tools/` | repository scripts, each run through a `just` command or a git hook | built |
 
@@ -170,7 +170,7 @@ Other files are lower case. Upper-case names are limited to `README.md`, `CHANGE
 | Check | Tool | State |
 | --- | --- | --- |
 | Python formatting and lint | ruff | built |
-| Python types | pyright (strict for `core/` and `apps/`) | built |
+| Python types | pyright (strict for `core/` and `apps/`); a library that ships no types, and that pyright knows none for, has a stub of the calls made, in [`core/knowledge/stubs`](../../core/knowledge/stubs/pypdfium2.pyi) | built |
 | Repo hygiene, and every pack's `pack.yaml` against the spec | [`tools/repo_check.py`](../../tools/repo_check.py) | built |
 | Sector neutrality | [`tools/neutrality_check.py`](../../tools/neutrality_check.py) | built |
 | Commit message words | [`tools/commit_words.py`](../../tools/commit_words.py), a commit-msg hook | built |

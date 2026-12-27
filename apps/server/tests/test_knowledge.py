@@ -6,11 +6,12 @@ import anyio
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from fource.common import Settings
+from fource.common import Settings, now
 from fource.db import Database, Org
 from fource.identity import Role, User, create_user
+from fource.jobs import Job, JobState
 from fource.knowledge import Classification, create_collection
 from fource.ledger import Entry, read_entries
 from fource.server.main import create_app
@@ -194,10 +195,11 @@ async def test_the_view_says_who_may_upload(settings: Settings, client: httpx.As
         view = (await client.get(f"{COLLECTIONS}/{made['id']}")).json()
         may_upload[name] = view.pop("may_upload")
         cap = settings.knowledge_max_file_mb * 1024 * 1024
+        kinds = [".txt", ".md", ".csv", ".pdf", ".docx", ".xlsx", ".pptx"]
         assert view == {
             "collection": made,
             "documents": [],
-            "limits": {"kinds": [".txt", ".md", ".csv"], "max_bytes": cap},
+            "limits": {"kinds": kinds, "max_bytes": cap},
         }
     assert may_upload == {"ada": True, "zoe": True, "cy": False}
 
@@ -290,6 +292,24 @@ async def test_an_upload_is_stored_and_listed_newest_first(client: httpx.AsyncCl
     view = (await client.get(f"{COLLECTIONS}/{one}")).json()
     assert view["documents"] == [second, document]
     assert view["collection"]["ingesting"] == 2
+
+
+async def test_a_document_whose_job_failed_for_good_is_answered_as_failed(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    one = await adas_collection(client)
+    await upload(client, one, "notes.txt")
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        # The attempts ran out: the document's row still says it is being scanned.
+        await session.execute(update(Job).values(state=JobState.FAILED, finished_at=now()))
+    view = (await client.get(f"{COLLECTIONS}/{one}")).json()
+    [document] = view["documents"]
+    assert (document["state"], document["reason_code"]) == ("failed", "retries_exhausted")
+    assert document["reason"]
+    assert view["collection"]["ingesting"] == 0
 
 
 async def test_only_the_owner_or_an_admin_uploads(client: httpx.AsyncClient) -> None:

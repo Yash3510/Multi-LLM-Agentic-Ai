@@ -37,6 +37,7 @@ def test_the_server_command_runs_and_signs_in(tmp_path: Path) -> None:
     # cwd is tmp_path below, so no developer .env is read
     env = {k: v for k, v in os.environ.items() if not k.startswith("FOURCE_")}
     env |= {"FOURCE_SECRET_KEY": "k" * 40, "FOURCE_DATABASE_URL": url}
+    env["FOURCE_KNOWLEDGE_SCANNER"] = "none"  # no clamd: health would wait for one
 
     migrated = subprocess.run(
         [str(script), "migrate"],

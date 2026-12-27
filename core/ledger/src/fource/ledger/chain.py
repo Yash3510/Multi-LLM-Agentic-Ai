@@ -50,6 +50,7 @@ class EntryType(StrEnum):
     MODEL_CALL = "model.call"
     KNOWLEDGE_COLLECTION_CREATE = "knowledge.collection.create"
     KNOWLEDGE_DOCUMENT_ADD = "knowledge.document.add"
+    KNOWLEDGE_DOCUMENT_PARSE = "knowledge.document.parse"
 
 
 @dataclass(frozen=True)

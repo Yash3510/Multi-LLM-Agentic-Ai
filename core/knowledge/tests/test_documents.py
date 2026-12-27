@@ -26,6 +26,7 @@ from fource.knowledge import (
     add_document,
     create_collection,
     documents,
+    list_collections,
     list_documents,
 )
 from fource.ledger import Entry, read_entries
@@ -281,6 +282,25 @@ async def test_content_whose_job_failed_for_good_can_be_added_again(
     assert found[first.id].reason_code == ReasonCode.RETRIES_EXHAUSTED
     assert found[first.id].reason
     assert found[again.document.id].state == DocumentState.SCANNING
+
+
+@pytest.mark.parametrize("state", [DocumentState.SCANNING, DocumentState.PARSING])
+async def test_a_document_whose_job_failed_for_good_shows_failed(
+    orgs: Orgs, storage: Storage, state: DocumentState
+) -> None:
+    database, org_id, _ = orgs
+    collection = await a_collection(database, org_id)
+    await add(database, storage, collection)
+    async with database.org_session(org_id) as session:
+        await session.execute(update(Document).values(state=state))
+        await session.execute(update(Job).values(state=JobState.FAILED, finished_at=now()))
+    async with database.org_session(org_id) as session:
+        [shown] = await list_documents(session, collection.id)
+        [listed] = await list_collections(session)
+
+    assert (shown.state, shown.reason_code) == ("failed", "retries_exhausted")
+    assert shown.reason
+    assert (listed.ingesting, listed.documents) == (0, 0)
 
 
 @pytest.mark.parametrize(

@@ -30,3 +30,17 @@ class UnsupportedFileType(FourceError):
 
     code = "unsupported_file_type"
     status = 415
+
+
+class ScanLimit(FourceError):
+    """The scanner couldn't scan the file whole. A partly scanned file never passes."""
+
+    code = "scan_limit"
+    status = 422
+
+
+class ScannerUnavailable(FourceError):
+    """No verdict: the scanner can't be reached, took too long or failed. Worth another try."""
+
+    code = "scanner_unavailable"
+    status = 503

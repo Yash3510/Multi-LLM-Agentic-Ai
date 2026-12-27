@@ -11,7 +11,7 @@ tags: [4ce, architecture, knowledge, storage]
 
 # Knowledge
 
-How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, and text files can be uploaded to one. Nothing reads them yet.
+How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files, PDFs and Office files can be uploaded to one, and the worker [scans and reads](#ingest) them.
 
 ## Public interface
 
@@ -21,12 +21,19 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `create_collection`, `get_collection`, `collection_summary`, `list_collections` | [Collections](#collections), in the caller's organisation session |
 | `CollectionSummary` | A collection with its owner's name, its parsed documents, those still being read and the latest reading |
 | `add_document`, `Added` | [Adding a document](#adding-a-document), and whether the collection already held it |
-| `list_documents`, `document_summary`, `DocumentSummary` | A document with its file's name and size and who added it; a list is newest first, without removed ones |
+| `list_documents`, `document_summary`, `DocumentSummary` | A document with its file's name and size, who added it and its state as shown: `failed` (`retries_exhausted`) when its job has failed for good; a list is newest first, without removed ones |
 | `Kind`, `KindInfo`, `KINDS`, `kind_of`, `first_bytes_match`, `SNIFF_BYTES` | The kinds of file taken and how one is told |
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |
 | `may_manage` | Whether a person may add to and remove from a collection |
+| `ingest_handler`, `knowledge_jobs` | The worker's handler for [ingest](#ingest), and the handlers a worker needs for documents, by job kind |
+| `Scanner`, `ClamdScanner`, `NoScanner`, `open_scanner`, `Scan` | [Malware scanning](#malware-scanning): the scanner `FOURCE_KNOWLEDGE_SCANNER` names, and what it said of a file |
+| `ScanLimit`, `ScannerUnavailable` | The errors for a file that can't be scanned whole (`scan_limit`, 422) and for no verdict (`scanner_unavailable`, 503). Neither message holds what was found |
 | `collection_name`, `collection_description` | The rules for both, giving the text as it is kept or `ValueError` |
 | `CollectionNotFound`, `CollectionNameTaken`, `NotCollectionOwner`, `InvalidFileName`, `UnsupportedFileType` | The [errors](api.md#errors) a caller can act on |
+| `Reader`, `Limits`, `Read`, `Failed` | [Reading a document](#reading-a-document): what one file holds, or the reason code and words for why it can't be read |
+| `ReaderResult`, `Page`, `Block` | What reading gives |
+| `PdfBackend`, `PDFIUM`, `pdf_backends` | A program that reads PDFs, pypdfium2's, and the ones the settings name, in the order they are tried |
+| `run_child`, `ChildOutcome`, `Finished`, `ChildUnreadable`, `Crashed`, `TimedOut` | One reading child under a deadline, and how it ended |
 | `Classification` | `PUBLIC`, `INTERNAL`, `CONFIDENTIAL`, `RESTRICTED`, lowest first (master plan §7.5) |
 | `DocumentState` | `scanning`, `parsing`, `parsed`, `failed` |
 | `ReasonCode` | Why a document failed: `unreadable`, `timeout`, `page_limit`, `no_text`, `refused`, `scan_limit`, `no_ocr_model`, `ocr_refused`, `ocr_failed`, `ocr_too_large`, `ocr_cut`, `ocr_limit`, `retries_exhausted` |
@@ -44,11 +51,97 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 
 ## Adding a document
 
-- **Kinds:** `.txt`, `.md` and `.csv`, told by the name's extension in any case. The first 64 KiB must be UTF-8 with no NUL (`first_bytes_match`).
+- **Kinds:** `.txt`, `.md`, `.csv`, `.pdf`, `.docx`, `.xlsx` and `.pptx`, told by the name's extension in any case. A PDF must start with `%PDF-` and an Office file with a zip's header; the text kinds' first 64 KiB must be UTF-8 with no NUL (`first_bytes_match`). An Office file behind a password isn't a zip, so the upload refuses it.
 - **Size:** `FOURCE_KNOWLEDGE_MAX_FILE_MB`, 50 unless set, never above the [file store's cap](storage.md). Unset, it follows a smaller store.
-- **One transaction,** the caller's: the file is [stored](storage.md), then the document is inserted as `scanning`, `knowledge.document.add` is written ([ledger](ledger.md)) and a `knowledge.ingest` [job](jobs.md) queued under `knowledge.ingest:<document>`. No worker takes that kind yet, so the job waits. The bytes go first so that SQLite's write lock isn't held while they arrive.
+- **One transaction,** the caller's: the file is [stored](storage.md), then the document is inserted as `scanning`, `knowledge.document.add` is written ([ledger](ledger.md)) and a `knowledge.ingest` [job](jobs.md) queued under `knowledge.ingest:<document>`. The worker takes it from there ([ingest](#ingest)). The bytes go first so that SQLite's write lock isn't held while they arrive.
 - **The same content** (SHA-256) in the same collection is answered with the document already there; the new file is deleted and the entry says `duplicate`. Two uploads at once can both miss the look, so the insert runs in a savepoint: when the index `documents_live_content` refuses it, the winner is read and answered the same way.
-- **A job that failed for good** leaves its document looking unfinished, since nothing is called when the attempts run out. An upload of the same content marks it `failed` (`retries_exhausted`) and adds the file anew. Until then the document shows the state it was left in.
+- **A job that failed for good** leaves its document looking unfinished, since nothing is called when the attempts run out. Its row stays as it was left, so the list and the collection's counts read the job's state too and show the document `failed` (`retries_exhausted`). An upload of the same content writes that into the row and adds the file anew.
+
+## Ingest
+
+The `knowledge.ingest` job ([jobs](jobs.md#kinds)) takes a stored file to `parsed` or `failed`:
+
+1. **A removed or finished document** is left alone: the job completes and records nothing.
+2. **Copy and scan.** The file is copied out of the store, which checks its hash, into a temporary folder that goes when the attempt ends, and the copy is [scanned](#malware-scanning). A clean or unscanned file makes the document `parsing`, with the scan's result and the scanner's version; a flagged file, or one past the scanner's limits, goes straight to step 4 as `failed`.
+3. **Read** the copy in a [child process](#reading-a-document).
+4. **Record,** in the transaction that completes the job: the document's columns, its pages (any an earlier read left are replaced) and one `knowledge.document.parse` entry ([ledger](ledger.md)). The update of the document comes first and skips a removed one, so a removal wins.
+
+Steps 1 to 3 use short sessions of their own, so SQLite's write lock isn't held through the scan and the read.
+
+A page's text is its blocks' text, a blank line apart, and `text_sha256` is the hash of the pages' text joined the same way.
+
+| What happens | The document | The job |
+| --- | --- | --- |
+| the file is read | `parsed` | done |
+| the scanner flags it | `failed`, `refused`; the file is deleted | done |
+| the file is past the scanner's limits | `failed`, `scan_limit` | done |
+| it can't be read, takes too long or has too many pages | `failed`, `unreadable`, `timeout` or `page_limit` | done |
+| no page has any text | `failed`, `no_text` | done |
+| the scanner or the file store can't answer | stays `scanning` or `parsing` | tried again, up to 5 attempts |
+
+A flagged file's bytes are unreadable as soon as the job commits, and the `storage.erase` job it queues erases them ([file storage](storage.md#writing-reading-deleting)). The signature's name is kept in `documents.scan_signature`, for an administrator, and is in no ledger entry, reason, job error or answer of the API.
+
+## Malware scanning
+
+`Scanner` has two forms. `ClamdScanner` (the default, `FOURCE_KNOWLEDGE_SCANNER=clamav`) speaks to a clamd over TCP with a client of 4CE's own, so it needs no package. `NoScanner` (`none`, for development without one) records a file as `not_scanned`, which never counts as passed (master plan §6.1).
+
+- **One command a connection:** `zVERSION` for the engine and signature database, then `zINSTREAM`, which takes the file as frames of 64 KiB, each after its 4-byte length, ended by an empty frame. `zPING` answers health.
+- **Limits:** 5 s to connect; `FOURCE_CLAMAV_TIMEOUT_SECONDS` (120) for the version and the scan together; an answer of at most 4 KiB; 2 s for a ping. A document may not be above `FOURCE_CLAMAV_MAX_MB` (100), which has to match clamd's `StreamMaxLength`.
+- **The answer is read while the file goes out,** because clamd refuses a file part way through and hangs up, and a write that failed first would lose its reason.
+- **A host with several addresses** has the next one tried after 0.25 s: on Windows `localhost` is `::1` first, which takes 2 s to refuse.
+
+| clamd's answer | What `scan` gives |
+| --- | --- |
+| `stream: OK` | `clean` |
+| `stream: <signature> FOUND` | `flagged`, with the signature's name |
+| `stream: Heuristics.Limits.Exceeded… FOUND`, or `INSTREAM size limit exceeded. ERROR` | `ScanLimit`: too large or too deeply nested to scan whole, and a partly scanned file never passes |
+| any other answer, one with no end in 4 KiB, a refused or lost connection, silence past the timeout | `ScannerUnavailable` |
+
+A file that can't be opened is no answer of clamd's: `scan` raises the `OSError` itself, before anything is sent.
+
+`just services` also starts a clamd, on `127.0.0.1:3310` ([bundled services](services.md#clamav); not yet run), which the default settings reach. Its limits are in [`clamd.conf`](../../deploy/config/clamav/clamd.conf): it takes up to 100 MiB, and a file it can't scan whole, because it unpacks past a limit or takes over 60 s, is one `scan` raises `ScanLimit` for. With no clamd at `FOURCE_CLAMAV_HOST` and `FOURCE_CLAMAV_PORT`, health reports the scanner `unavailable` ([API](api.md#endpoints)).
+
+## Reading a document
+
+`Reader.read(path, kind, out)` reads one file in a child process, `python -I -m fource.knowledge.reader`, because the file is untrusted, a parser can crash or never return, and a thread can't be stopped ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)). One JSON request goes in on stdin, and the child leaves `result.json` in `out`, an empty folder of the caller's.
+
+- **Pages of blocks.** A block is a paragraph, a heading, a row or OCR text, with its box on the page where there are pages. The result names the reader and its version.
+- **Text files** are one page with no size. `.txt` is its paragraphs; `.md` too, with `#` headings as heading blocks outside fenced code; each `.csv` row with something in it is a block, its cells apart by tabs. The whole file must be UTF-8 with no NUL, not only the head the upload looked at.
+- **PDFs** are read [page by page](#pdfs), each line a block, and [Office files](#office-files) by their own libraries.
+- **Limits:** `FOURCE_KNOWLEDGE_PARSE_SECONDS` (600) for the whole read, `FOURCE_KNOWLEDGE_MAX_PAGES` (2000), and 256 MiB for the answer. On Linux the child also limits itself to 2 GiB of address space and that many seconds of CPU before it opens the file.
+- **A child past its time is killed,** on POSIX with every process it started; on Windows only the child itself, which is good enough for development.
+- **The answer is checked** against the contract (`contract.py`): page numbers rising and at most 100,001 (one past the highest page cap, so a reader can say there are more), sizes not negative, no NUL in a block's text or in the reader's name or version, each of those two at most 64 characters, and no image except when rendering, then a bare file name. The child's output is discarded, since it can quote the document.
+
+| The child | `Reader.read` gives |
+| --- | --- |
+| answers | `Read`, or `Failed` with `page_limit` |
+| says it can't read the file (exit 3) | `Failed` with `unreadable` and its reason |
+| dies, leaves no answer or one outside the contract | `Failed` with `unreadable` |
+| runs past the deadline | `Failed` with `timeout` |
+
+### PDFs
+
+pypdfium2 (PDFium) reads them inside the same child ([ADR-0024](../adr/0024-pdf-readers.md)).
+
+- **A block is a line of text,** in the order PDFium gives, with `bbox` as left, top, right and bottom in points from the top left of the page as it is shown (turned and cropped as the file says). The page's size is the shown one. A word PDFium finds broken by a hyphen at a line's end is one line, the hyphen kept.
+- **A page with no line of text** is `textless`. There is no OCR yet, so it is stored empty, and a PDF with no text at all fails with `no_text`.
+- **A broken file or one behind a password** is `unreadable`. One page past the cap is read, which is enough for `page_limit`.
+- **A second reader** can stand in. `FOURCE_KNOWLEDGE_PDF_READER` names the one tried first (`pypdfium2` unless set), and `FOURCE_KNOWLEDGE_PDF_HELPER` the file of PyMuPDF's program, which is started in pypdfium2's place or after it. The next reader is tried when one says it can't read the file, crashes or answers outside the contract, within what is left of the one deadline; a timeout or the page cap tries no other. The program itself is not built yet, so by default there is one reader.
+- **The contract** a reading program answers to is [`pdf-pages.schema.json`](../../core/knowledge/src/fource/knowledge/pdf-pages.schema.json): the request on stdin, `result.json` or `unreadable` in `out`, and the exit codes. It already holds the request for rendering pages, which nothing sends yet.
+
+### Office files
+
+python-docx, openpyxl and python-pptx read them inside the same child, and the result names the one used and its version. Their pages have no size and their blocks no box, and no page is `textless`, since pictures are not read.
+
+| File | Pages | Blocks |
+| --- | --- | --- |
+| `.docx` | one | paragraphs, those in a Title or Heading style as headings, and table rows, in the body's order; what content controls and tracked insertions hold is read, tracked deletions are not. Headers, footers, footnotes, comments, text boxes and the numbers Word puts before list items are left out |
+| `.xlsx` | one per sheet, hidden ones too | each row with something in it; a formula gives the value saved with it, so one saved without a value is empty. Chart sheets are left out |
+| `.pptx` | one per slide, hidden ones too | the title as a heading, the other text frames and table rows, those in groups too. Notes, charts and SmartArt are left out |
+
+- **A row** is its cells apart by tabs. A Word table's merged cell is given once across, and a table inside a cell is folded into that cell.
+- **A zip is checked before a library opens it:** one whose directory lists more than 10,000 parts, or more than 512 MiB unpacked, is `unreadable`.
+- **A file that opens badly** is `unreadable`, "couldn't be read as" a Word, an Excel or a PowerPoint file.
 
 ## Tables
 
@@ -67,12 +160,12 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-Nothing reads an uploaded document: there is no malware scan, no ingest handler, no reading or parsing, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+There is no OCR, no PyMuPDF program, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
-[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; proposed) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
+[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; accepted), [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and their licences; proposed), [ADR-0050](../adr/0050-licences-inside-lxml-and-pillow.md) (the licences inside the Office readers' wheels; accepted) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all three in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files, PDFs and Office files in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
