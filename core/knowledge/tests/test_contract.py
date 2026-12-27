@@ -3,6 +3,7 @@ from importlib.resources import files
 
 import pytest
 from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
 from pydantic import ValidationError
 
 from fource.knowledge import ReaderResult
@@ -75,6 +76,10 @@ def test_an_image_name_holds_no_path(name: str) -> None:
 SCHEMA = json.loads(files("fource.knowledge").joinpath("pdf-pages.schema.json").read_text("utf-8"))
 
 
+def validator() -> Validator:
+    return Draft202012Validator(SCHEMA)
+
+
 @pytest.mark.parametrize(
     ("page", "good"),
     [
@@ -95,7 +100,7 @@ SCHEMA = json.loads(files("fource.knowledge").joinpath("pdf-pages.schema.json").
 )
 def test_the_schema_and_the_models_agree(page: dict[str, object], good: bool) -> None:
     result = a_result(page)
-    assert Draft202012Validator(SCHEMA).is_valid(json.loads(result)) == good
+    assert (not list(validator().iter_errors(json.loads(result)))) == good
     try:
         ReaderResult.model_validate_json(result, context=RENDER)
     except ValidationError:

@@ -7,9 +7,11 @@ from collections.abc import Mapping, Sequence
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
+from typing import Any
 
 import pytest
 from jsonschema import Draft202012Validator
+from jsonschema.protocols import Validator
 
 from fource.common import Settings
 from fource.knowledge import (
@@ -36,6 +38,11 @@ make_pdf = _MODULE.make_pdf
 
 LIMITS = Limits(max_pages=3, parse_seconds=60, scan_seconds=90)
 SCHEMA = json.loads(files("fource.knowledge").joinpath("pdf-pages.schema.json").read_text("utf-8"))
+
+
+def requests() -> Validator:
+    """What a reading program may be sent when reading."""
+    return Draft202012Validator(SCHEMA | {"$ref": "#/$defs/readRequest"})
 
 
 async def read(folder: Path, pages: object, **options: int) -> Read | Failed:
@@ -121,10 +128,10 @@ async def test_the_other_reader_gets_only_what_is_left_of_the_deadline(
     given: list[float] = []
 
     async def spy(
-        argv: Sequence[str], request: Mapping[str, object], *, out: Path, seconds: float
+        argv: Sequence[str], request: Mapping[str, Any], *, out: Path, seconds: float
     ) -> ChildOutcome:
         # What a reader is sent is what the contract says it gets.
-        Draft202012Validator(SCHEMA | {"$ref": "#/$defs/readRequest"}).validate(dict(request))
+        assert not list(requests().iter_errors(dict(request)))
         given.append(seconds)
         return await run_child(argv, request, out=out, seconds=seconds)
 
