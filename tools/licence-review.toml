@@ -101,3 +101,8 @@ adr = "ADR-0037"
 name = "pypdfium2"
 licence = "Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND CC-BY-4.0 AND MIT AND Unicode-3.0 AND Zlib AND FTL AND IJG AND libpng-2.0 AND libtiff AND LicenseRef-HarfBuzz-Old-MIT AND LicenseRef-AGG-2.3 AND Apache-2.0 WITH LLVM-exception AND (Apache-2.0 WITH LLVM-exception OR BSL-1.0)"
 adr = "ADR-0024"
+
+[[approved]]
+name = "pillow"
+licence = "MIT-CMU"
+adr = "ADR-0049"
