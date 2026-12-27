@@ -13,6 +13,7 @@ dependencies = [
     "fource-models",
     "fource-storage",
     "pydantic>=2.14.1",
+    "pypdfium2>=5.16.0",
     "sqlalchemy[asyncio]>=2.1.4",
 ]
 

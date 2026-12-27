@@ -3,7 +3,7 @@ title: Licences and the licence gate
 type: architecture
 status: active
 owner: R4
-updated: 2026-11-22
+updated: 2026-12-27
 covers:
   - tools/licence_gate.py
   - tools/import_scan.py
@@ -80,6 +80,8 @@ On 2026-12-26, at commit `ac7b6b7a`, on Windows 11, with `fource-models` added, 
 
 On 2026-12-27, on Windows 11, with ClamAV added, `just licences` checked 81 components and scanned 181 files with no problems, and checked the 6 bundled services.
 
+**pypdfium2** (the default [PDF reader](knowledge.md#reading-a-document)) names no SPDX licence: its metadata says `BSD-3-Clause, Apache-2.0, dependency licenses`. Its own code is `Apache-2.0 OR BSD-3-Clause`; it carries PDFium and the libraries built into it, several under licences the policy doesn't name (the FreeType License, IJG, libpng-2.0, libtiff, HarfBuzz's "Old MIT", Anti-Grain Geometry 2.3, Apache-2.0 with the LLVM exception). The project lead approved them on 2026-12-27 for version 5.16.1 ([ADR-0024](../adr/0024-pdf-readers.md)): `tools/licence-review.toml` records the expression, read from the wheel's licence files that day, and an `[[approved]]` entry names ADR-0024 for exactly it. The musl wheels also carry the GCC runtime under GPL-3.0 with its exception; the expression leaves it out, and 4CE ships no musl build. The credits those licences ask for are in [`core/knowledge/NOTICE`](../../core/knowledge/NOTICE), and the full texts ship inside the package.
+
 ## Decisions
 
-[ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); those four are proposed. [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ClamAV) is accepted.
+[ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); those four are proposed. [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and pypdfium2's licences) is proposed, and [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ClamAV) is accepted.
