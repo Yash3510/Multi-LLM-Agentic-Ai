@@ -920,7 +920,8 @@ export interface Collection {
   id: string;
   name: string;
   description: string;
-  /** Its documents that are indexed, so answers can cite them. */
+  /** Its documents that have been read: indexed on the fake, so answers can cite them; parsed on
+   * the server, which doesn't index them yet. */
   documents: number;
   /** Its documents still moving through ingest. */
   ingesting: number;
@@ -929,14 +930,15 @@ export interface Collection {
   owner: { id: string; name: string };
 }
 
-/** The collections a person may read, and whether they may create one (an Admin or an owner). */
+/** The collections a person may read, and whether they may create one (any approved account). */
 export interface CollectionList {
   collections: Collection[];
   mayCreate: boolean;
 }
 
-/** Where a document is in ingest; a failed one says why in `reason`. */
-export type IngestState = 'uploading' | 'scanning' | 'parsing' | 'indexed' | 'failed';
+/** Where a document is in ingest; a failed one says why in `reason`. A parsed one has been read
+ * and isn't indexed yet, which is as far as the server takes it. */
+export type IngestState = 'uploading' | 'scanning' | 'parsing' | 'parsed' | 'indexed' | 'failed';
 
 /** A document in a collection, as its table and its file card show it. */
 export interface CollectionDocument {
@@ -1053,9 +1055,11 @@ export interface DataSource {
   signIn(email: string, password: string): Promise<User>;
   signUp(name: string, email: string, password: string): Promise<User>;
   signOut(): Promise<void>;
-  /** Whether the server has no account yet, so the first sign-up creates the admin. */
-  setupStatus(): Promise<{ firstAccount: boolean }>;
-  createFirstAccount(name: string, email: string, password: string): Promise<User>;
+  /** Whether the server has no account yet, so it asks for the first one, and whether it takes
+   * sign-ups. */
+  setupStatus(): Promise<{ firstAccount: boolean; signUp: boolean }>;
+  /** The setup code, which a server with no account prints; it goes only to the backend. */
+  createFirstAccount(name: string, email: string, password: string, code: string): Promise<User>;
   listChats(): Promise<ChatSummary[]>;
   getUserSettings(): Promise<UserSettings>;
   /** Merges the given parts into the saved settings; interface choices merge by key. */
@@ -1106,10 +1110,10 @@ export interface DataSource {
   /** The signed-in person's own access roles, none when signed out, for the screens' own checks. */
   myAccessRoles(): Promise<AccessRole[]>;
   /**
-   * Sets a person's access roles, giving them back with the `config.change` ledger entry written.
-   * Taking Admin from the last unlocked Admin is refused, saying why.
+   * Sets a person's access roles, giving them back with the `config.change` ledger entry written,
+   * or none when nothing was. Taking Admin from the last unlocked Admin is refused, saying why.
    */
-  setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger: number }>;
+  setAccessRoles(id: string, roles: AccessRole[]): Promise<{ person: UserAccess; ledger?: number }>;
   /** Locks or unlocks a person, as setAccessRoles does; locking the last unlocked Admin is refused. */
   setLocked(id: string, locked: boolean): Promise<{ person: UserAccess; ledger: number }>;
   /**
@@ -1341,16 +1345,17 @@ export interface DataSource {
   getWorkingPack(): Promise<Pack>;
   /** Makes an active pack the working pack; an inactive one is refused. */
   setWorkingPack(id: string): Promise<Pack>;
-  /** The collections the person may read, newest first, and whether they may create one. */
-  listCollections(): Promise<CollectionList>;
+  /** The collections the person may read, by name, and whether they may create one. A load
+   * function passes its own fetch. */
+  listCollections(fetch?: typeof globalThis.fetch): Promise<CollectionList>;
   /**
    * The collections as `listCollections` gives them, then again after each change (a document
    * moving through ingest, a collection created) until the signal aborts.
    */
   watchCollections(signal?: AbortSignal): AsyncIterable<CollectionList>;
   /**
-   * Creates a collection the person owns. A blank name is a `FieldError`; a person who is neither
-   * an Admin nor a collection's owner is refused.
+   * Creates a collection the person owns. A blank name is a `FieldError`, as is one the server
+   * says is taken; an account nobody has approved is refused.
    */
   createCollection(input: { name: string; description: string }): Promise<Collection>;
   /**

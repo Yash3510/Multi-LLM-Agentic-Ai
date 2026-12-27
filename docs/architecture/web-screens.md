@@ -94,6 +94,8 @@ These are 4CE's own components, rebuilt from their behaviour on the new tokens (
 - **Verdict badge.** A verdict glyph plus its word (PASS, REVIEW, FAIL, NO DATA), never colour alone.
 - **Classification banner.** The level (§7.5) in the pack's words, at the top of anything that carries classified content and on every print.
 
+**Base models in a dev build.** The screens that offer base models (Admin, Models; the model editor's Base Model picker; the task and arena model settings; the automation editor; the playground; the leaderboard and the usage page's names), none of them in this inventory, list the chat models of the configured [model server](models.md) ([WP-UI-09, part 6](frontend.md#wp-ui-09-part-6-the-base-models-from-the-server)). With no model server, or one that can't be used, they list none. The playground's answers, the access preview's models and the usage and leaderboard figures are still stand-in data, beside the server's model names.
+
 ## Route map
 
 Every route in one table. Details follow, grouped by area. `[id]` segments are opaque ids; nothing personal goes into a URL. A link encodes its id as one segment, so any id the server gives opens its page.
@@ -101,6 +103,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 | Route                                    | Screen                             | Milestone | Demo step | WP           |
 | ---------------------------------------- | ---------------------------------- | --------- | --------- | ------------ |
 | `/sign-in`                               | Sign-in                            | M1        | —         | UI-06        |
+| `/waiting`                               | Waiting for approval               | M1        | —         | UI-06        |
 | (layout)                                 | App shell, command palette         | M1        | all       | F-09         |
 | (error page)                             | Not found, no access, server error | M1        | —         | UI-06        |
 | `/ui`, `/ui/motion`                      | Component gallery, motion preview  | M1        | —         | F-09         |
@@ -150,9 +153,9 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 - **Purpose:** a person signs in with a local account and lands where they were going.
 - **People:** everyone. **Run roles:** none.
 - **Components:** logo motion (once), username and password fields with paste and autofill allowed (WCAG 3.3.8), one primary button, inline error.
-- **Data:** a server-side session as an HttpOnly, SameSite=Strict cookie, and the CSRF token for writes (§7.3, ADR-0035 §2). The return path is kept in memory, never in the URL query.
+- **Data:** a server-side session as an HttpOnly, SameSite=Strict cookie, and the CSRF token for writes (§7.3, ADR-0035 §2). The return path travels in the sign-in address's `return` query, and only an address inside the app is followed.
 - **Depends on:** WP-ID-01.
-- **Built so far:** sign-in, staying signed in and sign-out against the server, at `/auth` in the app; wrong details, the lockout and the rate limit show the server's message, and a server out of reach says so ([WP-UI-06, part 1](frontend.md#wp-ui-06-part-1-sign-in-session-and-sign-out-against-the-server)). The return path and session expiry come with the rest of WP-UI-06.
+- **Built so far:** sign-in, staying signed in and sign-out against the server, at `/auth` in the app; wrong details, the lockout and the rate limit show the server's message, and a server out of reach says so ([WP-UI-06, part 1](frontend.md#wp-ui-06-part-1-sign-in-session-and-sign-out-against-the-server)). On a server with no account the same page shows the first-account form, which asks for the setup code the server printed and makes the Admin ([part 3](frontend.md#wp-ui-06-part-3-first-run-setup-on-the-server)). Where the server takes sign-ups it offers "Create an account", which makes an account that waits for approval and goes to [`/waiting`](#waiting-waiting-for-approval) ([part 4](frontend.md#wp-ui-06-part-4-sign-up-on-the-server)). Someone signed out on a protected address goes to sign-in and comes back to it afterwards; when the server refuses an admin call because the session ended, the screen goes to sign-in the same way, a person now waiting goes to `/waiting`, and one no longer an Admin is moved off an admin page ([part 5](frontend.md#wp-ui-06-part-5-the-session-ending-with-the-return-path)). An ended session is otherwise noticed when the person opens a screen of another route or reloads the page; there is no banner before it expires.
 - **States:**
   - empty: the form.
   - loading: the button keeps its label and gains the six-dot ring.
@@ -160,6 +163,17 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
   - live: n/a.
   - decided: signed in, then redirect.
 - **Milestone:** M1. **Demo step:** precondition for all. **Tablet:** yes.
+
+### `/waiting`: Waiting for approval
+
+- **Purpose:** an account with no role yet learns that an Admin has to approve it, and gets no other screen ([ADR-0048](../adr/0048-managing-accounts.md), point 6).
+- **People:** an account waiting for approval; anyone else is sent to `/`, someone signed out to sign-in. **Run roles:** none.
+- **Components:** a heading, one line saying what is awaited, "Check again" and "Sign out", outside the app shell in the backend-required page's look.
+- **Data:** the session's person and their roles.
+- **Depends on:** WP-ID-02.
+- **Built so far** ([WP-UI-06, part 2](frontend.md#wp-ui-06-part-2-the-waiting-page)): all of it, against the server in a dev build. Every address but sign-in, the error page, the verification page and the design reference leads here. A demo build does the same for a fake person given the role `pending`.
+- **States:** empty, loading, live: n/a. error: a sign-out that fails says why in a toast. decided: once approved, "Check again" opens the app.
+- **Milestone:** M1. **Demo step:** —. **Tablet:** yes.
 
 ### (layout): App shell
 
@@ -446,7 +460,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - error: the server unreachable (could not check, never "valid"); a malformed fingerprint.
   - live: n/a; the check runs once per visit.
   - decided: matched and unchanged; not found; or chain broken.
-- **Built so far** ([WP-UI-11, part 1](frontend.md#wp-ui-11-part-1-the-verification-page) and [part 2](frontend.md#wp-ui-11-part-2-the-verification-page-signed-out)), on the fake source, opened from its address by anyone: one large result (released and unchanged, no record, changed after it was written, or could not check, never valid on a failed lookup); the fingerprint in full in groups of four with Copy; the ledger entry, the chain from it, and whether a signed checkpoint covers it yet; when it was released; for a signed-in person, the ledger entry linking to the ledger, and the run, subject and approver; a malformed fingerprint not looked up. Signed out, it stands outside the app shell and offers sign-in for the details. One column, read at tablet and phone widths. The receipt's and the audit sheet's QR codes open it ([WP-UI-03, part 4](frontend.md#wp-ui-03-part-4-the-qr-codes)). Not yet: a QR code inside the deliverable files themselves, and the loading state.
+- **Built so far** ([WP-UI-11, part 1](frontend.md#wp-ui-11-part-1-the-verification-page) and [part 2](frontend.md#wp-ui-11-part-2-the-verification-page-signed-out)), on the fake source, opened from its address by anyone: one large result (released and unchanged, no record, changed after it was written, or could not check, never valid on a failed lookup); the fingerprint in full in groups of four with Copy; the ledger entry, the chain from it, and whether a signed checkpoint covers it yet; when it was released; for a signed-in person, the ledger entry linking to the ledger, and the run, subject and approver; a malformed fingerprint not looked up. Signed out, it stands outside the app shell and offers sign-in for the details; an account waiting for approval gets the same page without that offer. One column, read at tablet and phone widths. The receipt's and the audit sheet's QR codes open it ([WP-UI-03, part 4](frontend.md#wp-ui-03-part-4-the-qr-codes)). Not yet: a QR code inside the deliverable files themselves, and the loading state.
 - **Milestone:** M2. **Demo step:** 5. **Tablet:** yes; it is likely opened on a scanning device (see the open questions on phone width).
 
 ## Ledger and evidence pack
@@ -515,13 +529,13 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 ### `/knowledge`: Collections
 
 - **Purpose:** the document collections a person may see, so they know what answers can draw on.
-- **People:** everyone may read what policy allows; Admin and collection owners create collections. **Run roles:** none.
+- **People:** everyone may read what policy allows; every approved account creates collections and owns them (decided by the owner, 2026-12-26). **Run roles:** none.
 - **Components:** `DataTable` at default density: name, classification (M2), documents, last ingest, owner; a "New collection" dialog.
 - **Data:** collections the person may read, with counts and classification.
 - **Depends on:** WP-KN-01; classification (§7.5) and row-level security at M2, which have no WP id in §12.
 - **States:** empty: no collections yet; one action: New collection. loading: skeleton rows. error: failed to load. live: a collection's count changes while ingest runs. decided: n/a.
 - **Milestone:** M1. **Demo step:** —. **Tablet:** no.
-- **Built so far** ([WP-UI-09, part 2](frontend.md#wp-ui-09-part-2-the-collections-page)), on the fake source: the collections as a table at default density (name, documents with those still in ingest, last ingest as an age, owner), kept live while ingest runs; New collection for an Admin or a collection's owner, a refused name shown on its field; the empty state with its one action; skeleton rows while loading and the refusal when the list doesn't load; the shell's Knowledge destination. Each name opens its collection, and a new collection opens at once ([part 3](frontend.md#wp-ui-09-part-3-a-collections-page)). The workspace's knowledge is gone: its old addresses come here, and the model editor's Knowledge picker lists these collections ([part 5](frontend.md#wp-ui-09-part-5-the-workspace-loses-its-knowledge)). Not yet: classification (M2).
+- **Built so far** ([WP-UI-09, part 2](frontend.md#wp-ui-09-part-2-the-collections-page)), on the fake source: the collections as a table at default density (name, documents with those still in ingest, last ingest as an age, owner), kept live while ingest runs; New collection for every approved account (any role), a refused name shown on its field; the empty state with its one action; skeleton rows while loading and the refusal when the list doesn't load; the shell's Knowledge destination. Each name opens its collection, and a new collection opens at once ([part 3](frontend.md#wp-ui-09-part-3-a-collections-page)). The workspace's knowledge is gone: its old addresses come here, and the model editor's Knowledge picker lists these collections ([part 5](frontend.md#wp-ui-09-part-5-the-workspace-loses-its-knowledge)). A dev build lists and creates them on the server, reading again every 2 seconds ([part 7](frontend.md#wp-ui-09-part-7-collections-and-uploads-from-the-server)): by name. Not yet: classification (M2).
 
 ### `/knowledge/[collectionId]`: Collection and upload
 
@@ -537,7 +551,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - live: files moving through ingest, one state change at a time per card.
   - decided: indexed documents; a re-upload of the same content is recognised by its hash.
 - **Milestone:** M1; classification controls at M2. **Demo step:** —. **Tablet:** no.
-- **Built so far** ([WP-UI-09, part 3](frontend.md#wp-ui-09-part-3-a-collections-page)), on the fake source: the collection's name, description, owner, documents and last ingest; its documents as a table at default density (name, kind, size, hash prefix, ingest state with a failure's reason, added, added by), each state kept live while ingest runs; no documents yet; a collection that doesn't exist; skeleton rows while loading and the refusal when it doesn't load; Back to Knowledge. Uploads ([part 4](frontend.md#wp-ui-09-part-4-uploads-and-their-file-cards)), for the owner or an Admin: files dropped or chosen with Upload, each on its file card through ingest with its hash prefix once known, a refusal or failure with its reason, and a re-upload recognised by its hash; Upload as the empty state's one action. Not yet: classification (M2).
+- **Built so far** ([WP-UI-09, part 3](frontend.md#wp-ui-09-part-3-a-collections-page)), on the fake source: the collection's name, description, owner, documents and last ingest; its documents as a table at default density (name, kind, size, hash prefix, ingest state with a failure's reason, added, added by), each state kept live while ingest runs; no documents yet; a collection that doesn't exist; skeleton rows while loading and the refusal when it doesn't load; Back to Knowledge. Uploads ([part 4](frontend.md#wp-ui-09-part-4-uploads-and-their-file-cards)), for the owner or an Admin: files dropped or chosen with Upload, each on its file card through ingest with its hash prefix once known, a refusal or failure with its reason, and a re-upload recognised by its hash; Upload as the empty state's one action. A dev build keeps the collection and its files on the server ([part 7](frontend.md#wp-ui-09-part-7-collections-and-uploads-from-the-server)): text, Markdown and CSV files so far, within the server's cap, each left at Scanning until the server reads documents; a read one says Parsed. Not yet: classification (M2).
 
 ### `/knowledge/[collectionId]/[documentId]`: Document detail (later)
 
@@ -700,7 +714,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 - **Data:** users, groups and roles; each pack's role mapping.
 - **Depends on:** WP-ID-01, WP-ID-02, WP-PK-02.
 - **States:** empty: only the first admin; one action: Add user. loading: skeleton rows. error: a duplicate username; removing the last admin refused. live: n/a. decided: every change is a `config.change` ledger entry.
-- **Built so far** ([WP-UI-15, part 1](frontend.md#wp-ui-15-part-1-users-and-their-access-roles)), on the fake source: an Access roles tab beside People's Overview and Groups, with each person's name and email, access roles, groups, last sign-in and whether they can sign in; roles edited in a dialog of the eight; Lock and Unlock after a question naming the ledger entry; the `config.change` entry written, or the refusal's reason, shown above the table; the last unlocked Admin kept. The account's own role, which sign-in reads, is unchanged. With [part 2](frontend.md#wp-ui-15-part-2-the-packs-names-for-the-roles): the roles in the working pack's names, the core role under a renamed one in the dialog, and a read-only Role names tab with a row per core role and a column per active pack. Not yet: the empty state, and the loading and error states.
+- **Built so far** ([WP-UI-15, part 1](frontend.md#wp-ui-15-part-1-users-and-their-access-roles)), on the fake source: an Access roles tab beside People's Overview and Groups, with each person's name and email, access roles, groups, last sign-in and whether they can sign in; roles edited in a dialog of the eight; Lock and Unlock after a question naming the ledger entry; the `config.change` entry written, or the refusal's reason, shown above the table; the last unlocked Admin kept. The account's own role, which sign-in reads, is unchanged. With [part 2](frontend.md#wp-ui-15-part-2-the-packs-names-for-the-roles): the roles in the working pack's names, the core role under a renamed one in the dialog, and a read-only Role names tab with a row per core role and a column per active pack. With [part 3](frontend.md#wp-ui-15-part-3-access-roles-and-approval-on-the-server): in a dev build the Access roles tab lists the server's accounts and changes their roles (Overview and Groups stay stand-in); a person with no role reads as waiting for approval, and giving them one lets them in; saving unchanged roles records nothing and says so; Lock is refused, as it has no endpoint yet; a refused list or change shows the server's message. Not yet: the empty and loading states.
 - **Milestone:** M2 (M1 runs on seeded users; the demo needs a second person for maker-checker). **Demo step:** precondition for 3 and 4. **Tablet:** no.
 
 ### `/admin/notices`: Third-party notices

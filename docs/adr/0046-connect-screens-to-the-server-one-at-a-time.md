@@ -3,7 +3,7 @@ title: "Connect screens to the server one at a time"
 type: adr
 status: planned
 owner: R3
-updated: 2026-11-25
+updated: 2026-12-26
 covers: []
 tags: [4ce, adr]
 number: 46
@@ -52,6 +52,12 @@ The run screens (run view, sign-off page, receipt, audit sheet) need runs that a
 
 The frontend owner approved this amendment on 2026-11-25.
 
+## Amendment: the session-change signal (2026-12-26)
+
+A refused admin call can mean that the open page is out of date: its session ended, or its person now waits for approval or is no longer an Admin. The data layer says so for the whole app with `sessionEvents`, an `EventTarget` exported from `$lib/data` ([web data contract](../architecture/web-data-contract.md#session)). An admin call refused with `not_authenticated`, `approval_pending` or `forbidden` dispatches `change` and then rejects as before, and the root layout runs its load again. A later server slice can dispatch it the same way; the session calls never do, because that load asks one of them and would start another.
+
+This is a new contract in the frontend's data layer, recorded here for the frontend owner (R3) to accept or reshape.
+
 ## Status
 
-Proposed on 2026-11-17; amended on 2026-11-25. To be accepted by the frontend owner (R3), and by R1 for the departure from ADR-0035 §4.
+Proposed on 2026-11-17; amended on 2026-11-25 and 2026-12-26. To be accepted by the frontend owner (R3), and by R1 for the departure from ADR-0035 §4.

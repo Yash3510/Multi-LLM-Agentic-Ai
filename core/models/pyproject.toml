@@ -1,0 +1,25 @@
+[project]
+name = "fource-models"
+version = "0.1.0"
+description = "The model gateway: one interface for every model server 4CE supports, and model.call entries."
+requires-python = ">=3.12"
+dependencies = [
+    "anyio>=4.15.1",
+    "fource-common",
+    "fource-db",
+    "fource-ledger",
+    "httpx>=0.28.1",
+    "sqlalchemy[asyncio]>=2.1.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "fource.models"
+
+[tool.uv.sources]
+fource-common = { workspace = true }
+fource-db = { workspace = true }
+fource-ledger = { workspace = true }

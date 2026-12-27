@@ -36,6 +36,7 @@
     uploading: 'Uploading…',
     scanning: 'Scanning…',
     parsing: 'Reading…',
+    parsed: 'Parsed',
     indexed: 'Indexed',
     failed: 'Failed',
   };
@@ -103,16 +104,18 @@
     const dot = one.file.name.lastIndexOf('.');
     const kind = doc?.kind ?? (dot > 0 ? one.file.name.slice(dot + 1).toLowerCase() : '');
     const state = one.refused ? 'failed' : (doc?.state ?? 'uploading');
+    // Read, or indexed too: the card names which in its note.
+    const ready = state === 'parsed' || state === 'indexed';
     const file: FileInfo = {
       name: one.file.name,
       kind,
       size: one.file.size,
       hash: doc?.hash ?? '',
-      state: state === 'indexed' ? 'ready' : state,
+      state: ready ? 'ready' : state,
     };
     if (one.refused) return { file, note: one.refused };
     if (one.duplicate) return { file, note: `Already here as ${doc?.name}` };
-    return { file, note: state === 'indexed' ? 'Indexed' : doc?.reason };
+    return { file, note: ready ? STATES[state] : doc?.reason };
   }
 
   // What a collection takes, as the source's limits say.

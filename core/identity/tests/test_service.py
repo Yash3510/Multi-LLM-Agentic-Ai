@@ -1,6 +1,7 @@
 import asyncio
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -28,11 +29,13 @@ from fource.identity import (
     authenticate,
     client_address_digest,
     create_user,
+    list_users,
     needs_rehash,
     read_token,
     record_throttled,
     sign_in,
     sign_out,
+    start_session,
     unknown_email_digest,
     verify_password,
 )
@@ -161,6 +164,25 @@ async def test_a_success_resets_the_failure_count(org: tuple[Database, uuid.UUID
     await attempt(org, "ada@example.com", PASSWORD)  # one failure, not five: not locked
 
 
+async def test_only_a_successful_sign_in_is_kept_as_the_last_one(
+    org: tuple[Database, uuid.UUID], clock: list[datetime]
+) -> None:
+    database, org_id = org
+    with pytest.raises(InvalidCredentials):
+        await attempt(org, "ada@example.com", "wrong horse battery")
+    async with database.org_session(org_id) as session:
+        ada = await session.scalar(select(User))
+    assert ada is not None and ada.last_signin_at is None
+    signed_in_at = clock[0]
+    await attempt(org, "ada@example.com", PASSWORD)
+    clock[0] += timedelta(minutes=5)
+    with pytest.raises(InvalidCredentials):
+        await attempt(org, "ada@example.com", "wrong horse battery")
+    async with database.org_session(org_id) as session:
+        ada = await session.get(User, ada.id)
+    assert ada is not None and ada.last_signin_at == signed_in_at
+
+
 async def test_wrong_guesses_sent_together_still_lock_the_account(
     org: tuple[Database, uuid.UUID],
 ) -> None:
@@ -265,8 +287,8 @@ async def test_signing_out_forgets_revocations_that_have_expired(
 ) -> None:
     database, org_id = org
     user_id = (await attempt(org, "ada@example.com", PASSWORD)).user.id
-    early = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=1))
-    late = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=9))
+    early = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=1), 0)
+    late = TokenPayload(user_id, org_id, new_id(), clock[0] + timedelta(hours=9), 0)
     async with database.org_session(org_id) as session:
         await sign_out(session, early)
     clock[0] += timedelta(hours=2)
@@ -296,7 +318,7 @@ async def test_a_token_for_another_organisation_is_refused(
 ) -> None:
     database, org_id = org
     payload = (await attempt(org, "ada@example.com", PASSWORD)).token.payload
-    elsewhere = TokenPayload(payload.user_id, new_id(), payload.token_id, payload.expires_at)
+    elsewhere = replace(payload, org_id=new_id())
     async with database.org_session(org_id) as session:
         with pytest.raises(NotAuthenticated):
             await authenticate(session, elsewhere)
@@ -364,6 +386,39 @@ async def test_unknown_roles_are_refused(org: tuple[Database, uuid.UUID]) -> Non
     async with database.org_session(org_id) as session:
         with pytest.raises(ValueError):
             await create_user(session, email="b@example.com", password=PASSWORD, roles=["Boss"])
+
+
+async def test_skill_approver_is_the_eighth_role(org: tuple[Database, uuid.UUID]) -> None:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        user = await create_user(
+            session, email="sam@example.com", password=PASSWORD, roles=["Skill Approver"]
+        )
+    assert user.roles == ["Skill Approver"]
+    assert len(Role) == 8
+
+
+async def test_everyone_in_the_organisation_is_listed_by_email_active_or_not_and_no_one_else(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        await create_user(session, email="eve@example.com", password=PASSWORD, roles=[])
+    async with database.org_session(org_id) as session:
+        await create_user(session, email="zed@example.com", password=PASSWORD, roles=[])
+        bea = await create_user(session, email="bea@example.com", password=PASSWORD, roles=[])
+        bea.is_active = False
+    async with database.org_session(org_id) as session:
+        people = await list_users(session)
+    assert [(person.email, person.is_active) for person in people] == [
+        ("ada@example.com", True),
+        ("bea@example.com", False),
+        ("zed@example.com", True),
+    ]
 
 
 async def ledger(org: tuple[Database, uuid.UUID]) -> list[Entry]:
@@ -513,3 +568,76 @@ async def test_a_throttled_address_is_recorded_only_as_a_keyed_hash(
 def test_an_address_digest_never_matches_an_email_digest() -> None:
     text = "nobody@example.com"
     assert client_address_digest(text, SECRET) != unknown_email_digest(text, SECRET)
+
+
+async def test_creating_a_user_records_who_did_it_and_how(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        grace = await create_user(
+            session,
+            email="grace@example.com",
+            password=PASSWORD,
+            roles=[],
+            actor=None,
+            via="signup",
+        )
+    created = (await ledger(org))[-1]
+    assert (created.type, created.actor) == (EntryType.USER_CREATE, f"user:{grace.id}")
+    assert created.refs == {"user": str(grace.id), "roles": "", "via": "signup"}
+
+
+async def test_a_new_user_is_signed_in_without_their_password_again(
+    org: tuple[Database, uuid.UUID], clock: list[datetime]
+) -> None:
+    database, org_id = org
+    async with database.org_session(org_id) as session:
+        grace = await create_user(
+            session, email="grace@example.com", password=PASSWORD, roles=[], actor=None
+        )
+        result = await start_session(session, grace, secret=SECRET, ttl=TTL)
+    assert result.user.id == grace.id and result.user.last_signin_at == clock[0]
+    assert result.token.payload.user_id == grace.id
+    signed_in = (await ledger(org))[-1]
+    assert (signed_in.type, signed_in.actor) == (EntryType.SIGNIN_SUCCESS, f"user:{grace.id}")
+    assert signed_in.refs == {"user": str(grace.id), "token": str(result.token.payload.token_id)}
+
+
+def first_email_look_misses() -> Callable[[AsyncSession, str], Awaitable[bool]]:
+    """A stand-in for the email check of a sign-up that raced another: its look came before
+    the other committed, so only the database's unique constraint can catch it."""
+    looks = 0
+
+    async def taken(session: AsyncSession, address: str) -> bool:
+        nonlocal looks
+        looks += 1
+        if looks == 1:
+            return False
+        return await session.scalar(select(User.id).where(User.email == address)) is not None
+
+    return taken
+
+
+async def test_an_email_taken_by_a_racing_insert_is_email_taken(
+    org: tuple[Database, uuid.UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database, org_id = org
+    monkeypatch.setattr("fource.identity.service._email_taken", first_email_look_misses())
+    async with database.org_session(org_id) as session:
+        with pytest.raises(EmailTaken):
+            await create_user(session, email="ADA@example.com", password=PASSWORD, roles=[])
+        grace = await create_user(session, email="grace@example.com", password=PASSWORD, roles=[])
+    assert [entry.refs["user"] for entry in await ledger(org)][-1] == str(grace.id)
+    assert len(await ledger(org)) == 2  # the fixture's user and grace: the clash left nothing
+
+
+async def test_a_clash_that_is_not_the_email_stays_an_integrity_error(
+    org: tuple[Database, uuid.UUID],
+) -> None:
+    """After a failed insert create_user looks again and says email_taken only when the email
+    is now taken; any other clash, here an organisation that doesn't exist, stays."""
+    database, _ = org
+    with pytest.raises(IntegrityError):
+        async with database.org_session(uuid.uuid4()) as session:
+            await create_user(session, email="grace@example.com", password=PASSWORD, roles=[])

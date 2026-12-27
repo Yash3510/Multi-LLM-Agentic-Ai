@@ -67,7 +67,7 @@ apps/web/
 
 ## Running the backend locally
 
-Sign-in, the session and sign-out come from the server in a dev build, so `npm run dev` needs it running:
+First-run setup, sign-up, sign-in, the session, sign-out, access roles and the base models come from the server in a dev build, so `npm run dev` needs it running:
 
 ```
 just setup                                     # once: Python, packages, git hooks, a .env with fresh secrets
@@ -77,6 +77,12 @@ just web-dev                                   # the web app on http://localhost
 ```
 
 `npm run dev` sends `/api` to `http://127.0.0.1:8000`; set `API_TARGET` to use another server. `VITE_4CE_DEMO=1 npm run dev` runs the fully fake app with no server. To test against PostgreSQL instead, run `just services` and set `FOURCE_DATABASE_URL` in `.env` as `.env.example` shows.
+
+### The browser tests' servers
+
+`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page, approval, ended-session, model-list and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. The sign-up switch is tested there too, after setup, because turning sign-up off on the other server would close it under that project's tests. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Each server reads its model list from a stand-in model server that `server.ts` serves. Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
+
+The second server is test set-up only, with no app code, added on `wp/WP-UI-06-first-run-e2e` for Pranay (R3) to review.
 
 ## What to build, in order
 
@@ -89,7 +95,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### WP-UI-06, part 1: sign-in, session and sign-out against the server
 
-**Built** ([log](../log/2026/11/2026-11-17-wp-wp-ui-06-sign-in.md)). The first part of [WP-UI-06](web-screens.md#proposed-work-packages), in the master plan's §12 template. The rest of WP-UI-06 (session expiry with the return path, no-access and error pages) needs WP-ID-02 and WP-UI-05, and is written up when it starts.
+**Built** ([log](../log/2026/11/2026-11-17-wp-wp-ui-06-sign-in.md)). The first part of [WP-UI-06](web-screens.md#proposed-work-packages), in the master plan's §12 template. The rest of WP-UI-06 (session expiry with the return path, no-access and error pages) needs WP-ID-02 and WP-UI-05, and is written up when it starts; [part 5](#wp-ui-06-part-5-the-session-ending-with-the-return-path) is the session ending.
 
 **Goal:** a person signs in against a real 4CE server, stays signed in across reloads until the token expires, and signs out. Every other screen stays on its stand-in data.
 
@@ -101,11 +107,11 @@ just web-dev                                   # the web app on http://localhost
 
 **Inputs and outputs:**
 
-- `signIn(email, password)` sends `POST /api/auth/signin` and answers the person: `name` is `display_name` (the email when that is empty), and `role` is `admin` for the Admin role, `user` otherwise.
+- `signIn(email, password)` sends `POST /api/auth/signin` and answers the person: `name` is `display_name` (the email when that is empty), and `role` is `admin` for the Admin role, `user` otherwise ([part 2](#wp-ui-06-part-2-the-waiting-page) adds `pending`).
 - `currentUser()` sends `GET /api/auth/session`: the person on 200, `undefined` on 401 or when no 4CE answer comes back.
 - `signOut()` sends `POST /api/auth/signout` with `X-CSRF-Token` set to the `fource_csrf` cookie's current value. 204 and 401 both mean signed out.
 - An error answer, `{"error": {"code", "message"}}`, becomes a `ServerError` that carries the server's message. Anything else (no answer, or a status without that envelope, such as the dev proxy's 500 while the server is down) becomes `unreachable`: "Can't reach the 4CE server. Check that it's running, then try again."
-- `setupStatus()` answers `{ firstAccount: false }`; `signUp` and `createFirstAccount` refuse, because accounts are made with `fource-server create-user`.
+- `setupStatus()` answers `{ firstAccount: false }`; `signUp` and `createFirstAccount` refuse, because accounts are made with `fource-server create-user` ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server) connects first-run setup, [part 4](#wp-ui-06-part-4-sign-up-on-the-server) sign-up).
 - When sign-out fails, the shell shows the message as an error toast and stays where it is.
 
 **Acceptance tests:**
@@ -1592,6 +1598,294 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** the workspace's Skills tab (WP-SK-05 replaces it); the icons only the removed screens drew, which stay in the generated icon set.
 
 **Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 3,200 changed lines, nearly all of them removed code.
+
+### WP-UI-06, part 2: the waiting page
+
+**Built** on `wp/WP-UI-06-waiting-page`, with no pull request ([log](../log/2026/12/2026-12-25-wp-wp-ui-06-waiting-page.md)), stacked on `wp/WP-UI-06-accounts-base` (the accounts backend merged into the newest web branch). The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: the rest of that package names the no-access pages. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** an account with no role yet gets no app. It sees that it waits for an Admin, can check again, and can sign out ([ADR-0048](../adr/0048-managing-accounts.md), point 6).
+
+**Interface:** `/waiting`, a page outside the app shell in the backend-required page's look.
+
+**Inputs and outputs:**
+
+- The server source answers `role` `pending` for a person with no role, `admin` with the Admin role, and `user` with any other.
+- A pending person on any route but `/auth`, `/error`, `/verify/[fingerprint]`, `/ui` and `/waiting` goes to `/waiting`, and no chat list is asked for. Anyone else on `/waiting` goes to `/`; someone signed out, to `/auth`.
+- The routing reads the session from whichever data source the build uses. So in a demo build, a fake person given the role `pending` (Add user or Edit user) lands on `/waiting` too once signed in, where they got the whole app before.
+- The verification page treats a pending person as signed out: outside the app shell, without the run, subject or approver.
+- "Check again" reruns the root load, which opens the app once the account has a role. "Sign out" ends the session and goes to `/auth`; if it fails, the message shows as an error toast and the page stays.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (no role is `pending`, any other role than Admin is `user`); `layout.test.ts` (where the root load sends a pending, approved and signed-out person, and that a pending one asks for no chats); `verify.test.ts` (a pending person sees what someone signed out sees).
+- Playwright (`e2e/waiting.spec.ts`): a waiting account signs in and lands on `/waiting`, stays there across a reload and "Check again", gets the verification page outside the app shell, comes back from `/ledger`, and signs out.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts` and its test), `apps/web/src/routes/` (`+layout.ts`, `+layout.svelte`, `layout.test.ts`, `waiting/`, `verify/[fingerprint]/`), `apps/web/src/lib/i18n/messages/`, `apps/web/e2e/` (`account.ts`, `server.ts`, `waiting.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, web-screens.md (`/waiting`), the web data contract, api.md and a work-log entry.
+
+**Out of scope:** approving an account in the web app (WP-UI-15, part 3); sign-up (part 4); noticing on its own that the account was approved.
+
+**Depends on:** part 1 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 340 changed lines.
+
+### WP-UI-06, part 3: first-run setup on the server
+
+**Built** on `wp/WP-UI-06-first-run`, with no pull request ([log](../log/2026/12/2026-12-25-wp-wp-ui-06-first-run.md)), stacked on `wp/WP-UI-06-first-run-e2e` (the empty server its browser tests need). The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: first-run setup is how the first person gets to sign in. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** on a server with no account, the person holding its setup code makes the first account, an Admin, from the browser ([ADR-0048](../adr/0048-managing-accounts.md), point 1).
+
+**Interface:**
+
+- `createFirstAccount(name, email, password, code)`: the code is last, so the fake's two-argument version still fits.
+- The sign-in card's first-account form asks for the setup code first, then the name, email and password, and says to enter the code the server printed when it started. That line takes a lighter grey in dark, where it was hard to read.
+- `ServerError` is exported from `$lib/data`, so the page can tell `setup_done` from other refusals.
+
+**Inputs and outputs:**
+
+- `setupStatus()` sends `GET /api/setup` and answers `{ firstAccount }` from its `first_account` ([part 4](#wp-ui-06-part-4-sign-up-on-the-server) adds `signUp`).
+- `createFirstAccount` sends `POST /api/setup` with `code`, `email`, `password` and `name`, and answers the person, an Admin, signed in. The code and the password go into that body only.
+- A refusal about one field is a `FieldError` naming it: `setup_code_wrong` is the code's; `invalid_email` and `email_taken` the email's; `weak_password` the password's. `validation_failed` goes to the field its message starts with (`code: `, `name: `, `email: ` or `password: `), the display name's own message to the name, and anything else to the password. Every other refusal stays a `ServerError`.
+- A blank code says "Enter the setup code." and nothing is sent.
+- `setup_done` (someone else set the server up first) switches the page to sign-in, with the server's message still shown.
+- When the server can't be asked whether it has an account, the page stays on sign-in, where submitting says why.
+- A demo build doesn't change: the fake source has its account already.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the state is mapped; setup posts the four fields and keeps neither secret; each refusal's field; `setup_done` is a `ServerError`); `sign-in.test.ts` (the code field shows only in first-account mode, a blank one is named, the code is handed on, a `FieldError` marks its field); `auth-page.test.ts` (an unreachable server, `setup_done`).
+- Playwright (`e2e/first-run.spec.ts`, on the empty server): a wrong code says so; the right one opens the app with the Admin Panel; signed out again, `/auth` shows sign-in.
+
+**Ledger:** nothing new; the server records the account and a wrong code. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `index.ts`, `server.ts` and its test, `source.test.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test) and `apps/web/e2e/first-run.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md and a work-log entry.
+
+**Out of scope:** sign-up (part 4); the return path and session expiry (part 5); translating the sign-in card, whose words are English in every language. The setup code's label, message and line under the heading are literals like the rest of the card, not entries in `messages/{en,hi}.json`; translating the whole card, these included, is still to do.
+
+**Depends on:** part 2, the first-run test set-up and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 500 changed lines with its tests, docs and log.
+
+### WP-UI-06, part 4: sign-up on the server
+
+**Built** on `wp/WP-UI-06-sign-up`, with no pull request ([log](../log/2026/12/2026-12-25-wp-wp-ui-06-sign-up.md)), stacked on `wp/WP-UI-06-first-run`. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It is put under WP-UI-06 by inference: sign-up is the other way a person gets to sign in. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** on a server that takes sign-ups, a person asks for an account from the browser and waits for an Admin's approval ([ADR-0048](../adr/0048-managing-accounts.md), points 5 and 6).
+
+**Interface:**
+
+- `setupStatus()` answers `{ firstAccount, signUp }`; `signUp(name, email, password)` keeps its shape and now reaches the server.
+- The sign-in page offers "Create an account" when `signUp` is true. The card's sign-up form already existed; the page never passed it the offer.
+
+**Inputs and outputs:**
+
+- `signUp` comes from `sign_up` in `GET /api/setup`: the server takes sign-ups (`FOURCE_SIGNUP`), the organisation's switch is on and the first account exists.
+- `signUp` sends `POST /api/auth/signup` with `email`, `password` and `name` and the CSRF header, and answers the new person, `pending`, signed in, who lands on [`/waiting`](#wp-ui-06-part-2-the-waiting-page). The password goes into that body only.
+- A refusal about one field is a `FieldError` naming it, by the same table as first-run setup ([part 3](#wp-ui-06-part-3-first-run-setup-on-the-server)): `email_taken` is the email's.
+- `signup_closed` (sign-up turned off since the page asked) goes back to sign-in and withdraws the offer; `setup_needed` turns to the first-account form and marks the blank setup code. Both keep the server's message showing.
+- Switching between sign-in and sign-up by the link clears the last message, which was about the other form.
+- In dark, the link to the other form and the question before it take light inks, so both can be read.
+- A demo build doesn't change: the fake source answers `signUp: false`.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (`sign_up` is mapped; sign-up posts its three fields with the CSRF token and keeps no password; the answer is pending; `email_taken` marks the email; `signup_closed` is a `ServerError`); `auth-page.test.ts` (the link follows `signUp`; where each refusal about the whole form leaves the page); `sign-in.test.ts` (the link clears the last message).
+- Playwright (`e2e/sign-up.spec.ts`): the link shows; a short password is refused on the password field; a new email signs up, lands on `/waiting` and signs out.
+
+**Ledger:** nothing new; the server records the account and a refused sign-up. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `fake.ts` and tests; the comments in `source.ts` and `index.ts`), `apps/web/src/lib/ui/components/` (`SignInForm.svelte` and `sign-in.test.ts`), `apps/web/src/routes/auth/` (the page and its test), `apps/web/e2e/sign-up.spec.ts` and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md, `apps/web/README.md` and a work-log entry.
+
+**Out of scope:** approving an account in the web app (WP-UI-15, part 3); the Admin's sign-up switch (WP-UI-15, part 4); the return path and session expiry (part 5); translating the sign-in card.
+
+**Depends on:** part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 450 changed lines with its tests, docs and log.
+
+### WP-UI-15, part 3: access roles and approval on the server
+
+**Built** on `wp/WP-UI-15-access-on-server`, with no pull request ([log](../log/2026/12/2026-12-25-wp-wp-ui-15-access-on-server.md)), stacked on `wp/WP-UI-06-sign-up`, with the backend's `wp/WP-ID-02-role-change-entry` merged in. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** an Admin sees who holds which access role on the server, and lets a waiting account in by giving it one ([ADR-0048](../adr/0048-managing-accounts.md), points 6 and 9).
+
+**Interface:**
+
+- `serverAccess()` in `server.ts` gives `listAccess`, `setAccessRoles` and `setLocked`; a dev build takes all three from it.
+- `setAccessRoles(id, roles)` answers `{ person, ledger? }`: no `ledger` when nothing was written.
+- `ServerError` carries `role`, the role a `forbidden` refusal needs. Nothing shows it yet: the message names it.
+- The Access roles tab names a person with no role "Waiting for approval".
+
+**Inputs and outputs:**
+
+- `listAccess` sends `GET /api/admin/users`. Each person's `name` is the display name, or the email when that is empty. The server's role names become `AccessRole`s, and a name the web doesn't know is dropped. `locked` is `is_active` false; a 15-minute lockout (`locked_until`) is not shown. There are no groups.
+- `setAccessRoles` sends `PATCH /api/admin/users/{id}` with `roles` in the server's names and the CSRF header. `ledger` is the answer's `config.change` entry number, left out when that is `null`.
+- `setLocked` sends nothing and is refused: "Locking an account isn't on the server yet."
+- Save roles with the roles the person already has sends nothing and says nothing was recorded.
+- A saved change names its ledger entry when there is one, and says only that the roles are saved when there is none.
+- A refused list or change shows the server's message above the table. After a refused change the list is read again, so someone who is gone leaves it.
+- A demo build keeps the fake source, which locks as before. The tab treats an unchanged save the same way there.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the eight names, an unknown one dropped, locked and last sign-in; the PATCH's path, body and CSRF header; the ledger number, and none for `null`; the refusals; `setLocked` sends nothing); `access-list.test.ts` (waiting for approval; an unchanged save; an outcome without a number; a refused load and change); `source.test.ts` (a dev build lists people from the server).
+- Playwright (`e2e/approve.spec.ts`, against a real server): a new account signs up and waits; an Admin gives it Viewer on Access roles; its Check again opens the app.
+
+**Ledger:** nothing new; the server records the change. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/components/` (`AccessList.svelte` and its test), `apps/web/e2e/approve.spec.ts` and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md, `apps/web/README.md` and a work-log entry.
+
+**Out of scope:** People's Overview and Groups, which stay on stand-in data; locking, adding, editing and deleting a person, which have no endpoint; giving the stand-in person a role in a dev build, so Pack Studio's role checks there stay as the fake starts them; a session ending while the tab is open (WP-UI-06, part 5); translating the Access roles tab, whose words are English in every language. "Waiting for approval" and the message for an unchanged save are literals in `AccessList.svelte` like the rest of the tab, not entries in `messages/{en,hi}.json`; translating the whole tab, these included, is still to do.
+
+**Depends on:** WP-UI-06, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 500 changed lines with its tests, docs and log, over the planned 400.
+
+### WP-UI-15, part 4: the sign-up switch
+
+**Built** on `wp/WP-UI-15-sign-up-switch`, with no pull request, stacked on `wp/WP-UI-15-access-on-server`. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** an Admin turns sign-up on and off with the New Sign Ups switch in Settings, under Admin, Authentication, and it is the server's switch ([ADR-0048](../adr/0048-managing-accounts.md), point 5).
+
+**Interface:**
+
+- `serverAdminSettings(fake)` in `server.ts` gives `getAdminSettings` and `saveAdminSettings` over the fake source's two; a dev build takes both from it.
+- The Authentication panel says so when the server's own setting keeps sign-up off: "Sign-up is off on this server (FOURCE_SIGNUP=off), whatever this switch says."
+- An admin settings panel that can't be read or saved shows the server's message as an error toast.
+
+**Inputs and outputs:**
+
+- Reading the `authentication` panel sends `GET /api/admin/settings` and answers the stand-in values with `ENABLE_SIGNUP` (`signup` is `approval`) and `SERVER_SIGNUP` (`server_signup`) laid over them.
+- Saving it sends `PATCH /api/admin/settings` with `signup`, `approval` or `off`, and the CSRF header, then keeps the panel's other values in the fake source, without `ENABLE_SIGNUP` or `SERVER_SIGNUP`. A refused change keeps nothing. Values that don't name the switch leave it as it is.
+- Every other panel goes straight to the fake source, with no request.
+- A demo build keeps the fake source, which never sets `SERVER_SIGNUP`, so it shows no note.
+- The panel's Default User Role stays stand-in: on the server a new sign-up always waits for approval, whatever it says.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the panel merges `signup` and `server_signup`; another panel makes no request; a save sends the switch with the CSRF header and keeps the rest; a refused save keeps nothing); `source.test.ts` (a dev build reads the switch from the server); `admin-panel.test.ts` (the note follows `SERVER_SIGNUP`; a refused read and save toast).
+- Playwright (`e2e/first-run.spec.ts`, against a real server): the first Admin turns New Sign Ups off and the sign-in page stops offering an account; on again, it offers one.
+
+**Ledger:** nothing new; the server records a changed switch. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/` (`admin-panels.ts`, `components/AdminPanel.svelte` and its test) and `apps/web/e2e/first-run.spec.ts`.
+
+**Docs:** this page, the web data contract, the design system, api.md, `apps/web/README.md`, `state.md` and a work-log entry.
+
+**Out of scope:** the panel's other values, which stay on stand-in data; importing an admin config, which doesn't change the server's switch; a session ending while the panel is open (WP-UI-06, part 5); translating the panel.
+
+**Depends on:** WP-UI-15, part 3 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
+
+### WP-UI-06, part 5: the session ending, with the return path
+
+**Built** on `wp/WP-UI-06-session-end`, with no pull request, stacked on `wp/WP-UI-15-sign-up-switch`. The owner of the backend stream built it at his direction (2026-12-25), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** a person whose session has ended (expired, signed out elsewhere, or a sign-in from before the server began ending old sessions) signs in again and lands back where they were. A screen whose person has changed under it (now waiting, or no longer an Admin) moves them off it.
+
+**Interface:**
+
+- `returnPath(value)` in `src/routes/auth/return-path.ts`: the address to open after signing in, from the sign-in address's `return` query.
+- `sessionEvents`, exported from `$lib/data`: an `EventTarget` that dispatches `change` when the server refuses an admin call over the session.
+
+**Inputs and outputs:**
+
+- Someone signed out on a protected address goes to `/auth?return=` with that path and query, without the base path. `/` and `/waiting` are nowhere to come back to, so both lead to plain `/auth`.
+- After signing in, signing up or first-run setup, the page opens `returnPath`'s answer. It follows only an address inside the app: another origin (however it is spelled), a path that begins `//`, the sign-in page itself (`/auth/` and `/%61uth` too), a value that doesn't parse or decode and no value all answer `/`.
+- An admin call (the Access roles tab, the sign-up switch) refused with `not_authenticated`, `approval_pending` or `forbidden` dispatches `change` and then rejects as before, so the screen still shows the server's message. The session calls never dispatch it, or the reload's own question would start another.
+- The root layout answers `change` by running its load again: an ended session goes to `/auth?return=`, a waiting account to `/waiting`, and someone no longer an Admin from an admin page to `/`.
+- Nothing watches the clock: an ended session is noticed when the person opens a screen of another route (two chats, or two admin tabs, are one route), reloads the page or has an admin call refused.
+- A demo build doesn't change but for the return path: the fake source never dispatches `change`.
+
+**Acceptance tests:**
+
+- Vitest: `return-path.test.ts` (an in-app path is kept; each way out of the app, and the sign-in page, answer `/`); `layout.test.ts` (where a signed-out visit is sent); `auth-page.test.ts` (signing in opens the return path); `server.test.ts` (which refusals dispatch `change`, and that the session calls' don't).
+- Playwright, against a real server: `e2e/sign-in.spec.ts` (signed out on `/ledger`, signing in returns there); `e2e/session-end.spec.ts` (signed out in another tab, saving a role goes to sign-in, and signing in returns to the tab).
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts` and its test, `index.ts`), `apps/web/src/routes/` (`+layout.ts`, `+layout.svelte`, `layout.test.ts`, `auth/`), `apps/web/e2e/` (`sign-in.spec.ts`, `session-end.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, api.md, an amendment to [ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md) and a work-log entry.
+
+**Out of scope:** the session banner before a session expires; the no-access and error pages of WP-UI-06; a return path through the verification page's "Sign in" link; closing a settings dialog that is open on an admin panel when its person stops being an Admin on a screen they may still use.
+
+**Depends on:** WP-UI-15, part 4 and WP-ID-02. **Reviewer:** R3. **Size:** one branch, about 400 changed lines with its tests, docs and log.
+
+### WP-UI-09, part 6: the base models from the server
+
+**Built** on `wp/WP-UI-09-models-on-server`, with no pull request, stacked on `wp/WP-UI-06-session-end`, with the model gateway's `wp/WP-MD-01-model-list` merged in. The owner of the backend stream built it at his direction (2026-12-26), for the frontend owner, Pranay (R3), to review. It doesn't wait for the generated client (WP-UI-05, part 2), because `server.ts` writes its shapes by hand ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), point 5).
+
+**Goal:** wherever a screen offers base models, a dev build offers the chat models of the configured [model server](models.md), not the stand-in's.
+
+**Interface:**
+
+- `serverModels()` in `server.ts` gives `listBaseModels`; a dev build takes it from the server.
+- The screens that read it: the model editor's Base Model picker, Admin, Models, the task and arena model settings, the automation editor, the playground, the leaderboard (with the counts on Admin, Evaluations) and the usage page. Each takes it through `baseModelsFrom` (`src/lib/ui/base-models.ts`).
+
+**Inputs and outputs:**
+
+- `listBaseModels` sends `GET /api/models` ([the model list](api.md#the-model-list)) and answers each model as `{ id, name: id }`; the context length is shown nowhere.
+- With no model server, or one that can't be used, the list is empty and the screens say none were found. A refusal rejects with the server's message, as other server calls do; it is not an admin call, so it dispatches no `change`. The screen shows the message as an error toast, once, and counts the list as empty, so the rest of it still loads.
+- The list can take minutes to come while the model server loads, so no screen waits for it. The new-model page's picker says "Loading…" until it arrives. The leaderboard shows its rated models by their IDs, and says "Loading…" where none are rated. The Evaluations counts and Admin, Models' stored settings don't wait for it.
+- A new automation starts on `4ce-tony` where that is listed, as in a demo build, and on the first listed model otherwise. A saved automation keeps its model.
+- A demo build doesn't change.
+- Still on stand-in data, beside the server's model names: the playground's answers, the access preview's models, the workspace's own models and the check that a new model's ID is free, and the usage and leaderboard rows, which show `4ce-tony` by its ID.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (each model named by its ID; an unusable model server is an empty list; a refusal rejects); `source.test.ts` (a dev build takes the list from the server); `create-load.test.ts` (the new-model page's load doesn't wait for the list); `model-editor-view.test.ts` (the picker says the list is loading); `automations-view.test.ts` (a new automation takes the first listed model); `model-list-refused.test.ts` (each screen shows a refusal and loads the rest); `model-list-waiting.test.ts` (the leaderboard and Admin, Models don't wait for the list); `evaluations.test.ts` (the counts don't wait, and one refusal shows once); `create-page.test.ts` (the new-model page offers the listed models and shows a refusal).
+- Playwright (`e2e/models.spec.ts`, against a real server with a stand-in model server that `e2e/server.ts` starts): the Base Model picker offers the chat model and not the embedding one.
+
+**Ledger:** nothing new; reading the list writes no entry. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts` and tests; the comment in `index.ts`), `apps/web/src/lib/ui/` (`base-models.ts`), `apps/web/src/lib/ui/components/` (the screens above and their view tests), `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/src/routes/admin/evaluations/`, `apps/web/e2e/` (`server.ts`, `models.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, the design system, api.md, `apps/web/README.md` and a work-log entry.
+
+**Out of scope:** showing whether the model server is reachable, its kind or a context length; the Connections page, which stays stand-in; the chat composer's label, which names a role and not a model.
+
+**Depends on:** the model gateway's model list (WP-MD-01) and WP-UI-06, part 5. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests and docs, after the merge.
+
+### WP-UI-09, part 7: collections and uploads from the server
+
+**Built** on `wp/WP-UI-09-collections-on-server`, with no pull request, stacked on [part 6](#wp-ui-09-part-6-the-base-models-from-the-server), with the upload branch of the server's ingest (`wp/WP-KN-01-upload`) merged in. The owner of the backend stream built it at his direction (2026-12-26), for the frontend owner, Pranay (R3), to review.
+
+**Goal:** a dev build keeps real collections and real files: it lists, creates, views and uploads on the [server](knowledge.md).
+
+**Interface:**
+
+- `serverKnowledge()` in `server.ts` gives `listCollections`, `watchCollections`, `createCollection`, `watchCollection` and `uploadDocument`; a dev build takes all five from the server ([api.md](api.md#collections)).
+- The server has no stream route, so a watch reads again every 2 seconds, gives only what changed, and stops when its signal aborts. A collection it doesn't have, or an address that isn't an id, is `undefined`, once. A read that fails ends the watch.
+- A name already taken, or a name the server can't use, is a `FieldError` on `name`. An upload sends the file itself as the body; a type, size or permission refusal rejects with the server's message, which the file card shows.
+- A collection call refused because the session ended or the account waits for approval dispatches `change`, as the admin calls do.
+- `listCollections` takes a load function's `fetch`, as `currentUser` does; the model editor's load passes its own.
+- The dev proxy (`vite.config.ts`) sends the server its own name as `Host`, so an `API_TARGET` behind TLS or name-based routing is reached. It keeps the answer to an upload the server refuses before reading it: it keeps the browser's `keep-alive` towards the server, and reads and drops the rest of the body. Without that, a file over the cap showed "Can't reach the 4CE server".
+- `IngestState` gains `parsed`, labelled "Parsed": the server has read the document, and nothing indexes it yet.
+- The demo build follows the server's two rules: every approved account may create a collection, and the list is by name.
+
+**Known limit:** an account with no display name, such as one made by `create-user` without `--name`, shows a blank owner and a blank "Added by": the server sends the display name alone ([api.md](api.md#collections)), and the web makes none up. A fallback to the email belongs on the server, in a change of its own.
+
+**Still stand-in:**
+
+- ingest's progress and outcomes: nothing on the server reads an upload yet, so it stays "Scanning…" (part 8);
+- `indexed` and citations (WP-KN-02 and WP-KN-03);
+- classification (M2): the server stores `INTERNAL` and no screen sets it;
+- the admin access preview's collections, saved models' knowledge, chat attachments, the Documents settings and the ledger screen, which have no endpoint yet. The model editor's Knowledge picker does show the server's collections, because it calls `listCollections`.
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the list and a view mapped; the load's `fetch`; an unknown collection watched once; reading again every 2 seconds; creating, with a taken name on its field; uploading, a duplicate and the refusals; which refusals dispatch `change`); `source.test.ts` (a dev build asks the server, a demo build nothing); `collection.test.ts` (a parsed document); `fake.test.ts` (who may create, and the order). `create-load.test.ts` (the new-model page's load passes its own `fetch` for the collections); `dev-proxy.test.ts` (the proxy sends the server its own name as `Host`).
+- Playwright (`e2e/knowledge-server.spec.ts`, against a real server): a new collection opens empty, and its name again is refused on the field; a text file is "Scanning…" and still there after a reload; the same content again is "Already here as" it; a kind and a size refused with the server's messages. On the demo build, `e2e/knowledge.spec.ts` now looks for a new collection where its name puts it.
+
+**Ledger:** the server writes `knowledge.collection.create`, `file.write` and `knowledge.document.add` ([ledger](ledger.md)). **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/dev-proxy.test.ts`, `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `types.ts`, `fake.ts` and tests; the comment in `index.ts`), `apps/web/src/routes/knowledge/`, `apps/web/src/routes/workspace/[tab]/create/`, `apps/web/e2e/` (`server.ts`, `knowledge-server.spec.ts`, `knowledge.spec.ts`), `apps/web/playwright.config.ts` and `apps/web/vite.config.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md, api.md, state.md and a work-log entry.
+
+**Out of scope:** retrying or removing a document (part 8); a progress bar for one large file.
+
+**Depends on:** part 6 and the server's upload route (WP-KN-01). **Reviewer:** R3. **Size:** one branch, about 870 changed lines with its tests, docs and log, after the merge: over the plan's 430, mostly by the dev proxy's two fixes, the load's own `fetch` and the fake's new rules.
 
 ### WP-SK-05, part 1: installed skills on the fake
 

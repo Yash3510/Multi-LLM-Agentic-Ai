@@ -3,6 +3,7 @@
   // assistant messages, and the composer with role, model, Add and Run. Run streams the model's
   // reply from the data source.
   import type { DataSource } from '$lib/data';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import type { ParamValue } from '$lib/ui/params';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import AdvancedParams from './AdvancedParams.svelte';
@@ -24,7 +25,7 @@
   let params = $state<Record<string, ParamValue>>({});
 
   async function loadModels() {
-    models = await source.listBaseModels();
+    models = await baseModelsFrom(source);
     model = models[0]?.id ?? '';
   }
   void loadModels();

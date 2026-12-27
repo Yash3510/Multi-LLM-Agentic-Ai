@@ -7,6 +7,7 @@ import pytest
 from pydantic import SecretStr
 
 from fource.common import Settings
+from fource.knowledge import Collection, Document, DocumentPage
 from fource.server.migrate import alembic_config, downgrade, migration_url, upgrade
 
 
@@ -20,6 +21,7 @@ def test_migrations_go_up_down_and_up_again(tmp_path: Path) -> None:
     url = f"sqlite+aiosqlite:///{path.as_posix()}"
     upgrade(url)
     expected = {"users", "revoked_tokens", "ledger_entries", "ledger_heads", "jobs", "stored_files"}
+    expected |= {"collections", "documents", "document_pages"}
     assert expected | {"orgs"} <= tables(path)
     slugs = sqlite3.connect(path).execute("SELECT slug FROM orgs").fetchall()
     assert slugs == [("default",)]
@@ -132,4 +134,169 @@ def test_the_delete_refusal_goes_with_its_migration_and_returns(tmp_path: Path) 
     add_file(connection)
     with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
         connection.execute("DELETE FROM stored_files")
+    connection.close()
+
+
+def columns(path: Path, table: str) -> set[str]:
+    rows = sqlite3.connect(path).execute(f"PRAGMA table_info({table})")
+    return {row[1] for row in rows}
+
+
+def test_0008_adds_the_last_sign_in_time_and_takes_it_away_again(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")
+    downgrade(url, "0007")
+    assert "last_signin_at" not in columns(path, "users")
+    upgrade(url)
+    assert "last_signin_at" in columns(path, "users")
+
+
+def add_settings(connection: sqlite3.Connection, signup: str) -> None:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    connection.execute(
+        "INSERT INTO org_settings (id, org_id, created_at, signup)"
+        " VALUES (?, ?, '2026-12-25 10:22:31', ?)",
+        (uuid.uuid4().hex, org_id, signup),
+    )
+
+
+def test_0009_keeps_one_row_of_settings_per_organisation_and_takes_it_away(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    with pytest.raises(sqlite3.IntegrityError, match="org_settings_signup"):
+        add_settings(connection, "maybe")
+    add_settings(connection, "off")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_settings(connection, "approval")
+    connection.close()
+    downgrade(url, "0008")
+    assert "org_settings" not in tables(path)
+    upgrade(url)
+    assert "org_settings" in tables(path)
+
+
+def test_0010_gives_each_user_a_token_version_from_zero_and_takes_it_away(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url, "0009")
+    connection = sqlite3.connect(path)
+    connection.execute(  # a user from before the column
+        "INSERT INTO users (id, org_id, created_at, email, display_name, password_hash, roles,"
+        " is_active, failed_signins)"
+        " SELECT ?, id, '2026-12-25 10:22:31', 'ada@example.com', '', 'x', '[]', 1, 0 FROM orgs",
+        (uuid.uuid4().hex,),
+    )
+    connection.commit()
+    connection.close()
+    upgrade(url)
+    stored = sqlite3.connect(path).execute("SELECT token_version FROM users").fetchall()
+    assert stored == [(0,)]
+    info = sqlite3.connect(path).execute("PRAGMA table_info(users)")
+    (not_null,) = [row[3] for row in info if row[1] == "token_version"]
+    assert not_null == 1
+    downgrade(url, "0009")
+    assert "token_version" not in columns(path, "users")
+    upgrade(url)
+    assert "token_version" in columns(path, "users")
+
+
+def add_collection(connection: sqlite3.Connection, classification: str = "INTERNAL") -> str:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    collection_id = uuid.uuid4().hex
+    connection.execute(
+        "INSERT INTO collections (id, org_id, created_at, name, description, owner_id,"
+        " classification) VALUES (?, ?, '2026-12-26 10:22:31', ?, '', ?, ?)",
+        (collection_id, org_id, collection_id, uuid.uuid4().hex, classification),
+    )
+    return collection_id
+
+
+def add_document(connection: sqlite3.Connection, collection_id: str, **values: str) -> str:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    document_id = uuid.uuid4().hex
+    row = {
+        "id": document_id,
+        "org_id": org_id,
+        "created_at": "2026-12-26 10:22:31",
+        "collection_id": collection_id,
+        "file_id": uuid.uuid4().hex,
+        "kind": "txt",
+        "sha256": "0" * 64,
+        "state": "scanning",
+        "added_by": uuid.uuid4().hex,
+    } | values
+    marks = ", ".join("?" * len(row))
+    connection.execute(
+        f"INSERT INTO documents ({', '.join(row)}) VALUES ({marks})", tuple(row.values())
+    )
+    return document_id
+
+
+def add_page(connection: sqlite3.Connection, document_id: str, source: str = "text") -> None:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    connection.execute(
+        "INSERT INTO document_pages (id, org_id, created_at, document_id, number, width, height,"
+        " source, text, blocks) VALUES (?, ?, '2026-12-26 10:22:31', ?, 1, 595, 842, ?, '',"
+        " '[]')",
+        (uuid.uuid4().hex, org_id, document_id, source),
+    )
+
+
+def test_0011_makes_the_columns_the_models_name(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    upgrade(f"sqlite+aiosqlite:///{path.as_posix()}")
+    for model in (Collection, Document, DocumentPage):
+        named = {column.name for column in model.__table__.columns}
+        assert columns(path, model.__tablename__) == named
+
+
+def test_0011_refuses_what_the_models_refuse(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    upgrade(f"sqlite+aiosqlite:///{path.as_posix()}")
+    connection = sqlite3.connect(path)
+    with pytest.raises(sqlite3.IntegrityError, match="collections_classification"):
+        add_collection(connection, "SECRET")
+    collection_id = add_collection(connection)
+    for column in ("classification", "state", "reason_code", "scan"):
+        with pytest.raises(sqlite3.IntegrityError, match=f"documents_{column}"):
+            add_document(connection, collection_id, **{column: "other"})
+    add_document(connection, collection_id, state="failed")
+    add_document(connection, collection_id, removed_at="2026-12-26 11:00:00")
+    document_id = add_document(connection, collection_id)
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_document(connection, collection_id)
+    with pytest.raises(sqlite3.IntegrityError, match="document_pages_source"):
+        add_page(connection, document_id, "other")
+    add_page(connection, document_id)
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_page(connection, document_id)
+    connection.close()
+
+
+def test_collections_and_documents_are_never_deleted_on_sqlite(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    add_page(connection, add_document(connection, add_collection(connection)))
+    connection.commit()
+    connection.execute("DELETE FROM document_pages")  # pages go when a document is removed
+    for table in ("documents", "collections"):
+        with pytest.raises(sqlite3.IntegrityError, match=f"{table} rows are never deleted"):
+            connection.execute(f"DELETE FROM {table}")
+    connection.close()
+    downgrade(url, "0010")
+    assert not {"collections", "documents", "document_pages"} & tables(path)
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    add_document(connection, add_collection(connection))
+    for table in ("documents", "collections"):
+        with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
+            connection.execute(f"DELETE FROM {table}")
     connection.close()

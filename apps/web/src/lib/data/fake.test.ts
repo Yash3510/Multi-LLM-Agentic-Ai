@@ -2066,7 +2066,7 @@ describe('fake collections', () => {
     expect(collections[0].lastIngest).toBeInstanceOf(Date);
   });
 
-  it('creates a collection the person owns, first in the list, and refuses a blank name', async () => {
+  it('creates a collection the person owns, listed by name, and refuses a blank name', async () => {
     const source = createFakeSource({ pace: 0 });
     const made = await source.createCollection({ name: ' Supplier audits ', description: '' });
     expect(made).toMatchObject({
@@ -2074,24 +2074,39 @@ describe('fake collections', () => {
       documents: 0,
       owner: { name: 'Asha Rao' },
     });
-    expect((await source.listCollections()).collections[0].id).toBe(made.id);
+    await source.createCollection({ name: 'audit notes', description: '' });
+    const { collections } = await source.listCollections();
+    // By name, whatever its case, as the server lists them.
+    expect(collections.map((one) => one.name)).toEqual([
+      'audit notes',
+      'Batch reports',
+      'Plant notes',
+      'Supplier audits',
+    ]);
     await expect(source.createCollection({ name: ' ', description: '' })).rejects.toThrow(
       FieldError,
     );
   });
 
-  it('lets only an Admin or an owner create a collection or upload to one', async () => {
+  it('lets every approved account create a collection, and only its owner or an Admin upload', async () => {
     const source = createFakeSource({ pace: 0 });
-    await source.signUp('Ravi Iyer', 'ravi@example.org', 'unused');
-    expect((await source.listCollections()).mayCreate).toBe(false);
-    await expect(source.createCollection({ name: 'Mine', description: '' })).rejects.toThrow(
-      /Admin/,
-    );
-    expect(
-      (await source.watchCollection('plant-notes')[Symbol.asyncIterator]().next()).value,
-    ).toMatchObject({ mayUpload: false });
+    const ravi = await source.signUp('Ravi Iyer', 'ravi@example.org', 'unused');
+    for (const role of ['author', 'viewer'] as const) {
+      await source.setAccessRoles(ravi.id, [role]);
+      expect((await source.listCollections()).mayCreate).toBe(true);
+      const made = await source.createCollection({ name: `By a ${role}`, description: '' });
+      expect(made.owner.id).toBe(ravi.id);
+    }
+    const view = source.watchCollection('plant-notes')[Symbol.asyncIterator]();
+    expect((await view.next()).value).toMatchObject({ mayUpload: false });
     await expect(source.uploadDocument('plant-notes', pdf('a.pdf'))).rejects.toThrow(
       /owner or an Admin/,
+    );
+    // No role at all is an account nobody has approved.
+    await source.setAccessRoles(ravi.id, []);
+    expect((await source.listCollections()).mayCreate).toBe(false);
+    await expect(source.createCollection({ name: 'Mine', description: '' })).rejects.toThrow(
+      /approved/,
     );
   });
 

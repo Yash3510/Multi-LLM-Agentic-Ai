@@ -1,8 +1,8 @@
 <script lang="ts">
   // Collections (web-screens.md, /knowledge; WP-UI-09, part 2): the document collections a person
   // may read, so they know what answers can draw on, with each one's documents, last ingest and
-  // owner, kept live while ingest runs. Each opens from its name (part 3). An Admin or a
-  // collection's owner may create one, which then opens; the source decides in the end.
+  // owner, kept live while ingest runs. Each opens from its name (part 3). Any approved account
+  // may create one, which then opens; the source decides in the end.
   import { goto } from '$app/navigation';
   import { data as source, FieldError, type CollectionList } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
@@ -92,7 +92,7 @@
         title="No collections yet"
         detail={list.mayCreate
           ? 'A collection holds the documents that answers can cite.'
-          : "An Admin or a collection's owner can create one."}
+          : 'An approved account can create one.'}
         action={list.mayCreate ? newCollection : undefined}
       />
     {:else}

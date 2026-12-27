@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import (
@@ -22,7 +23,11 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from uvicorn import Config
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from fource.common import Settings
+from fource.db import Database
+from fource.identity import create_user
 from fource.ledger import key_id, load_public_key
+from fource.models import Gateway, open_gateway
 from fource.server import cli, loops
 from fource.server.migrate import upgrade
 
@@ -850,3 +855,220 @@ def test_the_command_line_loads_no_boto3_for_local_files(tmp_path: Path) -> None
     )
     clean = {name: value for name, value in os.environ.items() if not name.startswith("FOURCE_")}
     subprocess.run([sys.executable, "-c", script], check=True, cwd=tmp_path, env=clean)
+
+
+def test_replace_waiting_gives_the_waiting_account_to_whoever_its_email_belongs_to(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch)
+    add_waiting(env, "grace@example.com")
+    capsys.readouterr()
+    command = ["create-user", " Grace@Example.COM", "--role", "Author", "--name", "G. H."]
+    assert cli.main([*command, "--replace-waiting"]) == 0
+    assert capsys.readouterr().out == "Took over the waiting account grace@example.com (Author).\n"
+    query = "SELECT display_name, roles, token_version FROM users"
+    assert sqlite3.connect(env).execute(query).fetchall() == [("G. H.", '["Author"]', 1)]
+
+
+def test_replace_waiting_leaves_an_account_with_a_role_alone(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch, "ada@example.com")
+    capsys.readouterr()
+    command = ["create-user", "ada@example.com", "--role", "Admin", "--replace-waiting"]
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == "That account already has a role, so it is never replaced.\n"
+    assert roles_of(env, "ada@example.com") == '["Viewer"]'
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["create-user", "bo@example.com", "--role", "Viewer"],
+        ["create-user", "bo@example.com", "--role", "Viewer", "--replace-waiting"],
+        ["approve-user", "bo@example.com", "--role", "Viewer"],
+    ],
+    ids=["create-user", "replace-waiting", "approve-user"],
+)
+def test_the_account_commands_on_a_database_at_0009_say_it_is_not_set_up(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+) -> None:
+    """Users have no token version yet."""
+    upgrade(f"sqlite+aiosqlite:///{env.as_posix()}", "0009")
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": PASSWORD)
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == "The database isn't set up yet: run `just migrate` first.\n"
+
+
+def add_waiting(env: Path, email: str) -> None:
+    """A sign-up still waiting for approval: an account with no role."""
+
+    async def add() -> None:
+        database = Database(f"sqlite+aiosqlite:///{env.as_posix()}")
+        try:
+            org_id = await database.org_id("default")
+            assert org_id is not None
+            async with database.org_session(org_id) as session:
+                await create_user(session, email=email, password=PASSWORD, roles=[])
+        finally:
+            await database.dispose()
+
+    asyncio.run(add())
+
+
+def roles_of(env: Path, email: str) -> str:
+    query = "SELECT roles FROM users WHERE email = ?"
+    (roles,) = sqlite3.connect(env).execute(query, (email,)).fetchone()
+    return roles
+
+
+def test_approve_user_gives_a_waiting_account_its_roles_as_the_system(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch)
+    add_waiting(env, "grace@example.com")
+    capsys.readouterr()
+    command = ["approve-user", "Grace@Example.COM ", "--role", "Reviewer", "--role", "Author"]
+    assert cli.main(command) == 0
+    assert capsys.readouterr().out == "grace@example.com now has the roles Author, Reviewer.\n"
+    assert roles_of(env, "grace@example.com") == '["Author", "Reviewer"]'
+    last = "SELECT type, actor FROM ledger_entries ORDER BY seq DESC LIMIT 1"
+    assert sqlite3.connect(env).execute(last).fetchone() == ("config.change", "system")
+
+
+def test_approve_user_refuses_an_unknown_email_and_leaving_no_admin(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    add_users(env, monkeypatch)
+    assert cli.main(["create-user", "ada@example.com", "--role", "Admin"]) == 0
+    capsys.readouterr()
+    assert cli.main(["approve-user", "nobody@example.com", "--role", "Viewer"]) == 1
+    assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "No account has that email.",
+        "That would leave no active Admin. Make someone else an Admin first.",
+    ]
+    assert roles_of(env, "ada@example.com") == '["Admin"]'
+
+
+def test_approve_user_before_migrating_says_so(
+    env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
+    assert "migrate" in capsys.readouterr().out
+
+
+ACCOUNT_COMMANDS = [
+    ["create-user", "bo@example.com", "--role", "Viewer"],
+    ["approve-user", "ada@example.com", "--role", "Viewer"],
+]
+
+
+@pytest.mark.parametrize("command", ACCOUNT_COMMANDS)
+@pytest.mark.parametrize("state", ["42P01", "42703"])  # no such table, no such column
+def test_the_account_commands_on_postgresql_not_migrated_say_so(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    state: str,
+) -> None:
+    """PostgreSQL reports a missing table or column as a ProgrammingError."""
+    add_users(env, monkeypatch, "ada@example.com")
+    error = ProgrammingError("SELECT 1", None, DriverError(state))
+    monkeypatch.setattr(Database, "org_id", raising(error))
+    capsys.readouterr()
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == "The database isn't set up yet: run `just migrate` first.\n"
+
+
+@pytest.mark.parametrize("command", ACCOUNT_COMMANDS)
+@pytest.mark.parametrize("error", [ProgrammingError, OperationalError])
+def test_the_account_commands_name_any_other_database_error(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: list[str],
+    error: type[ProgrammingError | OperationalError],
+) -> None:
+    """Unreachable, refused, busy: only the error's class, never `just migrate` or the SQL."""
+    add_users(env, monkeypatch, "ada@example.com")
+    monkeypatch.setattr(Database, "org_id", raising(error("SELECT 1", None, DriverError("42501"))))
+    capsys.readouterr()
+    assert cli.main(command) == 1
+    assert capsys.readouterr().out == f"Could not read the database: {error.__name__}.\n"
+
+
+def test_models_without_a_model_server_says_how_to_configure_one(
+    env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["models"]) == 1
+    printed = capsys.readouterr().out
+    assert "FOURCE_MODEL_SERVER_URL" in printed and "http://localhost:1234/v1" in printed
+
+
+# An Ollama with a chat model loaded and an embedding model not loaded, as its own routes list them.
+OLLAMA: dict[str, object] = {
+    "/v1/models": {"object": "list", "data": [{"id": "chat-model:latest", "owned_by": "library"}]},
+    "/api/version": {"version": "0.40.15"},
+    "/api/tags": {
+        "models": [
+            {"name": "chat-model:latest", "capabilities": ["completion", "thinking"]},
+            {"name": "embed-model:latest", "capabilities": ["embedding"]},
+        ]
+    },
+    "/api/ps": {"models": [{"name": "chat-model:latest", "context_length": 4096}]},
+}
+
+
+def served_by(monkeypatch: pytest.MonkeyPatch, routes: dict[str, object] | Exception) -> None:
+    """Points `fource-server models` at a fake model server: its routes, or an error."""
+    monkeypatch.setenv("FOURCE_MODEL_SERVER_URL", "http://models.test:8080/v1")
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if isinstance(routes, Exception):
+            raise routes
+        if request.url.path == "/":
+            return httpx.Response(200, text="Ollama is running")
+        if request.url.path not in routes:
+            return httpx.Response(404, text="404 page not found")
+        return httpx.Response(200, json=routes[request.url.path])
+
+    def gateway(settings: Settings) -> Gateway:
+        return open_gateway(settings, transport=httpx.MockTransport(answer))
+
+    monkeypatch.setattr("fource.server.cli.open_gateway", gateway)
+
+
+def test_models_shows_the_kind_and_what_each_model_can_do(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served_by(monkeypatch, OLLAMA)
+    assert cli.main(["models"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Server kind: ollama",
+        "chat-model:latest  context 4096  thinking",
+        "embed-model:latest  context unknown  embeddings  not loaded",
+    ]
+
+
+def test_models_says_how_to_name_a_model_listed_by_its_path(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = {"models": [], "data": [{"id": "/models/chat-model.gguf", "owned_by": "llamacpp"}]}
+    served_by(monkeypatch, {"/v1/models": path})
+    assert cli.main(["models"]) == 1
+    printed = capsys.readouterr().out
+    assert "--alias" in printed and "/models/" not in printed
+
+
+def test_models_says_when_the_model_server_is_down_without_its_url(
+    env: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served_by(monkeypatch, httpx.ConnectError("refused"))
+    assert cli.main(["models"]) == 1
+    printed = capsys.readouterr().out
+    assert "can't be reached" in printed and "models.test" not in printed

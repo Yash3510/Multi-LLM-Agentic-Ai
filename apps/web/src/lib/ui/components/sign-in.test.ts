@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FieldError } from '$lib/data/errors';
 import SignInForm from './SignInForm.svelte';
 
 const fill = async (field: HTMLElement, value: string) =>
@@ -92,6 +93,20 @@ describe('SignInForm', () => {
     expect(queryByRole('alert')).toBeNull();
   });
 
+  it('drops the last message when the link switches forms', async () => {
+    const onsubmit = vi.fn().mockRejectedValue(new Error("That email and password don't match."));
+    const { getByRole, getByLabelText, queryByRole } = render(SignInForm, {
+      props: { mode: 'sign-in', product: '4CE', onsubmit, canSignUp: true },
+    });
+    await fill(getByLabelText('Email'), 'asha@example.org');
+    await fill(getByLabelText('Password'), 'wrong');
+    await fireEvent.click(getByRole('button', { name: 'Sign in' }));
+    await vi.waitFor(() => getByRole('alert'));
+    await fireEvent.click(getByRole('button', { name: 'Create an account' }));
+    expect(queryByRole('alert')).toBeNull();
+    expect(getByLabelText('Password').getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   it('shows and hides the password, and notes Caps Lock', async () => {
     const { getByRole, getByLabelText, getByText } = render(SignInForm, {
       props: { mode: 'sign-in', product: '4CE', onsubmit: vi.fn() },
@@ -113,5 +128,56 @@ describe('SignInForm', () => {
     expect(getByRole('heading', { name: 'Get started with 4CE' })).toBeTruthy();
     expect(getByLabelText('Name')).toBeTruthy();
     expect(getByRole('button', { name: 'Create admin account' })).toBeTruthy();
+  });
+
+  it('asks for the setup code in first-account mode only, and names it when blank', async () => {
+    const onsubmit = vi.fn();
+    const props = { mode: 'sign-up' as const, product: '4CE', onsubmit };
+    const { getByRole, getByLabelText, queryByLabelText, rerender } = render(SignInForm, { props });
+    expect(queryByLabelText('Setup code')).toBeNull();
+    await rerender({ ...props, mode: 'first-account' });
+    await fill(getByLabelText('Name'), 'Ada Lovelace');
+    await fill(getByLabelText('Email'), 'ada@example.com');
+    await fill(getByLabelText('Password'), 'secret-123');
+    await fill(getByLabelText('Setup code'), '  ');
+    await fireEvent.click(getByRole('button', { name: 'Create admin account' }));
+    expect(getByRole('alert').textContent).toContain('Enter the setup code.');
+    expect(getByLabelText('Setup code').getAttribute('aria-invalid')).toBe('true');
+    expect(onsubmit).not.toHaveBeenCalled();
+  });
+
+  it('hands the setup code on with the first account', async () => {
+    const onsubmit = vi.fn().mockResolvedValue(undefined);
+    const { getByRole, getByLabelText } = render(SignInForm, {
+      props: { mode: 'first-account', product: '4CE', onsubmit },
+    });
+    await fill(getByLabelText('Setup code'), ' 7Q4M-0K2D-9XHT-B3VN ');
+    await fill(getByLabelText('Name'), 'Ada Lovelace');
+    await fill(getByLabelText('Email'), 'ada@example.com');
+    await fill(getByLabelText('Password'), 'secret-123');
+    await fireEvent.click(getByRole('button', { name: 'Create admin account' }));
+    expect(onsubmit).toHaveBeenCalledWith({
+      code: '7Q4M-0K2D-9XHT-B3VN',
+      name: 'Ada Lovelace',
+      email: 'ada@example.com',
+      password: 'secret-123',
+    });
+  });
+
+  it.each([
+    ['code', 'Setup code'],
+    ['name', 'Name'],
+    ['email', 'Email'],
+    ['nothing on the form', 'Password'],
+  ])('marks the field a refusal is about (%s)', async (field, label) => {
+    const onsubmit = vi.fn().mockRejectedValue(new FieldError(field, 'Refused.'));
+    const { getByRole, getByLabelText } = render(SignInForm, {
+      props: { mode: 'first-account', product: '4CE', onsubmit },
+    });
+    for (const name of ['Setup code', 'Name', 'Email', 'Password'])
+      await fill(getByLabelText(name), 'ada@example.com');
+    await fireEvent.click(getByRole('button', { name: 'Create admin account' }));
+    await vi.waitFor(() => getByRole('alert'));
+    expect(getByLabelText(label).getAttribute('aria-invalid')).toBe('true');
   });
 });

@@ -16,12 +16,56 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 | 2026-12-27 | [docs: the state after knowledge and skills](2026/12/2026-12-27-docs-wp-sk-05-state.md) | WP-SK-05 |
 | 2026-12-27 | [apps/web: the workspace loses its skills](2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md) | WP-SK-05 (part 9) |
 | 2026-12-27 | [apps/web: installing a skill from the Skills page](2026/12/2026-12-27-wp-wp-sk-05-install.md) | WP-SK-05 (part 8) |
+| 2026-12-27 | [apps/web: collections and uploads from the server](2026/12/2026-12-27-wp-wp-ui-09-collections-on-server.md) | WP-UI-09 (part 7) |
+| 2026-12-27 | [Knowledge: uploading documents](2026/12/2026-12-27-wp-wp-kn-01-upload.md) | WP-KN-01 |
 | 2026-12-26 | [apps/web: installing a skill on the fake](2026/12/2026-12-26-wp-wp-sk-05-install-data.md) | WP-SK-05 (part 7) |
 | 2026-12-26 | [apps/web: approving, disabling and uninstalling a skill](2026/12/2026-12-26-wp-wp-sk-05-skill-actions.md) | WP-SK-05 (part 6) |
 | 2026-12-26 | [apps/web: a skill's page](2026/12/2026-12-26-wp-wp-sk-05-skill-page.md) | WP-SK-05 (part 5) |
 | 2026-12-26 | [apps/web: a Skill Approver's way in](2026/12/2026-12-26-wp-wp-sk-05-approver-way-in.md) | WP-SK-05 (part 4) |
 | 2026-12-26 | [apps/web: the Skills page](2026/12/2026-12-26-wp-wp-sk-05-skills-page.md) | WP-SK-05 (part 3) |
 | 2026-12-26 | [apps/web: who may open the admin pages](2026/12/2026-12-26-wp-wp-sk-05-admin-access.md) | WP-SK-05 (part 2) |
+| 2026-12-26 | [apps/web: the base models from the server](2026/12/2026-12-26-wp-wp-ui-09-models-on-server.md) | WP-UI-09 (part 6) |
+| 2026-12-26 | [Knowledge: creating, listing and viewing collections](2026/12/2026-12-26-wp-wp-kn-01-collections.md) | WP-KN-01 |
+| 2026-12-26 | [Knowledge: the package and its three tables](2026/12/2026-12-26-wp-wp-kn-01-tables.md) | WP-KN-01 |
+| 2026-12-26 | [Model gateway: the model list for signed-in accounts](2026/12/2026-12-26-wp-wp-md-01-model-list.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: tests against a real model server, by hand](2026/12/2026-12-26-wp-wp-md-01-live-tests.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: the server's health check and models command](2026/12/2026-12-26-wp-wp-md-01-server.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: embeddings](2026/12/2026-12-26-wp-wp-md-01-embeddings.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: streamed answers, time limits and the cap](2026/12/2026-12-26-wp-wp-md-01-streaming.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: refusals before sending, and the checks after an answer](2026/12/2026-12-26-wp-wp-md-01-answer-checks.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: a chat's whole answer and its model.call entry](2026/12/2026-12-26-wp-wp-md-01-complete.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: the server's kind, its model list and health's question](2026/12/2026-12-26-wp-wp-md-01-gateway.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: Ollama's own API](2026/12/2026-12-26-wp-wp-md-01-ollama.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: model lists and embeddings](2026/12/2026-12-26-wp-wp-md-01-openai-lists.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: chat over the OpenAI-compatible API](2026/12/2026-12-26-wp-wp-md-01-openai.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: a server's kind, from GETs only](2026/12/2026-12-26-wp-wp-md-01-profiles.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: one client for the model server](2026/12/2026-12-26-wp-wp-md-01-link.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: what a server's refusal means](2026/12/2026-12-26-wp-wp-md-01-refusals.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: reading streamed answers](2026/12/2026-12-26-wp-wp-md-01-streams.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: results and errors](2026/12/2026-12-26-wp-wp-md-01-results.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: chat and embedding requests](2026/12/2026-12-26-wp-wp-md-01-requests.md) | WP-MD-01 |
+| 2026-12-26 | [Model gateway: the model server's settings](2026/12/2026-12-26-wp-wp-md-01-settings.md) | WP-MD-01 |
+| 2026-12-26 | [apps/web: the session ending, with the return path](2026/12/2026-12-26-wp-wp-ui-06-session-end.md) | WP-UI-06 (part 5) |
+| 2026-12-26 | [apps/web: the sign-up switch](2026/12/2026-12-26-wp-wp-ui-15-sign-up-switch.md) | WP-UI-15 (part 4) |
+| 2026-12-25 | [apps/web: access roles and approval on the server](2026/12/2026-12-25-wp-wp-ui-15-access-on-server.md) | WP-UI-15 (part 3) |
+| 2026-12-25 | [apps/web: sign-up on the server](2026/12/2026-12-25-wp-wp-ui-06-sign-up.md) | WP-UI-06 (part 4) |
+| 2026-12-25 | [apps/web: first-run setup on the server](2026/12/2026-12-25-wp-wp-ui-06-first-run.md) | WP-UI-06 (part 3) |
+| 2026-12-25 | [apps/web: an empty server for the first-run tests](2026/12/2026-12-25-wp-wp-ui-06-first-run-e2e.md) | WP-UI-06 (test set-up) |
+| 2026-12-25 | [apps/web: the waiting page](2026/12/2026-12-25-wp-wp-ui-06-waiting-page.md) | WP-UI-06 (part 2) |
+| 2026-12-25 | [Accounts, part 1: the role change names its ledger entry](2026/12/2026-12-25-wp-wp-id-02-role-change-entry.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the setup code on the console](2026/12/2026-12-25-wp-wp-id-02-setup-console-adr.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: taking over a waiting account](2026/12/2026-12-25-wp-wp-id-02-takeover.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the sign-up switch](2026/12/2026-12-25-wp-wp-id-02-signup-switch.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: approving from the command line](2026/12/2026-12-25-wp-wp-id-02-approve-user.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: role changes](2026/12/2026-12-25-wp-wp-id-02-set-roles.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the people list](2026/12/2026-12-25-wp-wp-id-02-people-list.md) | WP-ID-02 (part 1) |
+| 2026-12-25 | [Accounts, part 1: the role guard](2026/12/2026-12-25-wp-wp-id-02-role-guard.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: the setup endpoint](2026/12/2026-12-24-wp-wp-id-02-setup-endpoint.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: the sign-up endpoint](2026/12/2026-12-24-wp-wp-id-02-signup-endpoint.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: sign-up with approval](2026/12/2026-12-24-wp-wp-id-02-signup.md) | WP-ID-02 (part 1) |
+| 2026-12-24 | [Accounts, part 1: setting up a fresh server](2026/12/2026-12-24-wp-wp-id-02-setup.md) | WP-ID-02 (part 1) |
+| 2026-12-23 | [Accounts, part 1: the setup code and the organisation lock](2026/12/2026-12-23-wp-wp-id-02-setup-code-and-lock.md) | WP-ID-02 (part 1) |
+| 2026-12-23 | [Accounts, part 1: the last sign-in time](2026/12/2026-12-23-wp-wp-id-02-last-signin.md) | WP-ID-02 (part 1) |
 | 2026-12-19 | [apps/web: installed skills on the fake](2026/12/2026-12-19-wp-wp-sk-05-skills-data.md) | WP-SK-05 (part 1) |
 | 2026-12-19 | [apps/web: the workspace loses its knowledge](2026/12/2026-12-19-wp-wp-ui-09-remove-workspace-knowledge.md) | WP-UI-09 (part 5) |
 | 2026-12-19 | [apps/web: uploads into a collection](2026/12/2026-12-19-wp-wp-ui-09-uploads.md) | WP-UI-09 (part 4) |

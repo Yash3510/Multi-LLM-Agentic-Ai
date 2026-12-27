@@ -21,7 +21,7 @@ Node 24 and npm. Run from this folder, or use the matching `just` recipe from th
 | `npm run format`        | Rewrite files in Prettier style                                              |
 | `npm run lint:design`   | Design lint: palette classes, arbitrary values, stray hex, blur and glass    |
 | `npm test`              | Unit and component tests (Vitest, jsdom), plus the repo tools' tests         |
-| `npm run e2e`           | Playwright: the demo build on 4310, and sign-in against a real server        |
+| `npm run e2e`           | Playwright: the demo build on 4310, and tests against real servers           |
 | `npm run e2e:snapshots` | Playwright: the pitch demo's screens against their reference images, on 4313 |
 | `npm run icons`         | Generate the icon components                                                 |
 | `npm run i18n`          | Compile the messages with Paraglide                                          |
@@ -33,8 +33,11 @@ once in your clone, then `git lfs pull`.
 
 ## Builds and the 4CE server
 
-Sign-in, the session and sign-out come from the 4CE server; every other screen is still stand-in
-data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)).
+First-run setup, sign-up, sign-in, the session, sign-out, the Access roles tab, the sign-up switch,
+the base models and Knowledge's collections come from the 4CE server; everything else is still stand-in data
+([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time.md)). The base models
+are the chat models of the server's [model server](../../docs/architecture/models.md), and none are
+listed until `.env` names one.
 
 - **`npm run dev`** sends `/api` to `http://127.0.0.1:8000`, where `just dev` runs the server.
   Add a user once with `just create-user you@example.com --role Admin`. `API_TARGET` names
@@ -42,9 +45,11 @@ data ([ADR-0046](../../docs/adr/0046-connect-screens-to-the-server-one-at-a-time
 - **`VITE_4CE_DEMO=1`** runs or builds the app on stand-in data throughout, with no server.
 - **A production build** without it refuses to start in the browser until every screen is on
   the server.
-- **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in tests on the dev
-  server against a throwaway server (`e2e/server.ts`, ports 4311 and 4312), so it needs the
-  Python environment from `just setup`.
+- **`npm run e2e`** runs the other browser tests on a demo build, and the sign-in, approval,
+  model-list and collections tests on the dev server against a throwaway server (`e2e/server.ts`, ports 4311 and
+  4312, with a stand-in model server). The first-run and sign-up
+  switch tests get a second one with no account (ports 4314 and 4315). Both need the Python environment from
+  `just setup`.
 - **`npm run e2e:snapshots`** compares the pitch demo's screens in light, dark, reduced motion,
   Hindi and print with their reference images, on a demo build of its own; it stays out of
   `just check`, and the images are macOS's. After a change meant to show, add

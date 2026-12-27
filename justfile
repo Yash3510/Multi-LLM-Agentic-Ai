@@ -20,9 +20,9 @@ setup:
 sync:
     uv run python tools/sync.py
 
-# Every test except the PostgreSQL-only, Redis-only and MinIO-only ones
+# Every test except the PostgreSQL-only, Redis-only, MinIO-only and model-server ones
 test:
-    uv run pytest -m "not postgres and not redis and not minio"
+    uv run pytest -m "not postgres and not redis and not minio and not modelserver"
 
 # The PostgreSQL-only tests; run just services first
 test-postgres:
@@ -35,6 +35,10 @@ test-redis:
 # The MinIO-only tests: FOURCE_TEST_S3_ENDPOINT, _ACCESS_KEY and _SECRET_KEY must name a MinIO they may write to (CI's)
 test-minio:
     uv run pytest -m minio
+
+# The gateway against a real model server, by hand only: just test-modelserver -k chat (docs/architecture/models.md)
+test-modelserver *args:
+    uv run pytest core/models -m modelserver {{args}}
 
 # Formatting, lint and types
 lint:
@@ -87,13 +91,28 @@ dev:
 worker *args:
     uv run fource-server worker {{args}}
 
+# The model server's kind and the models it serves (FOURCE_MODEL_SERVER_URL)
+models:
+    uv run fource-server models
+
 # Bring the database schema up to date
 migrate:
     uv run fource-server migrate
 
+# just passes arguments on unquoted, so a role of two words needs a second pair of quotes:
+# --role "'Skill Approver'".
+
 # Add a user, e.g. just create-user you@example.com --role Admin (asks for a password)
 create-user *args:
     uv run fource-server create-user {{args}}
+
+# Set an account's roles, e.g. just approve-user person@example.com --role Author (approves a sign-up)
+approve-user *args:
+    uv run fource-server approve-user {{args}}
+
+# The setup code a browser enters to make the first account, while the server has none
+setup-code:
+    uv run fource-server setup-code
 
 # The evidence ledger: just ledger keygen | checkpoint | verify (docs/architecture/ledger.md)
 ledger *args:

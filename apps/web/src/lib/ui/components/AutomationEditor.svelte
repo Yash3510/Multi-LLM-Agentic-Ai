@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Automation, AutomationDraft, DataSource } from '$lib/data';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import Switch from './Switch.svelte';
 
   type Props = { source: DataSource; automation?: Automation; onsaved: () => void };
@@ -35,7 +36,10 @@
   let problem = $state('');
 
   async function loadModels() {
-    models = await source.listBaseModels();
+    models = await baseModelsFrom(source);
+    // A model server lists its own models, so the stand-in's may not be one of them. A saved
+    // automation keeps the model it has.
+    if (!start && !models.some((one) => one.id === draft.model)) draft.model = models[0]?.id ?? '';
   }
   void loadModels();
 

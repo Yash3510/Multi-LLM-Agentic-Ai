@@ -136,6 +136,19 @@ describe("a collection's page", () => {
     expect(uploads.textContent).toContain('4be2a91c…');
   });
 
+  it('says a document the server has read is Parsed, in the table and on its card', async () => {
+    const read: CollectionDocument = { ...added, state: 'parsed' };
+    watching(view({ documents: [read, report] }));
+    vi.spyOn(data, 'uploadDocument').mockResolvedValue({ document: read, duplicate: false });
+    const { container, findByRole, getByRole } = page();
+    const row = await findByRole('row', { name: /^Weekly checks\.pdf/ });
+    expect(row.textContent).toContain('Parsed');
+    await fireEvent.change(picker(container), { target: { files: [weekly] } });
+    const uploads = getByRole('list', { name: 'Uploads' });
+    await vi.waitFor(() => expect(uploads.textContent).toContain('Parsed'));
+    expect(uploads.querySelector('.file-card')?.getAttribute('data-state')).toBe('ready');
+  });
+
   it('takes files from the picker, and says on its card why one was refused', async () => {
     watching(view());
     vi.spyOn(data, 'uploadDocument').mockRejectedValue(new Error('Files can be up to 50 MB.'));

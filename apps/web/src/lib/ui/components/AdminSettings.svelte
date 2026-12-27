@@ -4,6 +4,7 @@
   // straight after; every action is logged by the data source.
   import type { DataSource } from '$lib/data';
   import { PANELS, type PanelId } from '$lib/ui/admin-panels';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import AdminPanel from './AdminPanel.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
 
@@ -30,7 +31,7 @@
 
   $effect(() => {
     void source.listGroups().then((all) => (groups = all.map((one) => [one.id, one.name])));
-    void source.listBaseModels().then((all) => (models = all.map((one) => [one.id, one.name])));
+    void baseModelsFrom(source).then((all) => (models = all.map((one) => [one.id, one.name])));
   });
 
   const resets = (action?: Action) => action === 'reset-uploads' || action === 'reset-vectors';

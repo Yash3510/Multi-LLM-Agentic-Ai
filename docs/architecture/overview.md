@@ -3,7 +3,7 @@ title: Architecture overview
 type: architecture
 status: active
 owner: R1
-updated: 2026-11-22
+updated: 2026-12-25
 tags: [4ce, architecture]
 ---
 
@@ -11,7 +11,7 @@ tags: [4ce, architecture]
 
 4CE is a self-hosted engine that turns an organisation's documents and rulebooks into decisions it can sign: grounded in its evidence, checked against its rules, approved by a named person, recorded as proof, and nothing leaves the building.
 
-This page is the map. Each subsystem gets its own canonical page as it is built. Today the repository tooling, `core/common`, `core/db`, `core/identity`, `core/jobs`, `core/ledger`, `core/live`, `core/storage`, `apps/server`, `apps/web`, the draft specs in `core/packs` and the [bundled services](services.md) exist; everything marked _planned_ is design, not code.
+This page is the map. Each subsystem gets its own canonical page as it is built. Today the repository tooling, `core/common`, `core/db`, `core/identity`, `core/jobs`, `core/ledger`, `core/live`, `core/models` (only the gateway's types, errors, server-kind search, model list and health question, its answer readers, refusal classing, client for the model server, server profiles and chat requests and answers, model lists and embeddings over the OpenAI-compatible API and Ollama's own, a chat's whole and streamed answers and embeddings of texts, with their time limits, cap and `model.call` entry, so far; the server builds its gateway for its health check and its `models` command), `core/storage`, `apps/server`, `apps/web`, the draft specs in `core/packs` and the [bundled services](services.md) exist; everything marked _planned_ is design, not code.
 
 ## The universal loop
 
@@ -71,10 +71,10 @@ PostgreSQL, Redis, MinIO, Prometheus and Grafana run as unmodified separate serv
 | [`apps/server`](api.md) | The API, the `fource-server` command, migrations | built |
 | [`apps/web`](frontend.md) | The web UI; Pack Studio later | built: sign-in, the session and sign-out on the server, every other screen on stand-in data ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), proposed) |
 | `core/domain` | Subjects, cases, evidence, observations, assessments | _planned_ |
-| [`core/identity`](identity.md) | Users, passwords, tokens, lockout; route guards per role next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout) |
+| [`core/identity`](identity.md) | Users, passwords, tokens, lockout, first-run setup, sign-up, the role guard, the people list, role changes and taking over a waiting account; the rest of managing accounts next, then groups, OIDC/SAML client | built (users, passwords, tokens, lockout, setup, sign-up, the role guard, the people list, role changes, takeover) |
 | `core/policy` | Policy store, evaluator, decisions, risk tiers | _planned_ |
-| `core/models` | Model gateway, adapters, registry, hardware profiles | _planned_ |
-| `core/knowledge` | Collections, ingest, PDF interface, Deep Cache, retrieval | _planned_ |
+| [`core/models`](../../core/models/README.md) | Model gateway, adapters, registry, hardware profiles; the one package that may import httpx ([model gateway](models.md)) | the gateway's requests, results, errors, server-kind detection, model list and health question, answer readers, refusal classing, HTTP client, server profiles and chat requests and answers, model lists and embeddings over the OpenAI-compatible API and Ollama's own, a chat's whole and streamed answers and embeddings of texts, their time limits and cap, and the `model.call` entry; the rest _planned_ |
+| [`core/knowledge`](knowledge.md) | Collections, ingest, PDF interface, Deep Cache, retrieval | the collections, documents and pages tables; the rest _planned_ |
 | `core/reading` | Evidence reading: document kinds, extraction, boxes | _planned_ |
 | `core/rules` | The Rule Engine, rule pack spec, safe expressions, units | _planned_ |
 | `core/calc` | Calculator engine | _planned_ |

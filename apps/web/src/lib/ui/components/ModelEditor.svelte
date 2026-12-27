@@ -24,7 +24,8 @@
   import Typeahead from './Typeahead.svelte';
 
   type Props = {
-    baseModels: WorkspaceItem[];
+    /** Undefined while the list is on its way. */
+    baseModels?: WorkspaceItem[];
     knowledge: WorkspaceItem[];
     tools: WorkspaceItem[];
     skills: WorkspaceItem[];
@@ -47,7 +48,7 @@
   let knowledgeOpen = $state(false);
   let knowledgeQuery = $state('');
 
-  const baseName = $derived(baseModels.find((model) => model.id === draft.base)?.name);
+  const baseName = $derived(baseModels?.find((model) => model.id === draft.base)?.name);
   const features = $derived(defaultFeatureChoices(draft.capabilities));
   const preview = $derived(JSON.stringify(payload(draft, 'create'), null, 2));
 
@@ -172,7 +173,7 @@
                     />
                   </label>
                   <div class="base-list" role="listbox" aria-label="Base Model">
-                    {#each matching(baseModels, baseQuery) as model (model.id)}
+                    {#each matching(baseModels ?? [], baseQuery) as model (model.id)}
                       <button
                         type="button"
                         class="base-row"
@@ -187,7 +188,9 @@
                         <span class="truncate">{model.name}</span>
                       </button>
                     {:else}
-                      <p class="base-empty">No results found</p>
+                      <p class="base-empty" aria-busy={!baseModels}>
+                        {baseModels ? 'No results found' : 'Loading…'}
+                      </p>
                     {/each}
                   </div>
                 </Popover.Content>

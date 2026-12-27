@@ -4,8 +4,9 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
-  import { data as source } from '$lib/data';
+  import { data as source, type WorkspaceItem } from '$lib/data';
   import { m } from '$lib/i18n/generated/messages.js';
+  import { baseModelsFrom } from '$lib/ui/base-models';
   import CreatePromptDialog from '$lib/ui/components/CreatePromptDialog.svelte';
   import ModelEditor from '$lib/ui/components/ModelEditor.svelte';
   import PromptList from '$lib/ui/components/PromptList.svelte';
@@ -13,6 +14,14 @@
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();
+
+  // Asked for here, not in the load: a model server still loading its model can keep the list
+  // waiting for minutes, and the page opens without it. The picker fills when it arrives.
+  let baseModels = $state<WorkspaceItem[]>();
+  $effect(() => {
+    if (data.tab !== 'models') return;
+    void baseModelsFrom(source).then((all) => (baseModels = all));
+  });
 
   const back = (tab: 'models' | 'prompts' | 'tools') =>
     goto(resolve(`/workspace/${tab}`), { invalidateAll: true });
@@ -32,6 +41,7 @@
 {#if data.tab === 'models'}
   <ModelEditor
     {...data.editor}
+    {baseModels}
     onsave={async (record) => {
       await source.saveModel(record);
       await back('models');

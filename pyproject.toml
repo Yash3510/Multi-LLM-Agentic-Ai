@@ -70,6 +70,7 @@ markers = [
     "postgres: needs PostgreSQL 18; run with just test-postgres after just services",
     "redis: needs a Redis 8 server the tests may write to (FOURCE_TEST_REDIS_URL); run with just test-redis",
     "minio: needs a MinIO the tests may write to (FOURCE_TEST_S3_ENDPOINT, _ACCESS_KEY, _SECRET_KEY); run with just test-minio",
+    "modelserver: needs a real model server and its models (FOURCE_TEST_MODEL_URL, _KEY, _CHAT, _EMBED, _VISION); run by hand with just test-modelserver, never in just check or CI",
 ]
 
 [[tool.importlinter.contracts]]
@@ -89,7 +90,8 @@ name = "The server sits above the core packages; core never imports it"
 type = "layers"
 layers = [
     "fource.server",
-    "fource.storage",
+    "fource.knowledge",
+    "fource.storage | fource.models",
     "fource.identity",
     "fource.jobs",
     "fource.live",
@@ -144,6 +146,8 @@ source_modules = [
     "fource.jobs",
     "fource.identity",
     "fource.storage",
+    "fource.models",
+    "fource.knowledge",
     "fource.server",
 ]
 forbidden_modules = ["redis"]
@@ -168,7 +172,39 @@ source_modules = [
     "fource.jobs",
     "fource.identity",
     "fource.packs",
+    "fource.models",
+    "fource.knowledge",
     "fource.server",
 ]
 forbidden_modules = ["boto3", "botocore", "s3transfer"]
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the public API of fource.models is imported from outside it"
+type = "protected"
+protected_modules = ["fource.models.*"]
+allowed_importers = ["fource.models"]
+
+[[tool.importlinter.contracts]]
+name = "HTTP clients are used only by the model gateway"
+type = "forbidden"
+source_modules = [
+    "fource.common",
+    "fource.db",
+    "fource.ledger",
+    "fource.live",
+    "fource.jobs",
+    "fource.identity",
+    "fource.packs",
+    "fource.storage",
+    "fource.knowledge",
+    "fource.server",
+]
+forbidden_modules = ["httpx", "httpcore"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only the public API of fource.knowledge is imported from outside it"
+type = "protected"
+protected_modules = ["fource.knowledge.*"]
+allowed_importers = ["fource.knowledge"]

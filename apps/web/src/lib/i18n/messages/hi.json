@@ -71,5 +71,8 @@
   "chat_scroll_bottom": "नीचे जाएँ",
   "backend_required_title": "{name} बैकएंड ज़रूरी है",
   "backend_required_body": "{name} वेब ऐप अकेले नहीं चल सकता। इसे {name} बैकएंड से चलाएँ।",
-  "backend_check_again": "फिर से जाँचें"
+  "backend_check_again": "फिर से जाँचें",
+  "waiting_title": "मंज़ूरी का इंतज़ार है",
+  "waiting_body": "किसी एडमिन ने अभी इस खाते को मंज़ूरी नहीं दी है। उनके भूमिका देते ही आप अंदर आ सकेंगे।",
+  "waiting_check_again": "फिर से जाँचें"
 }

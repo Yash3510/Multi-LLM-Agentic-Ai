@@ -56,6 +56,18 @@ describe('model editor (workspace F34 to F54)', () => {
     );
   });
 
+  it('says the base models are loading until the list arrives', async () => {
+    const { baseModels, ...rest } = lists;
+    const props = { ...rest, onsave: async () => {} };
+    const { getByRole, findByText, queryByText, rerender } = render(ModelEditor, { props });
+    await fireEvent.click(getByRole('button', { name: /Select a base model/ }));
+    expect(await findByText('Loading…')).toBeTruthy();
+    expect(queryByText('No results found')).toBeNull();
+    await rerender({ ...props, baseModels });
+    expect(queryByText('Loading…')).toBeNull();
+    expect(getByRole('option', { name: /qwen3-1.7b/ })).toBeTruthy();
+  });
+
   it('shows File Context and Builtin Tools only while their capability is on', async () => {
     const { getByRole, queryByRole, queryByText } = setup();
     expect(queryByRole('checkbox', { name: 'File Context' })).not.toBeNull();

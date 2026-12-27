@@ -53,4 +53,30 @@ describe('automations (automations look §2)', () => {
     await waitFor(() => expect(onsaved).toHaveBeenCalled());
     expect((await source.listAutomations())[0].name).toBe('Morning summary');
   });
+
+  const listing = (ids: string[]) => ({
+    ...createFakeSource({ pace: 0 }),
+    listBaseModels: async () => ids.map((id) => ({ id, name: id })),
+  });
+
+  it('starts a new automation on the first listed model when the stand-in one is not', async () => {
+    const source = listing(['chat-model', 'vision-model']);
+    const { getByLabelText } = render(AutomationEditor, { props: { source, onsaved: vi.fn() } });
+    const select = getByLabelText('Model') as HTMLSelectElement;
+    await waitFor(() => expect(select.value).toBe('chat-model'));
+  });
+
+  it('leaves a saved automation on its own model, listed or not', async () => {
+    const source = listing(['chat-model']);
+    const onsaved = vi.fn();
+    await source.saveAutomation(draft);
+    const [automation] = await source.listAutomations();
+    const { getByRole, findByRole } = render(AutomationEditor, {
+      props: { source, automation, onsaved },
+    });
+    await findByRole('option', { name: 'chat-model' });
+    await fireEvent.click(getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onsaved).toHaveBeenCalled());
+    expect((await source.listAutomations())[0].model).toBe('4ce-tony');
+  });
 });

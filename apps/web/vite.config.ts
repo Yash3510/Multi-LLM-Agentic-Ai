@@ -1,8 +1,10 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { svelteTesting } from '@testing-library/svelte/vite';
-import { searchForWorkspaceRoot, type Plugin } from 'vite';
+import { searchForWorkspaceRoot, type Plugin, type ProxyOptions } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { Agent as HttpAgent } from 'node:http';
+import { Agent as HttpsAgent } from 'node:https';
 import { join } from 'node:path';
 import { noticesList, noticesText, packagesFor } from '../../tools/notices/notices.mjs';
 
@@ -40,6 +42,29 @@ const thirdPartyNotices = (include: string[]): Plugin => ({
   },
 });
 
+// The server is sent its own name as Host, not the dev server's: TLS and name-based routing pick
+// by it. The 4CE server refuses an upload from its name or length before it has the body, and a
+// browser reads an answer only once it has sent everything. So the proxy reads the rest and drops
+// it. Its own agent makes it pass the browser's keep-alive on: asked to close, the server resets
+// the connection mid-upload and the answer can be lost.
+const target = process.env.API_TARGET || 'http://127.0.0.1:8000';
+const api: ProxyOptions = {
+  target,
+  changeOrigin: true,
+  agent: new (target.startsWith('https:') ? HttpsAgent : HttpAgent)(),
+  configure: (proxy) => {
+    proxy.on('proxyReq', (sent, request) => {
+      sent.on('response', (answer) => {
+        if (request.complete) return;
+        request.unpipe();
+        request.resume();
+        // What was never sent stays unsent: let the connection to the server go.
+        answer.on('end', () => sent.destroy());
+      });
+    });
+  },
+};
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -58,7 +83,7 @@ export default defineConfig({
   // origin as it will in production (ADR-0035 §2); API_TARGET names another server.
   server: testing
     ? { fs: { allow: [searchForWorkspaceRoot(process.cwd()), '../../tools'] } }
-    : { proxy: { '/api': process.env.API_TARGET || 'http://127.0.0.1:8000' } },
+    : { proxy: { '/api': api } },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts', '../../tools/**/*.test.mjs'],

@@ -20,8 +20,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.common import Settings, new_id, now, set_clock
-from fource.db import Database
-from fource.identity import InvalidEmail, Role, create_user
+from fource.db import Database, lock_org
+from fource.identity import InvalidEmail, Role, create_user, set_up, setup_code, sign_up
 from fource.jobs import (
     Handler,
     HeldJob,
@@ -32,6 +32,7 @@ from fource.jobs import (
     listen_for_jobs,
     take,
 )
+from fource.knowledge import documents
 from fource.ledger import EntryType, append, read_entries, verify_ledger
 from fource.server import cli
 from fource.server.main import UnsafeDatabaseRole, create_app
@@ -270,6 +271,145 @@ async def test_five_wrong_passwords_lock_the_account_on_postgres(
     assert (locked.status_code, locked.json()["error"]["code"]) == (423, "account_locked")
 
 
+async def test_an_admin_sees_only_their_own_organisations_people_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    database = Database(postgres[1])
+    async with database.org_session(users[0]) as session:
+        await create_user(session, email="admin@example.com", password=PASSWORD, roles=[Role.ADMIN])
+    await database.dispose()
+    body = {"email": "admin@example.com", "password": PASSWORD}
+    assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+    people = (await pg_client.get("/api/admin/users")).json()
+    assert [row["email"] for row in people] == ["admin@example.com", "first@example.com"]
+    assert people[0]["last_signin_at"] is not None  # written through the app role
+
+
+async def test_two_admins_taking_each_others_admin_role_take_turns_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    """Another transaction takes Bob's Admin role under the organisation lock and keeps the lock
+    until Bob's own change, taking Ada's, waits on it; Bob is then no longer an Admin, so his
+    change is refused and Ada stays one."""
+    database = Database(postgres[1])
+
+    async def a_lock_waits() -> bool:
+        async with database.session() as session:
+            waiting = text(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted"
+            )
+            return (await session.execute(waiting)).scalar_one() > 0
+
+    try:
+        async with database.org_session(users[0]) as session:
+            for email in ("ada@example.com", "bob@example.com"):
+                await create_user(session, email=email, password=PASSWORD, roles=[Role.ADMIN])
+        body = {"email": "bob@example.com", "password": PASSWORD}
+        assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+        listed = (await pg_client.get("/api/admin/users")).json()
+        ada = next(row["id"] for row in listed if row["email"] == "ada@example.com")
+        headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+        async with database.org_session(users[0]) as holder:
+            await lock_org(holder)
+            bob_viewer = "UPDATE users SET roles = '[\"Viewer\"]' WHERE email = 'bob@example.com'"
+            await holder.execute(text(bob_viewer))
+            change = {"roles": ["Viewer"]}
+            racing = asyncio.create_task(
+                pg_client.patch(f"/api/admin/users/{ada}", json=change, headers=headers)
+            )
+            async with asyncio.timeout(10):
+                while not racing.done() and not await a_lock_waits():
+                    await asyncio.sleep(0.05)
+        answer = await racing
+        async with database.org_session(users[0]) as session:
+            rows = (await session.execute(text("SELECT email, roles FROM users"))).all()
+    finally:
+        await database.dispose()
+    roles = {email: held for email, held in rows}
+    outcome = (answer.status_code, roles["ada@example.com"], roles["bob@example.com"])
+    assert outcome == (403, ["Admin"], ["Viewer"])
+    assert answer.json()["error"]["code"] == "forbidden"
+
+
+async def test_a_role_change_answers_with_its_ledger_entrys_number_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    database = Database(postgres[1])
+    try:
+        async with database.org_session(users[0]) as session:
+            await create_user(
+                session, email="admin@example.com", password=PASSWORD, roles=[Role.ADMIN]
+            )
+        body = {"email": "admin@example.com", "password": PASSWORD}
+        assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+        listed = (await pg_client.get("/api/admin/users")).json()
+        first = next(row["id"] for row in listed if row["email"] == "first@example.com")
+        headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+        url, change = f"/api/admin/users/{first}", {"roles": ["Reviewer"]}
+        changed = await pg_client.patch(url, json=change, headers=headers)
+        async with database.org_session(users[0]) as session:
+            last = [entry async for entry in read_entries(session)][-1]
+        repeated = await pg_client.patch(url, json=change, headers=headers)
+    finally:
+        await database.dispose()
+    assert last.type == EntryType.CONFIG_CHANGE
+    assert (changed.status_code, changed.json()["ledger"]) == (200, last.seq)
+    assert (repeated.status_code, repeated.json()["ledger"]) == (200, None)
+
+
+async def test_a_collection_is_created_and_listed_through_the_app_role_on_postgres(
+    pg_client: httpx.AsyncClient,
+) -> None:
+    """The organisation's lock, the insert, the ledger entry and the grouped count all run as
+    fource_app under row-level security."""
+    body = {"email": "first@example.com", "password": PASSWORD}
+    assert (await pg_client.post("/api/auth/signin", json=body)).status_code == 200
+    headers = {"X-CSRF-Token": pg_client.cookies["fource_csrf"]}
+    name = {"name": "Handbooks"}
+    made = await pg_client.post("/api/collections", json=name, headers=headers)
+    again = await pg_client.post("/api/collections", json=name, headers=headers)
+    listed = (await pg_client.get("/api/collections")).json()["collections"]
+    view = await pg_client.get(f"/api/collections/{made.json()['id']}")
+    assert (made.status_code, again.status_code, view.status_code) == (201, 409, 200)
+    assert listed == [made.json()] == [view.json()["collection"]]
+
+
+async def test_a_racing_upload_is_answered_as_a_duplicate_on_postgres(
+    postgres: tuple[str, str],
+    users: tuple[uuid.UUID, uuid.UUID],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The index refuses the row as fource_app. The savepoint has to keep the transaction and
+    its organisation, or the new file couldn't be deleted and the winner read."""
+    url = SecretStr(postgres[1])
+    app = create_app(Settings(secret_key=SecretStr(SECRET), database_url=url, data_dir=tmp_path))
+    look, looks = documents.live_document, list[str]()
+
+    async def missing_the_third_time(
+        session: AsyncSession, collection_id: uuid.UUID, sha256: str
+    ) -> object:
+        looks.append(sha256)
+        return None if len(looks) == 3 else await look(session, collection_id, sha256)
+
+    monkeypatch.setattr(documents, "live_document", missing_the_third_time)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        body = {"email": "first@example.com", "password": PASSWORD}
+        assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        name = {"name": "Handbooks"}
+        made = await client.post("/api/collections", json=name, headers=headers)
+        collection = f"/api/collections/{made.json()['id']}"
+        path = f"{collection}/documents?name=notes.txt"
+        answers = [await client.post(path, content=b"Line 3.", headers=headers) for _ in range(3)]
+        view = (await client.get(collection)).json()
+    await app.state.database.dispose()
+    assert [answer.status_code for answer in answers] == [201, 200, 200]
+    assert len(looks) == 4  # the third upload looked again after the refusal
+    assert view["documents"] == [answers[0].json()["document"]]
+
+
 @pytest.mark.parametrize(
     "email", ["a\x00@example.com", "e" * 320 + "@example.com"], ids=["nul", "too-long"]
 )
@@ -498,6 +638,33 @@ def test_the_worker_signs_a_checkpoint_as_the_app_role(
     assert "Ran 1 job attempt." in capsys.readouterr().out
     saved = tmp_path / "data" / "ledger" / "checkpoints"
     assert [file.name for file in saved.iterdir()] == ["default-0000000001.json"]
+
+
+def test_approve_user_changes_roles_as_the_app_role(
+    worker_env: tuple[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The command line's role change runs under row-level security and takes the organisation
+    # lock, as the people list's does; the worker's fixture gives a migrated database.
+    owner, app = worker_env
+    monkeypatch.setenv("FOURCE_DATABASE_URL", app)
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": PASSWORD)
+    assert cli.main(["create-user", "ada@example.com", "--role", "Admin"]) == 0
+    assert cli.main(["create-user", "grace@example.com", "--role", "Viewer"]) == 0
+    capsys.readouterr()
+    assert cli.main(["approve-user", "grace@example.com", "--role", "Author"]) == 0
+    assert cli.main(["approve-user", "ada@example.com", "--role", "Viewer"]) == 1
+    assert capsys.readouterr().out.splitlines() == [
+        "grace@example.com now has the roles Author.",
+        "That would leave no active Admin. Make someone else an Admin first.",
+    ]
+    with connect(owner) as connection:
+        rows = connection.execute(text("SELECT email, roles FROM users ORDER BY email")).all()
+    assert [tuple(row) for row in rows] == [
+        ("ada@example.com", ["Admin"]),
+        ("grace@example.com", ["Author"]),
+    ]
 
 
 LEDGER_CHANGES = (
@@ -1055,3 +1222,354 @@ async def test_the_app_role_cannot_reach_or_delete_another_organisations_files(
         )
         assert changed.rowcount == 0  # the other organisation's record is not even visible
         connection.rollback()
+
+
+def test_org_settings_are_under_forced_row_level_security_without_delete(
+    postgres: tuple[str, str],
+) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0008")
+    upgrade(owner)
+    with connect(owner) as connection:
+        flags = connection.execute(
+            text(
+                "SELECT relrowsecurity, relforcerowsecurity FROM pg_class"
+                " WHERE relname = 'org_settings'"
+            )
+        ).one()
+        granted = connection.execute(
+            text(
+                "SELECT privilege_type FROM information_schema.role_table_grants"
+                " WHERE table_name = 'org_settings' AND grantee = 'fource_app'"
+            )
+        ).scalars()
+        privileges = set(granted)
+    assert tuple(flags) == (True, True)
+    assert privileges == {"SELECT", "INSERT", "UPDATE"}  # a setting changes; its row stays
+
+
+async def test_the_app_role_cannot_reach_another_organisations_settings(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    insert = text(
+        "INSERT INTO org_settings (id, org_id, created_at, signup) VALUES (:id, :org, now(), 'off')"
+    )
+    with connect(postgres[1]) as connection:
+        set_org(connection, orgs[1])
+        connection.execute(insert, {"id": new_id(), "org": orgs[1]})
+        connection.commit()
+        with pytest.raises(DBAPIError, match="permission denied"):
+            connection.execute(text("DELETE FROM org_settings"))
+        connection.rollback()
+        set_org(connection, orgs[0])
+        assert connection.execute(text("SELECT count(*) FROM org_settings")).scalar() == 0
+        with pytest.raises(DBAPIError, match="row-level security"):
+            connection.execute(insert, {"id": new_id(), "org": orgs[1]})
+        connection.rollback()
+        set_org(connection, orgs[0])  # again: the rollback above undid it
+        changed = connection.execute(
+            text("UPDATE org_settings SET signup = 'approval' WHERE org_id = :org"),
+            {"org": orgs[1]},
+        )
+        assert changed.rowcount == 0  # the other organisation's settings are not even visible
+        connection.rollback()
+
+
+def test_the_knowledge_tables_are_under_forced_row_level_security(
+    postgres: tuple[str, str],
+) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0010")
+    upgrade(owner)
+    kept = {"SELECT", "INSERT", "UPDATE"}  # ledger entries name these rows
+    with connect(owner) as connection:
+        for table, expected in (
+            ("collections", kept),
+            ("documents", kept),
+            ("document_pages", kept | {"DELETE"}),
+        ):
+            flags = connection.execute(
+                text(
+                    "SELECT relrowsecurity, relforcerowsecurity FROM pg_class"
+                    " WHERE relname = :table"
+                ),
+                {"table": table},
+            ).one()
+            granted = connection.execute(
+                text(
+                    "SELECT privilege_type FROM information_schema.role_table_grants"
+                    " WHERE table_name = :table AND grantee = 'fource_app'"
+                ),
+                {"table": table},
+            ).scalars()
+            assert (tuple(flags), set(granted)) == ((True, True), expected), table
+
+
+async def test_the_app_role_cannot_reach_another_organisations_knowledge(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    collection = text(
+        "INSERT INTO collections (id, org_id, created_at, name, description, owner_id,"
+        " classification) VALUES (:id, :org, now(), :name, '', :user, 'INTERNAL')"
+    )
+    stored = text(
+        "INSERT INTO stored_files (id, org_id, created_at, name, content_type, size, sha256,"
+        " created_by) VALUES (:file, :org, now(), 'a.txt', 'text/plain', 1, :sha, 'system')"
+    )
+    document = text(
+        "INSERT INTO documents (id, org_id, created_at, collection_id, file_id, kind, sha256,"
+        " state, added_by) VALUES (:id, :org, now(), :collection, :file, 'txt', :sha,"
+        " 'scanning', :user)"
+    )
+    page = text(
+        "INSERT INTO document_pages (id, org_id, created_at, document_id, number, width,"
+        " height, source, text, blocks) VALUES (:id, :org, now(), :document, 1, 595, 842,"
+        " 'text', '', '[]')"
+    )
+    with connect(postgres[1]) as connection:
+        set_org(connection, users[1])
+        user = connection.execute(text("SELECT id FROM users")).scalar_one()
+        theirs = {"org": users[1], "user": user, "sha": "0" * 64, "file": new_id()}
+        collection_id, document_id = new_id(), new_id()
+        connection.execute(collection, theirs | {"id": collection_id, "name": "Manuals"})
+        connection.execute(stored, theirs)
+        theirs["collection"] = collection_id
+        connection.execute(document, theirs | {"id": document_id})
+        connection.execute(page, theirs | {"id": new_id(), "document": document_id})
+        connection.commit()
+
+        set_org(connection, users[1])
+        with pytest.raises(DBAPIError, match="documents_live_content"):
+            connection.execute(document, theirs | {"id": new_id()})
+        connection.rollback()
+        for table in ("documents", "collections"):
+            set_org(connection, users[1])
+            with pytest.raises(DBAPIError, match="permission denied"):
+                connection.execute(text(f"DELETE FROM {table}"))
+            connection.rollback()
+
+        set_org(connection, users[0])
+        for table in ("collections", "documents", "document_pages"):
+            count = connection.execute(text(f"SELECT count(*) FROM {table}")).scalar()
+            assert count == 0, table
+        assert connection.execute(text("DELETE FROM document_pages")).rowcount == 0
+        connection.rollback()
+        for insert, values in (
+            (collection, {"id": new_id(), "name": "Other"}),
+            (document, {"id": new_id()}),
+            (page, {"id": new_id(), "document": document_id}),
+        ):
+            set_org(connection, users[0])
+            with pytest.raises(DBAPIError, match="row-level security"):
+                connection.execute(insert, theirs | values)
+            connection.rollback()
+
+        set_org(connection, users[1])  # a failed document leaves its content free
+        connection.execute(text("UPDATE documents SET state = 'failed'"))
+        connection.execute(document, theirs | {"id": new_id()})
+        connection.commit()
+
+
+async def switched_while_locked(
+    postgres: tuple[str, str], org: uuid.UUID, client: httpx.AsyncClient, statement: str
+) -> tuple[httpx.Response, int, list[str]]:
+    """Ada, an Admin, turns sign-up off while another transaction holds the organisation lock
+    and runs `statement`; once her change is seen waiting, that transaction commits. Gives
+    back her answer, the rows of settings and the actors of every config.change."""
+    database = Database(postgres[1])
+
+    async def a_lock_waits() -> bool:
+        async with database.session() as session:
+            waiting = text(  # in this test's database only: others share the server
+                "SELECT count(*) FROM pg_locks WHERE NOT granted AND pid IN"
+                " (SELECT pid FROM pg_stat_activity WHERE datname = current_database())"
+            )
+            return (await session.execute(waiting)).scalar_one() > 0
+
+    try:
+        async with database.org_session(org) as session:
+            await create_user(
+                session, email="ada@example.com", password=PASSWORD, roles=[Role.ADMIN]
+            )
+        body = {"email": "ada@example.com", "password": PASSWORD}
+        assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        async with database.org_session(org) as holder:
+            await lock_org(holder)
+            await holder.execute(text(statement), {"id": new_id(), "org": org})
+            racing = asyncio.create_task(
+                client.patch("/api/admin/settings", json={"signup": "off"}, headers=headers)
+            )
+            async with asyncio.timeout(10):
+                while not racing.done() and not await a_lock_waits():
+                    await asyncio.sleep(0.05)
+        answer = await racing
+        async with database.org_session(org) as session:
+            rows = (await session.execute(text("SELECT count(*) FROM org_settings"))).scalar_one()
+            changes = [
+                entry.actor
+                async for entry in read_entries(session)
+                if entry.type == EntryType.CONFIG_CHANGE
+            ]
+    finally:
+        await database.dispose()
+    return answer, rows, changes
+
+
+async def test_a_switch_change_waits_for_one_made_meanwhile_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    """The other transaction turns sign-up off first, so Ada's change finds it off already and
+    records nothing: one row of settings, and no second write racing the first."""
+    statement = (
+        "INSERT INTO org_settings (id, org_id, created_at, signup) VALUES (:id, :org, now(), 'off')"
+    )
+    answer, rows, changes = await switched_while_locked(postgres, users[0], pg_client, statement)
+    assert (answer.status_code, answer.json()["signup"]) == (200, "off")
+    assert (rows, changes) == (1, [])
+
+
+async def test_an_admin_who_loses_the_role_meanwhile_cannot_change_the_switch_on_postgres(
+    postgres: tuple[str, str], users: tuple[uuid.UUID, uuid.UUID], pg_client: httpx.AsyncClient
+) -> None:
+    """The other transaction makes Ada a Viewer, so once her change has the lock she is no
+    longer an Admin, and it is refused."""
+    statement = "UPDATE users SET roles = '[\"Viewer\"]' WHERE email = 'ada@example.com'"
+    answer, rows, changes = await switched_while_locked(postgres, users[0], pg_client, statement)
+    assert (answer.status_code, answer.json()["error"]["code"]) == (403, "forbidden")
+    assert (rows, changes) == (0, [])
+
+
+def test_the_last_sign_in_time_leaves_the_users_table_as_it_was(postgres: tuple[str, str]) -> None:
+    owner, _ = postgres
+    upgrade(owner)
+    downgrade(owner, "0007")
+    upgrade(owner)
+    with connect(owner) as connection:
+        flags = connection.execute(
+            text("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'users'")
+        ).one()
+        granted = connection.execute(
+            text(
+                "SELECT privilege_type FROM information_schema.role_table_grants"
+                " WHERE table_name = 'users' AND grantee = 'fource_app'"
+            )
+        ).scalars()
+        privileges = set(granted)
+        column = connection.execute(
+            text(
+                "SELECT data_type, is_nullable FROM information_schema.columns"
+                " WHERE table_name = 'users' AND column_name = 'last_signin_at'"
+            )
+        ).one()
+    assert tuple(flags) == (True, True)
+    assert privileges == {"SELECT", "INSERT", "UPDATE", "DELETE"}
+    assert tuple(column) == ("timestamp without time zone", "YES")
+
+
+async def test_the_organisation_lock_holds_one_organisation_at_a_time_on_postgres(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    database = Database(postgres[1])  # the app role, under row-level security
+    order: list[str] = []
+
+    async def lock(org_id: uuid.UUID, label: str) -> None:
+        async with database.org_session(org_id) as session:
+            await lock_org(session)
+            order.append(label)
+
+    try:
+        async with database.org_session(orgs[0]) as session:
+            await lock_org(session)
+            same = asyncio.create_task(lock(orgs[0], "same organisation"))
+            await asyncio.wait_for(lock(orgs[1], "other organisation"), 10)  # not held back
+            await asyncio.sleep(0.5)
+            order.append("first ends")
+        await asyncio.wait_for(same, 10)
+    finally:
+        await database.dispose()
+    assert order == ["other organisation", "first ends", "same organisation"]
+
+
+async def test_two_setups_at_once_make_one_admin_on_postgres(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    database = Database(postgres[1])
+
+    async def attempt(email: str) -> object:
+        async with database.org_session(orgs[0]) as session:
+            return await set_up(
+                session,
+                code=setup_code(SECRET, orgs[0]),
+                email=email,
+                password=PASSWORD,
+                display_name="",
+                secret=SECRET,
+                ttl=timedelta(hours=8),
+                address="10.0.0.7",
+            )
+
+    try:
+        outcomes = await asyncio.gather(
+            attempt("ada@example.com"), attempt("grace@example.com"), return_exceptions=True
+        )
+        async with database.org_session(orgs[0]) as session:
+            users = (await session.execute(text("SELECT count(*) FROM users"))).scalar_one()
+    finally:
+        await database.dispose()
+    assert sorted(type(outcome).__name__ for outcome in outcomes) == ["SetupDone", "SignedIn"]
+    assert users == 1
+
+
+async def test_a_sign_up_racing_an_insert_of_its_email_says_email_taken_on_postgres(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> None:
+    """Another transaction holds the email, uncommitted, until the sign-up's own insert waits
+    on it, so the sign-up passes its own check and meets the unique index instead."""
+    database = Database(postgres[1])
+
+    async def sign_up_as_grace() -> object:
+        async with database.org_session(orgs[0]) as session:
+            return await sign_up(
+                session,
+                email="grace@example.com",
+                password=PASSWORD,
+                display_name="",
+                secret=SECRET,
+                ttl=timedelta(hours=8),
+                address="10.0.0.7",
+                allowed=True,
+            )
+
+    async def an_insert_waits() -> bool:
+        async with database.session() as session:
+            waiting = text(
+                "SELECT count(*) FROM pg_locks WHERE locktype = 'transactionid' AND NOT granted"
+            )
+            return (await session.execute(waiting)).scalar_one() > 0
+
+    try:
+        async with database.org_session(orgs[0]) as session:
+            await create_user(
+                session, email="ada@example.com", password=PASSWORD, roles=[Role.ADMIN]
+            )
+        async with database.org_session(orgs[0]) as other:
+            await create_user(other, email="grace@example.com", password=PASSWORD, roles=[])
+            racing = asyncio.create_task(sign_up_as_grace())
+            async with asyncio.timeout(10):
+                while not await an_insert_waits():
+                    await asyncio.sleep(0.05)
+        (outcome,) = await asyncio.gather(racing, return_exceptions=True)
+        async with database.org_session(orgs[0]) as session:
+            users = (await session.execute(text("SELECT count(*) FROM users"))).scalar_one()
+            refused = [
+                entry.refs["reason"]
+                async for entry in read_entries(session)
+                if entry.type == EntryType.SIGNUP_REFUSED
+            ]
+    finally:
+        await database.dispose()
+    assert type(outcome).__name__ == "EmailTaken"
+    assert (users, refused) == (2, ["email_taken"])
