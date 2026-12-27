@@ -31,6 +31,7 @@ from fource.knowledge.errors import (
     ScannerUnavailable,
     UnsupportedFileType,
 )
+from fource.knowledge.ingest import ingest_handler, knowledge_jobs
 from fource.knowledge.kinds import (
     KINDS,
     SNIFF_BYTES,
@@ -112,7 +113,9 @@ __all__ = [
     "file_too_large",
     "first_bytes_match",
     "get_collection",
+    "ingest_handler",
     "kind_of",
+    "knowledge_jobs",
     "list_collections",
     "list_documents",
     "may_manage",
