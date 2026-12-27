@@ -19,6 +19,7 @@ def test_versions_are_ordered_by_number_not_as_text() -> None:
         ("==0.2.0", ("0.2.0",), ("0.2.1",)),
         ("1", ("1.0.0",), ("1.0.1", "0.9.0")),
         (">=0.2 <1.0", ("0.2.0", "0.9.9"), ("0.1.9", "1.0.0")),
+        (" >=0.2   <1.0 ", ("0.2.0",), ("1.0.0",)),
     ],
 )
 def test_a_range_accepts_what_meets_every_comparator(
@@ -30,7 +31,10 @@ def test_a_range_accepts_what_meets_every_comparator(
 
 
 @pytest.mark.parametrize(
-    "text", ["", " ", "~1.0", "=1.0", ">=", ">= 1.0", "1.0,<2", "1.0.0.0", "v1"]
+    "text",
+    ["", " ", "~1.0", "=1.0", ">=", ">= 1.0", "1.0,<2", "1.0.0.0", "v1"]
+    # Only a space separates comparators: not a tab, a line break or a no-break space.
+    + [">=0.2\t<1.0", ">=0.2\n<1.0", ">=1\n", "\u00a0>=1"],
 )
 def test_what_is_not_a_range_is_refused(text: str) -> None:
     with pytest.raises(ValueError):
