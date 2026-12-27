@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from fource.packs import PackInvalid, load_pack, pack_sha256
+from fource.packs.validate import rule_pack_paths
 
 PACKS = Path(__file__).parent / "fixtures" / "packs"
 
@@ -98,3 +99,22 @@ def test_a_label_with_a_type_key_is_not_taken_for_a_rule(tmp_path: Path) -> None
     assert problems(root) == (
         "pack.yaml: subjects/0/label: {'type': 5} is not valid under any of the given schemas",
     )
+
+
+def test_the_rules_folder_is_the_one_contents_names(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "pack.yaml", "rules: rules/", "rules: my-rules/\n  vocabulary: vocabulary/")
+    (root / "rules").rename(root / "my-rules")
+    (root / "vocabulary").mkdir()
+    (root / "my-rules" / "README.md").write_text("About these rules.\n", encoding="utf-8")
+    (root / "vocabulary" / "words.json").write_text("[]\n", encoding="utf-8")
+    pack = load_pack(root)
+    assert [rules["pack"] for rules in pack.rule_packs] == ["example-sector/example-rules"]
+    assert "my-rules/README.md" in [file.path for file in pack.files]
+    (root / "my-rules" / "other.json").write_text("[]\n", encoding="utf-8")
+    assert problems(root) == ("my-rules/other.json: rule pack: [] is not of type 'object'",)
+
+
+def test_rule_packs_are_picked_in_path_order() -> None:
+    paths = ["rules/b.yaml", "rules/README.md", "vocabulary/c.yaml", "rules/a.yaml"]
+    assert rule_pack_paths(paths, {"rules": "rules/"}) == ["rules/a.yaml", "rules/b.yaml"]
