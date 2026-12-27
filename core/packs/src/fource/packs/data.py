@@ -1,0 +1,114 @@
+"""One strict reader for a pack's data files. A pack comes from outside, so anything a
+parser would guess at, expand or fail on is refused."""
+
+import math
+import re
+from collections.abc import Hashable
+from typing import Any
+
+import yaml
+
+from fource.packs.errors import PackUnreadable
+
+MAX_DATA_BYTES = 1024 * 1024
+_TOO_DEEP = "nested too deeply"
+_YAML = "tag:yaml.org,2002:"
+# YAML 1.2's core scalars without its octal and hex, with the characters each can start with.
+# PyYAML's own are YAML 1.1's, where yes and 1:30 are not text and a date is not a string.
+_SCALARS = (
+    ("null", r"~|null|Null|NULL|", ["~", "n", "N", ""]),
+    ("bool", r"true|True|TRUE|false|False|FALSE", list("tTfF")),
+    ("int", r"[-+]?[0-9]+", list("-+0123456789")),
+    (
+        "float",
+        r"[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?|[-+]?\.(inf|Inf|INF)|\.(nan|NaN|NAN)",
+        list("-+.0123456789"),
+    ),
+)
+
+
+def load_data(path: str, data: bytes) -> object:
+    """What a YAML file of a pack says. `path` names it in a refusal."""
+    if len(data) > MAX_DATA_BYTES:
+        raise _refused(path, "is larger than 1 MiB")
+    try:
+        return yaml.load(data.decode("utf-8"), Loader=_StrictLoader)
+    except RecursionError:
+        raise _refused(path, _TOO_DEEP) from None
+    except UnicodeDecodeError:
+        raise _refused(path, "is not UTF-8") from None
+    except yaml.MarkedYAMLError as error:
+        mark = error.problem_mark
+        where = f"line {mark.line + 1}: " if mark else ""
+        raise _refused(path, f"{where}{error.problem}") from None
+    except (yaml.YAMLError, ValueError) as error:
+        raise _refused(path, " ".join(str(error).split())) from None
+
+
+def _refused(path: str, problem: str) -> PackUnreadable:
+    return PackUnreadable([f"{path}: {problem}"])
+
+
+def _finite(text: str) -> float:
+    value = float(text.lower().replace(".inf", "inf").replace(".nan", "nan"))
+    if not math.isfinite(value):
+        raise ValueError(f"{text} is not a finite number")
+    return value
+
+
+def _at(mark: yaml.Mark | None, problem: str) -> yaml.MarkedYAMLError:
+    return yaml.MarkedYAMLError(problem=problem, problem_mark=mark)
+
+
+def _bool(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> bool:
+    text = loader.construct_scalar(node)
+    if text not in ("true", "True", "TRUE", "false", "False", "FALSE"):
+        raise _at(node.start_mark, f"{text!r} is not true or false")
+    return text.lower() == "true"
+
+
+def _int(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> int:
+    return int(loader.construct_scalar(node))  # decimal only: 0755 is 755, not octal
+
+
+def _float(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> float:
+    return _finite(loader.construct_scalar(node))
+
+
+# The pure-Python loader: a C loader's composer can't be overridden.
+class _StrictLoader(yaml.SafeLoader):
+    yaml_implicit_resolvers = {
+        first: [
+            (_YAML + tag, re.compile(rf"^(?:{pattern})$"))
+            for tag, pattern, firsts in _SCALARS
+            if first in firsts
+        ]
+        for first in {first for _, _, firsts in _SCALARS for first in firsts}
+    }
+    # Only these are built. None stands for every other tag, and refuses it.
+    yaml_constructors: dict[str | None, Any] = {
+        **{
+            tag: yaml.SafeLoader.yaml_constructors[tag]
+            for tag in (None, _YAML + "null", _YAML + "str", _YAML + "seq", _YAML + "map")
+        },
+        _YAML + "bool": _bool,
+        _YAML + "int": _int,
+        _YAML + "float": _float,
+    }
+
+    def compose_node(self, parent: yaml.Node | None, index: int) -> yaml.Node | None:
+        node = super().compose_node(parent, index)
+        # An alias needs an anchor before it, so refusing anchors stops expansion.
+        if node is not None and self.anchors:
+            raise _at(node.start_mark, "anchors and aliases are not allowed")
+        return node
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
+        seen: set[str] = set()
+        for key, _ in node.value:
+            if key.tag != _YAML + "str":
+                raise _at(key.start_mark, "a key must be text")
+            if key.value in seen:
+                raise _at(key.start_mark, f"duplicate key {key.value!r}")
+            seen.add(key.value)
+        return super().construct_mapping(node, deep=deep)
