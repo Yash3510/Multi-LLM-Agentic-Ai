@@ -2170,7 +2170,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `fake.ts`, `types.ts` and tests), `apps/web/src/lib/ui/` (`ago.ts`, `components/PeopleList.svelte`, `GroupEditor.svelte`, `AccessList.svelte` and tests), `apps/web/src/routes/admin/` (`+layout.ts`, `users/[tab]/`), `apps/web/e2e/` (`account.ts`, `server.ts`, `people-server.spec.ts`) and `apps/web/playwright.config.ts`.
 
-**Docs:** this page, with [the routes the next screens need](#routes-the-next-screens-need); the web data contract, web-screens.md, api.md, ADR-0046, `state.md` and a work-log entry.
+**Docs:** this page, with [the routes the next screens need](#routes-the-next-screens-need); the web data contract, web-screens.md, the design system (a table's width; the people list), api.md, ADR-0046, `state.md` and a work-log entry.
 
 **Out of scope:** adding, editing and stopping people, and groups, on the server ([proposed](#people-and-groups-next)).
 

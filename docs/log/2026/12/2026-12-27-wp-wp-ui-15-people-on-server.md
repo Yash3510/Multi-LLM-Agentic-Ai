@@ -36,7 +36,7 @@ Knowledge and Skills were built from `3536a078` while accounts were connected to
 | `apps/web/src/lib/ui/` (`ago.ts`, `components/PeopleList.svelte`, `GroupEditor.svelte`, `AccessList.svelte` and tests) | the last sign-in; a refused list or change; the tables' width |
 | `apps/web/src/routes/admin/` (`+layout.ts`, `users/[tab]/`) | the guard passes its `fetch`; tabs without counts when the list is refused |
 | `apps/web/e2e/` (`account.ts`, `server.ts`, `people-server.spec.ts`), `apps/web/playwright.config.ts` | a Skill Approver among the test accounts, and the browser tests |
-| `docs/architecture/` (`frontend.md`, `web-data-contract.md`, `web-screens.md`, `api.md`), `docs/adr/0046-…`, `docs/state.md`, `docs/log/README.md` | the docs |
+| `docs/architecture/` (`frontend.md`, `web-data-contract.md`, `web-screens.md`, `design-system.md`, `api.md`), `docs/adr/` (`0046-…`, `README.md`), `docs/state.md`, `docs/log/README.md` | the docs |
 
 The merge's six conflicts: `+page.svelte` and `+page.ts` of the new-model page, `frontend.md`, `web-data-contract.md`, `docs/state.md` and the log's index.
 
@@ -67,7 +67,7 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 
 ## Docs updated
 
-[Frontend](../../../architecture/frontend.md#wp-ui-15-part-5-people-and-each-persons-own-roles-from-the-server) (part 5 and the routes), the [web data contract](../../../architecture/web-data-contract.md), [web screens](../../../architecture/web-screens.md) (built so far), the [API](../../../architecture/api.md#connecting-the-web-app), [ADR-0046](../../../adr/0046-connect-screens-to-the-server-one-at-a-time.md), the [state](../../../state.md) and the [work log](../../README.md).
+[Frontend](../../../architecture/frontend.md#wp-ui-15-part-5-people-and-each-persons-own-roles-from-the-server) (part 5 and the routes), the [web data contract](../../../architecture/web-data-contract.md), [web screens](../../../architecture/web-screens.md) (built so far), the [design system](../../../architecture/design-system.md) (a table's width; the people list), the [API](../../../architecture/api.md#connecting-the-web-app), [ADR-0046](../../../adr/0046-connect-screens-to-the-server-one-at-a-time.md), the [state](../../../state.md) and the [work log](../../README.md).
 
 ## Known limits and follow-ups
 
