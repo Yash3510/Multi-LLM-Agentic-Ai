@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     # The other PDF reader is the fallback, where it is set up: PyMuPDF's is a program apart.
     knowledge_pdf_reader: Literal["pypdfium2", "pymupdf"] = "pypdfium2"
     knowledge_pdf_helper: Path | None = None  # that program, for pymupdf
+    # The vision model that reads a page with no text (OCR); unset, such a document fails.
+    knowledge_ocr_model: str | None = None
+    knowledge_ocr_max_pages: int = Field(default=200, ge=0, le=100_000)  # one document; 0: no cap
+    knowledge_ocr_page_seconds: int = Field(default=120, ge=10, le=600)  # one page's model call
+    knowledge_ocr_image_px: int = Field(default=1600, ge=256, le=2048)  # a page image's long side
     knowledge_scanner: Literal["clamav", "none"] = "clamav"  # none: files are not scanned
     clamav_host: str = "localhost"
     clamav_port: int = Field(default=3310, gt=0, le=65_535)
@@ -102,6 +107,20 @@ class Settings(BaseSettings):
     def _long_enough(cls, value: SecretStr) -> SecretStr:
         if len(value.get_secret_value()) < MIN_SECRET_LENGTH:
             raise ValueError(f"FOURCE_SECRET_KEY must be at least {MIN_SECRET_LENGTH} characters")
+        return value
+
+    # What looks like a file path is refused by the worker, with the gateway's own rule: this
+    # package imports no other of 4CE's.
+    @field_validator("knowledge_ocr_model")
+    @classmethod
+    def _a_plain_model_id(cls, value: str | None) -> str | None:
+        if value is not None and not (
+            0 < len(value) <= 200 and value.isprintable() and value == value.strip()
+        ):
+            raise ValueError(
+                "FOURCE_KNOWLEDGE_OCR_MODEL is 1 to 200 printable characters with no space at "
+                "either end; leave it unset for no OCR"
+            )
         return value
 
     @field_validator("clamav_host")
