@@ -82,7 +82,7 @@ Of `contents`, reading needs only that it maps each kind to text; the rest is [c
 - what `pack.yaml` says against the pack schema;
 - each `.yaml`, `.yml` and `.json` file under `rules/` against the rule pack schema. Only a folder named `rules/` is searched so far: rule packs in another folder that `contents` names for the rules aren't checked yet.
 
-jsonschema skips a `format` unless it is given a check, so `FORMATS` checks `date-time`: a date, `T` and a time, in ISO 8601. In a `pattern`, `$` is the end of the text, as JSON Schema reads it; Python's own would also match before a last line break.
+jsonschema skips a `format` unless it is given a check, so `FORMATS` checks `date-time`: a date, `T` and a time, in ISO 8601. It asks for neither seconds nor an offset, so it is looser than the RFC 3339 date-time that the format name stands for in JSON Schema: a stricter validator of the published schema may refuse a time that 4CE takes, such as `2026-10-12T10:00`. In a `pattern`, `$` is the end of the text, as JSON Schema reads it; Python's own would also match before a last line break.
 
 Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in one `PackInvalid`. `<where>` is the keys and positions down to the value, joined by `/`, or `manifest` or `rule pack` for the whole document. A rule is one of six shapes, so its problems are those of the shape its `type` names; a rule whose `type` is missing or names none of them is reported as a whole, at the rule. A rule pack that can't be parsed is `PackUnreadable`, like any data file, and stops the check there.
 
