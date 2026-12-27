@@ -122,7 +122,13 @@ def test_the_rules_folder_is_the_one_contents_names(tmp_path: Path) -> None:
 
 
 def test_rule_packs_are_picked_in_path_order() -> None:
-    paths = ["rules/b.yaml", "rules/README.md", "vocabulary/c.yaml", "rules/a.yaml"]
+    paths = [
+        "rules/b.yaml",
+        "rules/README.md",
+        "vocabulary/c.yaml",
+        "rules/old/d.yaml",
+        "rules/a.yaml",
+    ]
     assert rule_pack_paths(paths, {"rules": "rules/"}) == ["rules/a.yaml", "rules/b.yaml"]
 
 
