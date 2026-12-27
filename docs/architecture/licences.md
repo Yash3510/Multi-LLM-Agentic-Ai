@@ -82,6 +82,15 @@ On 2026-12-27, on Windows 11, with ClamAV added, `just licences` checked 81 comp
 
 **pypdfium2** (the default [PDF reader](knowledge.md#reading-a-document)) names no SPDX licence: its metadata says `BSD-3-Clause, Apache-2.0, dependency licenses`. Its own code is `Apache-2.0 OR BSD-3-Clause`; it carries PDFium and the libraries built into it, several under licences the policy doesn't name (the FreeType License, IJG, libpng-2.0, libtiff, HarfBuzz's "Old MIT", Anti-Grain Geometry 2.3, Apache-2.0 with the LLVM exception). The project lead approved them on 2026-12-27 for version 5.16.1 ([ADR-0024](../adr/0024-pdf-readers.md)): `tools/licence-review.toml` records the expression, read from the wheel's licence files that day, and an `[[approved]]` entry names ADR-0024 for exactly it. The musl wheels also carry the GCC runtime under GPL-3.0 with its exception; the expression leaves it out, and 4CE ships no musl build. The credits those licences ask for are in [`core/knowledge/NOTICE`](../../core/knowledge/NOTICE), and the full texts ship inside the package.
 
+**Office readers** (for [Office files](knowledge.md#office-files)), read from each package's metadata and licence files on 2026-12-27: python-docx 1.2.0, openpyxl 3.1.5, python-pptx 1.0.2 and et-xmlfile 2.0.0 (MIT), XlsxWriter 3.3.7 (BSD-2-Clause), lxml 6.2.1 (BSD-3-Clause) and Pillow 13.0.0 (MIT-CMU). The policy doesn't name MIT-CMU, so an `[[approved]]` entry names [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) for Pillow.
+
+**Open, for R4: what two of those wheels carry.** The gate reads only a package's own metadata, so it passes both, and neither point is approved.
+
+- **lxml**, which python-docx and python-pptx need, says in its `LICENSES.txt` that its binary wheels include iconv under LGPL-2.1. The policy allows LGPL only after an ADR, as a separate process or a dynamic link, and in the Windows wheel the library is linked into lxml's own modules. The Linux wheels weren't looked at.
+- **Pillow's** wheel carries FreeType, libjpeg-turbo, libpng, libtiff and others, under licences the policy doesn't name. ADR-0049 approves Pillow under MIT-CMU alone; for pypdfium2 the same kind of licences had an approval of their own.
+
+On 2026-12-27, on Windows 11, with the Office readers added, `just licences` checked 89 components and scanned 197 files with no problems, and checked the 6 bundled services.
+
 ## Decisions
 
 [ADR-0015](../adr/0015-licence-allowlist-and-sbom-gate.md) (the gate), [ADR-0023](../adr/0023-third-party-services.md) (third-party services), [ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) (the approvals) and [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) (MPL-2.0 build tools and the licence mapping); those four are proposed. [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and pypdfium2's licences) is proposed, and [ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ClamAV) is accepted.
