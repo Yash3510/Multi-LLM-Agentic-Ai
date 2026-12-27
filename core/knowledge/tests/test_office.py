@@ -8,6 +8,8 @@ import docx
 import openpyxl
 import pptx
 import pytest
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
 from pptx.shapes.autoshape import Shape
 from pptx.util import Emu
 
@@ -28,6 +30,13 @@ def word(path: Path) -> None:
     for column, text in enumerate(["bolt", "steel", "M8"]):
         table.cell(1, column).text = text
     document.add_paragraph("After the table.")
+    # A content control around a paragraph, part of it an insertion not yet accepted.
+    control = (
+        f"<w:sdt {nsdecls('w')}><w:sdtContent><w:p><w:r><w:t>In a control</w:t></w:r>"
+        '<w:ins w:id="1" w:author="a"><w:r><w:t>, inserted.</w:t></w:r></w:ins>'
+        "</w:p></w:sdtContent></w:sdt>"
+    )
+    document.element.xpath("w:body/w:sectPr")[0].addprevious(parse_xml(control))
     document.save(str(path))
 
 
@@ -80,6 +89,7 @@ async def read(folder: Path, kind: Kind) -> Read | Failed:
                     ("row", "name\tnote"),
                     ("row", "bolt\tsteel\tM8"),
                     ("text", "After the table."),
+                    ("text", "In a control, inserted."),
                 ]
             ],
         ),
