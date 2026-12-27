@@ -1,0 +1,58 @@
+"""A pack is checked against the published schemas before anything uses it."""
+
+import shutil
+from pathlib import Path
+
+import pytest
+
+from fource.packs import PackInvalid, load_pack, pack_sha256
+
+PACKS = Path(__file__).parent / "fixtures" / "packs"
+
+
+def copied(tmp_path: Path) -> Path:
+    """A copy of example-sector, to change."""
+    return Path(shutil.copytree(PACKS / "example-sector", tmp_path / "example-sector"))
+
+
+def change(file: Path, old: str, new: str) -> None:
+    text = file.read_text(encoding="utf-8")
+    assert old in text
+    file.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
+def problems(root: Path) -> tuple[str, ...]:
+    with pytest.raises(PackInvalid) as caught:
+        load_pack(root)
+    return caught.value.problems
+
+
+def test_the_example_packs_load() -> None:
+    department = load_pack(PACKS / "example-department")
+    sector = load_pack(PACKS / "example-sector")
+    assert department.manifest["id"] == "example-department"
+    assert department.rule_packs == ()
+    assert [rules["pack"] for rules in sector.rule_packs] == ["example-sector/example-rules"]
+    assert sector.sha256 == pack_sha256(sector.manifest, sector.files)
+
+
+def test_a_date_time_is_checked(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "pack.yaml", "2026-10-12T10:00:00Z", "yesterday")
+    assert problems(root) == (
+        "pack.yaml: signatures/author/signed_at: 'yesterday' is not a 'date-time'",
+    )
+
+
+def test_every_schema_problem_is_listed_with_its_file_and_place(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "pack.yaml", "kind: sector", "kind: industry")
+    change(root / "pack.yaml", "summary:", "about:")
+    change(root / "rules" / "example-rules.yaml", "NO DATA\ntests", "PASS\ntests")
+    assert problems(root) == (
+        "pack.yaml: manifest: Additional properties are not allowed ('about' was unexpected)",
+        "pack.yaml: manifest: 'summary' is a required property",
+        "pack.yaml: kind: 'industry' is not one of ['sector', 'cross']",
+        "rules/example-rules.yaml: missing_reading: "
+        "'PASS' is not one of ['NO DATA', 'REVIEW', 'FAIL']",
+    )
