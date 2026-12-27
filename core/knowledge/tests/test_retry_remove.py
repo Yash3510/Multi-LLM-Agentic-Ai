@@ -1,4 +1,4 @@
-"""Retrying a failed document. Each runs through a real worker."""
+"""Retrying a failed document and removing one, around a real worker."""
 
 import uuid
 from collections.abc import AsyncIterator
@@ -21,8 +21,11 @@ from fource.knowledge import (
     DocumentPage,
     DocumentRefused,
     DuplicateDocument,
+    Failed,
+    Kind,
     Limits,
     NoScanner,
+    Read,
     Reader,
     Scan,
     Scanner,
@@ -30,10 +33,11 @@ from fource.knowledge import (
     add_document,
     create_collection,
     knowledge_jobs,
+    remove_document,
     retry_document,
 )
 from fource.ledger import Entry, read_entries
-from fource.storage import Storage
+from fource.storage import ERASE, Storage, StoredFile, erase_handler
 
 pytestmark = pytest.mark.anyio
 Orgs = tuple[Database, uuid.UUID, uuid.UUID]
@@ -83,14 +87,25 @@ async def add(
     return added.document
 
 
-async def work(orgs: Orgs, storage: Storage, scanner: Scanner | None = None) -> None:
-    jobs = knowledge_jobs(orgs[0], storage, scanner or NoScanner(), Reader(LIMITS), LIMITS)
+async def work(
+    orgs: Orgs, storage: Storage, scanner: Scanner | None = None, reader: Reader | None = None
+) -> None:
+    given = reader or Reader(LIMITS)
+    jobs = knowledge_jobs(orgs[0], storage, scanner or NoScanner(), given, LIMITS)
     await Worker(orgs[0], jobs).run_once()
 
 
 async def retry(orgs: Orgs, document_id: uuid.UUID, actor: uuid.UUID) -> None:
     async with orgs[0].org_session(orgs[1]) as session:
         await retry_document(session, document_id, actor=actor)
+
+
+async def remove(
+    orgs: Orgs, storage: Storage, document_id: uuid.UUID, actor: uuid.UUID, org: int = 1
+) -> None:
+    """`org` picks the organisation asking: 1 is the document's, 2 is another."""
+    async with orgs[0].org_session(orgs[org]) as session:
+        await remove_document(session, storage, document_id, actor=actor)
 
 
 async def rows[Row](orgs: Orgs, model: type[Row]) -> list[Row]:
@@ -190,3 +205,73 @@ async def test_of_two_retries_at_once_one_is_recorded(orgs: Orgs, storage: Stora
 
     assert len(refused) == 1
     assert len(await entries(orgs, "knowledge.document.retry")) == 1
+
+
+async def test_removing_a_document_deletes_its_pages_and_erases_its_file(
+    orgs: Orgs, storage: Storage
+) -> None:
+    collection, owner = await a_collection(orgs)
+    added = await add(orgs, storage, collection, b"Line 3 stopped.\n")
+    await work(orgs, storage)
+    await remove(orgs, storage, added.id, owner)
+
+    [document] = await rows(orgs, Document)  # the row stays, for the ledger
+    assert document.removed_at and document.removed_by == owner
+    assert await rows(orgs, DocumentPage) == []
+    await Worker(orgs[0], {ERASE: erase_handler(orgs[0], storage)}).run_once()
+    [file] = await rows(orgs, StoredFile)
+    assert file.deleted_at and file.erased_at
+    [entry] = await entries(orgs, "knowledge.document.remove")
+    assert (entry.actor, entry.inputs_sha256) == (f"user:{owner}", None)
+    assert entry.refs == {
+        "collection": str(collection.id),
+        "document": str(added.id),
+        "file": str(file.id),
+    }
+    again = await add(orgs, storage, collection, b"Line 3 stopped.\n")
+    assert again.id != added.id
+
+
+async def test_a_refused_document_can_be_removed_though_its_file_is_gone(
+    orgs: Orgs, storage: Storage
+) -> None:
+    collection, owner = await a_collection(orgs)
+    added = await add(orgs, storage, collection)
+    await work(orgs, storage, Flags())
+    await remove(orgs, storage, added.id, owner)
+
+    [document] = await rows(orgs, Document)
+    assert document.removed_at
+    assert len(await entries(orgs, "file.delete")) == 1
+
+
+async def test_a_removal_while_the_file_is_read_wins(orgs: Orgs, storage: Storage) -> None:
+    collection, owner = await a_collection(orgs)
+    added = await add(orgs, storage, collection)
+
+    class RemovedMidRead(Reader):
+        async def read(self, path: Path, kind: Kind, out: Path) -> Read | Failed:
+            await remove(orgs, storage, added.id, owner)
+            return await super().read(path, kind, out)
+
+    await work(orgs, storage, reader=RemovedMidRead(LIMITS))
+
+    [job] = [job for job in await rows(orgs, Job) if job.kind == "knowledge.ingest"]
+    assert job.state == JobState.DONE
+    assert await rows(orgs, DocumentPage) == []
+    assert await entries(orgs, "knowledge.document.parse") == []
+
+
+@pytest.mark.parametrize(("why", "org"), [("removed", 1), ("another organisation's", 2)])
+async def test_there_is_no_such_document_to_remove(
+    orgs: Orgs, storage: Storage, why: str, org: int
+) -> None:
+    collection, owner = await a_collection(orgs)
+    added = await add(orgs, storage, collection)
+    if why == "removed":
+        await remove(orgs, storage, added.id, owner)
+    recorded = len(await entries(orgs, "knowledge.document.remove"))
+
+    with pytest.raises(DocumentNotFound):
+        await remove(orgs, storage, added.id, owner, org)
+    assert len(await entries(orgs, "knowledge.document.remove")) == recorded
