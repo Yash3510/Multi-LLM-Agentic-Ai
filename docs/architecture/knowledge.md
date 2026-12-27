@@ -3,7 +3,7 @@ title: Knowledge
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-27
+updated: 2026-12-26
 covers:
   - core/knowledge/
 tags: [4ce, architecture, knowledge, storage]

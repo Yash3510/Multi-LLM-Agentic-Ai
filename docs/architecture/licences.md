@@ -3,7 +3,7 @@ title: Licences and the licence gate
 type: architecture
 status: active
 owner: R4
-updated: 2026-12-27
+updated: 2026-11-22
 covers:
   - tools/licence_gate.py
   - tools/import_scan.py

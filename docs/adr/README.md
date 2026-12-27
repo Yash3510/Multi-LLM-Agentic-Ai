@@ -3,7 +3,7 @@ title: Architecture decision records
 type: index
 status: active
 owner: R1
-updated: 2026-12-27
+updated: 2026-12-25
 covers:
   - docs/adr/
 tags: [4ce, adr]

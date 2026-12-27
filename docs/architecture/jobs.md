@@ -3,7 +3,7 @@ title: Jobs
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-27
+updated: 2026-11-22
 covers:
   - core/jobs/
   - apps/server/src/fource/server/worker.py

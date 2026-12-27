@@ -3,7 +3,7 @@ title: API
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-27
+updated: 2026-12-25
 covers:
   - apps/server/src/fource/server/
 tags: [4ce, architecture, server, security]

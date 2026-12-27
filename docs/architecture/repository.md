@@ -3,7 +3,7 @@ title: Repository layout and working rules
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-27
+updated: 2026-12-25
 covers:
   - justfile
   - pyproject.toml
