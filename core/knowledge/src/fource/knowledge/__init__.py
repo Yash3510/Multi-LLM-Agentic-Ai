@@ -21,6 +21,7 @@ from fource.knowledge.documents import (
     file_name,
     file_too_large,
     list_documents,
+    remove_document,
     retry_document,
 )
 from fource.knowledge.errors import (
@@ -141,6 +142,7 @@ __all__ = [
     "ocr_model_problem",
     "open_scanner",
     "pdf_backends",
+    "remove_document",
     "retry_document",
     "run_child",
 ]

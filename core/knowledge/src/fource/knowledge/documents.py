@@ -9,6 +9,7 @@ from sqlalchemy import Select, and_, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fource.common import now
 from fource.db import org_of
 from fource.identity import User
 from fource.jobs import Job, JobState, enqueue
@@ -207,11 +208,7 @@ async def retry_document(
         if await live_document(session, document.collection_id, document.sha256) is None:
             raise  # some other constraint
         raise DuplicateDocument("The collection already holds this content.") from None
-    await session.execute(
-        delete(DocumentPage).where(
-            DocumentPage.document_id == document.id, DocumentPage.org_id == document.org_id
-        )
-    )
+    await _delete_pages(session, document)
     await append(
         session,
         EntryType.KNOWLEDGE_DOCUMENT_RETRY,
@@ -224,6 +221,48 @@ async def retry_document(
     )
     await _queue_ingest(session, document, actor)
     return document
+
+
+async def remove_document(
+    session: AsyncSession, storage: Storage, document_id: uuid.UUID, *, actor: uuid.UUID
+) -> None:
+    """Marks a document removed and deletes its pages and its file. The row stays, because
+    ledger entries name it. The caller has checked that `actor` may manage its collection."""
+    # The mark comes first and locks the row, so of two removals the second finds nothing, and
+    # a job that records afterwards sees it.
+    document = await session.scalar(
+        update(Document)
+        .where(
+            Document.id == document_id,
+            Document.org_id == org_of(session),
+            Document.removed_at.is_(None),
+        )
+        .values(removed_at=now(), removed_by=actor)
+        .returning(Document)
+    )
+    if document is None:
+        raise DocumentNotFound("There is no such document.")
+    await _delete_pages(session, document)
+    if document.reason_code != ReasonCode.REFUSED:  # ingest deleted a refused file
+        await storage.delete(session, document.file_id, actor=user_actor(actor))
+    await append(
+        session,
+        EntryType.KNOWLEDGE_DOCUMENT_REMOVE,
+        actor=user_actor(actor),
+        refs={
+            "collection": str(document.collection_id),
+            "document": str(document.id),
+            "file": str(document.file_id),
+        },
+    )
+
+
+async def _delete_pages(session: AsyncSession, document: Document) -> None:
+    await session.execute(
+        delete(DocumentPage).where(
+            DocumentPage.document_id == document.id, DocumentPage.org_id == document.org_id
+        )
+    )
 
 
 async def live_document(

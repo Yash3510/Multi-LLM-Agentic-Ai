@@ -218,7 +218,7 @@ async def test_removing_a_document_deletes_its_pages_and_erases_its_file(
     [document] = await rows(orgs, Document)  # the row stays, for the ledger
     assert document.removed_at and document.removed_by == owner
     assert await rows(orgs, DocumentPage) == []
-    await Worker(orgs[0], {ERASE: erase_handler(orgs[0], storage)}).run_once()
+    await Worker(orgs[0], {ERASE: erase_handler(storage)}).run_once()
     [file] = await rows(orgs, StoredFile)
     assert file.deleted_at and file.erased_at
     [entry] = await entries(orgs, "knowledge.document.remove")
