@@ -163,9 +163,11 @@
   </div>
 </div>
 
+<!-- Two people may share a name, so both dialogs give the person's email as well. -->
 <Dialog
   bind:open
   title={editing ? `Access roles for ${editing.name}` : 'Access roles'}
+  description={editing?.email}
   closeLabel="Close"
   size="small"
 >
@@ -189,9 +191,9 @@
 <ConfirmDialog
   open={locking !== undefined}
   title={locking ? `${locking.locked ? 'Unlock' : 'Lock'} ${locking.name}?` : ''}
-  message={locking?.locked === false
-    ? "They won't be able to sign in until unlocked. This writes the ledger entry config.change."
-    : 'This writes the ledger entry config.change.'}
+  message={locking
+    ? `${locking.email} ${locking.locked ? 'will be able to sign in again' : "won't be able to sign in until unlocked"}. This writes the ledger entry config.change.`
+    : ''}
   confirmLabel={locking?.locked ? 'Unlock' : 'Lock'}
   onconfirm={lock}
   oncancel={() => (locking = undefined)}
