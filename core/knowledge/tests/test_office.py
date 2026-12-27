@@ -29,6 +29,8 @@ def word(path: Path) -> None:
     table.cell(0, 1).merge(table.cell(0, 2)).text = "note"
     for column, text in enumerate(["bolt", "steel", "M8"]):
         table.cell(1, column).text = text
+    inner = table.cell(1, 2).add_table(rows=1, cols=2)
+    inner.cell(0, 0).text, inner.cell(0, 1).text = "x", "y"
     document.add_paragraph("After the table.")
     # A content control around a paragraph, part of it an insertion not yet accepted.
     control = (
@@ -87,7 +89,7 @@ async def read(folder: Path, kind: Kind, max_pages: int = 20) -> Read | Failed:
                     ("heading", "Scope"),
                     ("text", "First paragraph."),
                     ("row", "name\tnote"),
-                    ("row", "bolt\tsteel\tM8"),
+                    ("row", "bolt\tsteel\tM8\nx\ty"),
                     ("text", "After the table."),
                     ("text", "In a control, inserted."),
                 ]
