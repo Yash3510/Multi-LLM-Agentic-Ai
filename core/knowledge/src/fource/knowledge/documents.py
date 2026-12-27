@@ -202,9 +202,14 @@ async def retry_document(
         Document.removed_at.is_(None),
     )
     # A write that changes nothing comes first. It locks the row (on SQLite, the database), so
-    # of two retries at once the second reads what the first left.
+    # of two retries at once the second reads what the first left. populate_existing puts that
+    # over a copy the session already holds from looking the document up.
     document = await session.scalar(
-        update(Document).where(*mine).values(removed_at=None).returning(Document)
+        update(Document)
+        .where(*mine)
+        .values(removed_at=None)
+        .returning(Document)
+        .execution_options(populate_existing=True)
     )
     if document is None:
         raise DocumentNotFound("There is no such document.")
@@ -247,7 +252,8 @@ async def remove_document(
     """Marks a document removed and deletes its pages and its file. The row stays, because
     ledger entries name it. The caller has checked that `actor` may manage its collection."""
     # The mark comes first and locks the row, so of two removals the second finds nothing, and
-    # a job that records afterwards sees it.
+    # a job that records afterwards sees it. populate_existing, as in retry_document: whether
+    # ingest refused the file since it was looked up is read from the row.
     document = await session.scalar(
         update(Document)
         .where(
@@ -257,6 +263,7 @@ async def remove_document(
         )
         .values(removed_at=now(), removed_by=actor)
         .returning(Document)
+        .execution_options(populate_existing=True)
     )
     if document is None:
         raise DocumentNotFound("There is no such document.")
