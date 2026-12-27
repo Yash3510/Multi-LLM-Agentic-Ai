@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from fource.packs import PackUnreadable, read_folder
-from fource.packs.reading import case_twin
+from fource.packs import Caps, PackUnreadable, read_folder
+from fource.packs.reading import case_twin, read_file
 
 MANIFEST = "id: example-sector\ncontents:\n  rules: rules/\n  demo: demo/\n"
 Write = Callable[[Path, Mapping[str, str | bytes]], Path]
@@ -136,3 +136,72 @@ def test_contents_must_name_folders(
     tmp_path: Path, write_pack: Write, manifest: str, says: str
 ) -> None:
     assert says in refused(write_pack(tmp_path, {"pack.yaml": manifest}))
+
+
+def test_a_file_swapped_after_the_walk_is_refused(tmp_path: Path) -> None:
+    path, other = tmp_path / "a.md", tmp_path / "b.md"
+    path.write_bytes(b"walked")
+    walked = os.lstat(path)
+    other.write_bytes(b"other")
+    os.replace(other, path)
+    with pytest.raises(PackUnreadable, match="a.md: changed while it was being read"):
+        read_file(path, "a.md", walked, 100)
+
+
+def test_a_file_over_its_cap_is_refused_from_the_bytes_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "a.md"
+    path.write_bytes(b"x" * 11)
+    fstat = os.fstat
+
+    def smaller(descriptor: int) -> os.stat_result:
+        found = fstat(descriptor)
+        return os.stat_result((*found[:6], 10, *found[7:10]))  # the seventh is the size
+
+    monkeypatch.setattr(os, "fstat", smaller)
+    with pytest.raises(PackUnreadable, match="a.md: is larger than 10 bytes"):
+        read_file(path, "a.md", os.lstat(path), 10)
+
+
+def test_the_caps_are_the_designs() -> None:
+    mib = 1024 * 1024
+    assert Caps() == Caps(1000, 8 * mib, 32 * mib, 6, 200)
+
+
+@pytest.mark.parametrize(
+    ("caps", "says"),
+    [
+        (Caps(files=2), "holds more than 2 files"),
+        (Caps(file_bytes=100), "demo/a/b.md: is larger than 100 bytes"),
+        (Caps(pack_bytes=150), "makes the pack larger than 150 bytes"),
+        (Caps(depth=1), "demo/a: is more than 1 folders deep"),
+        (Caps(path_chars=10), "demo/a/b.md: its path is longer than 10 characters"),
+    ],
+)
+def test_each_cap_is_enforced(tmp_path: Path, write_pack: Write, caps: Caps, says: str) -> None:
+    files = {"pack.yaml": MANIFEST, "demo/a/b.md": "b" * 101, "demo/c.md": "c" * 60}
+    root = write_pack(tmp_path, files)
+    total = sum(map(len, files.values()))
+    assert read_folder(root, Caps(3, 101, total, 2, 11))  # each cap exactly met
+    with pytest.raises(PackUnreadable, match=says):
+        read_folder(root, caps)
+
+
+@pytest.mark.parametrize("name", ["pack.yaml", "demo/scan.png"])
+def test_a_git_lfs_pointer_is_refused(tmp_path: Path, write_pack: Write, name: str) -> None:
+    pointer = "version https://git-lfs.github.com/spec/v1\noid sha256:00\nsize 12\n"
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST, name: pointer})
+    assert f"{name}: is a Git LFS pointer, not the file: run `git lfs pull`" in refused(root)
+
+
+def test_a_file_the_system_will_not_give_is_refused(
+    tmp_path: Path, write_pack: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST})
+
+    def denied(path: str, flags: int) -> int:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(os, "open", denied)
+    assert "pack.yaml: could not be read (Permission denied)" in refused(root)
