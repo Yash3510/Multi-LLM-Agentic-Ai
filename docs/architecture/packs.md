@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01) and reads one data file strictly. Nothing reads a pack folder yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely and computes the pack's hash. Nothing checks a pack against the specs yet, and nothing installs one.
 
 ## Public interface
 
@@ -20,6 +20,10 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `SCHEMAS`, `schema(name)` | The published JSON Schemas of the pack manifest and the rule pack |
 | `load_data(path, data)` | What a `.yaml`, `.yml` or `.json` file of a pack says. `path` picks the parser by its ending, in lower case, and names the file in a refusal; any other ending is refused |
 | `MAX_DATA_BYTES` | 1 MiB, the largest data file read |
+| `read_folder(root, caps)` | What `pack.yaml` says, and every file of the folder as a `PackFile`, in path order |
+| `PackFile` | `path` inside the pack with `/`, `data` (its bytes) and `sha256` |
+| `Caps` | The most a folder may hold; the defaults are under [Reading a pack folder](#reading-a-pack-folder) |
+| `pack_sha256(manifest, files)` | [The pack hash](#the-pack-hash) |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 
 ## Reading data files
@@ -34,7 +38,7 @@ A byte order mark at the start of a file is ignored in both formats.
 - holds more than 32 lists and mappings inside one another. A file nested deep enough to exhaust the parser is refused the same way
 - repeats a key
 - holds NaN, an infinity, or a number too large for a float (`1e999`)
-- holds a lone surrogate (U+D800 to U+DFFF) in a key or a value, which the pack's hash, not built yet, could not encode. It was asked for by the pack signing design (WP-PK-03). PyYAML doesn't join an escaped pair such as `"\uD83D\uDE00"`, so that is refused too: write the character itself or `"\U0001F600"`. In JSON a pair is one character
+- holds a lone surrogate (U+D800 to U+DFFF) in a key or a value, which [the pack hash](#the-pack-hash) could not encode. It was asked for by the pack signing design (WP-PK-03). PyYAML doesn't join an escaped pair such as `"\uD83D\uDE00"`, so that is refused too: write the character itself or `"\U0001F600"`. In JSON a pair is one character
 
 **YAML** is read with PyYAML's pure-Python loader, narrowed:
 
@@ -43,15 +47,47 @@ A byte order mark at the start of a file is ignored in both formats.
 - A mapping's keys are text, and `<<` is an ordinary key: there are no merges.
 - The only tags built are those for null, booleans, numbers, text, lists and mappings. Any other, a Python tag, a timestamp, binary or a set among them, is refused.
 
+## Reading a pack folder
+
+`read_folder` takes a folder on the server's disk. It stops at the first thing it refuses, naming the path.
+
+**What a pack holds**
+
+- At the top: `pack.yaml` (required), `README.md`, `CHANGELOG.md` and `AGENTS.md`, and the folders `contents` names. A folder named there may be missing, which means it is empty: git keeps no empty folders.
+- A kind's folder is whatever `contents` gives it, so `rules: my-rules/` is where the rules are. The rules folder holds no folders.
+- Inside the folders: `.yaml`, `.yml`, `.json`, `.md`, `.txt`, `.csv`, `.pdf`, `.png`, `.jpg`, `.jpeg`, `.docx`, `.xlsx` and `.pptx` files. Nothing else, so a pack carries no script.
+- A name is letters, digits, `-` and `_`, starting with a letter or digit, with one ending at most, in lower case. So there is no hidden file, space or `..`. Two names in a folder that differ only in case are refused, so a pack reads the same on every system.
+- A Git LFS pointer is refused, saying to run `git lfs pull`: it is not the file, and its hash would not be the file's.
+
+Of `contents`, this step needs only that it maps each kind to text. Checking the manifest against its schema is [not built yet](#not-built-yet).
+
+**The most a folder may hold** (`Caps`; there are no settings): 1000 files, 8 MiB a file, 32 MiB a pack, folders 6 deep and 200 characters a path inside the pack. A data file that is parsed is at most 1 MiB, so `pack.yaml` is too.
+
+**Safety.** Nothing in a pack is imported, evaluated or run.
+
+- Names come only from listing the folder, never from the manifest.
+- Symbolic links, Windows junctions and anything but plain files and folders are refused, and each path, resolved, must be inside the pack.
+- Each file is opened without following a link, where the system can do that. What is open must be a regular file with the same device and inode the walk saw, and at most one byte past the cap is read from it.
+- Each file is read once. That copy is what is hashed, parsed and, later, stored.
+
+## The pack hash
+
+One SHA-256 names a version's content. It is the hash of the sorted lines `<sha256>  <path>`, one per file, as `sha256sum` writes them.
+
+- For every file but `pack.yaml`, `<sha256>` is the hash of its bytes.
+- For `pack.yaml`, it is the hash of what the file says without `signatures`, as canonical JSON (keys sorted, no spaces, UTF-8). So signing a version doesn't change its hash, and neither does a comment or the layout of `pack.yaml`.
+
+The repository is LF everywhere (`.gitattributes`), so a checkout on Windows hashes like one on Linux.
+
 ## Not built yet
 
-- WP-PK-02: reading a pack folder, with its file types and size caps; the pack hash; checking the manifest and rule packs against the schemas, and what the schemas can't check; namespacing; the tables, install, the registry, activation and retirement.
+- WP-PK-02: checking the manifest and rule packs against the schemas, and what the schemas can't check; namespacing; the tables, install, the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
 - The repo check still reads each `pack.yaml` with `yaml.safe_load`, not with this reader.
 
 ## Known limits of the design
 
-As WP-PK-02 is designed: no pack activates on a real server until signatures can be checked (WP-PK-03), and none with rules until the rule engine exists (WP-RL-01); test results aren't stored; upgrading an active pack waits for Phase 3; and a pack id isn't tied to its author until WP-PK-03, so another author's higher version of the same id could be installed.
+As WP-PK-02 is designed: no pack activates on a real server until signatures can be checked (WP-PK-03), and none with rules until the rule engine exists (WP-RL-01); test results aren't stored; upgrading an active pack waits for Phase 3; and a pack id isn't tied to its author until WP-PK-03, so another author's higher version of the same id could be installed. Reading a folder compares the file itself with what the walk saw, not the folders above it: someone who can write in the folder while it is read could swap one for a link at the right instant.
 
 ## Decisions
 

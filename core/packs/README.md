@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01) and reads a pack's data files strictly; the rest of the loader, the validator, namespacing and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely and computes the pack's hash; the rest of the loader, the validator, namespacing and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -12,7 +12,10 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `schema(name)` | The JSON Schema (draft 2020-12) for a pack manifest (`pack.yaml`) or a rule pack |
 | `load_data(path, data)` | What a `.yaml`, `.yml` or `.json` file of a pack says, [read strictly](../../docs/architecture/packs.md#reading-data-files) |
 | `MAX_DATA_BYTES` | 1 MiB, the largest data file read |
-| `PackUnreadable` | A file that was refused (`pack_unreadable`), with each problem in `problems` |
+| `read_folder(root, caps)` | The manifest and every `PackFile` of a pack folder, [read safely](../../docs/architecture/packs.md#reading-a-pack-folder) |
+| `Caps` | The most a folder may hold, with the defaults |
+| `pack_sha256(manifest, files)` | [The pack hash](../../docs/architecture/packs.md#the-pack-hash), which signatures don't change |
+| `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |
 
 ```python
 from jsonschema import Draft202012Validator
