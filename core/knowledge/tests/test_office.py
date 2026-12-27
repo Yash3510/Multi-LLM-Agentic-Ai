@@ -1,5 +1,6 @@
 """Word, Excel and PowerPoint files, made here and read in real child processes."""
 
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from pptx.shapes.autoshape import Shape
 from pptx.util import Emu
 
-from fource.knowledge import Failed, Kind, Limits, Read, Reader
+from fource.knowledge import Failed, Kind, Limits, Read, Reader, ReasonCode
 
 pytestmark = pytest.mark.anyio
 
@@ -107,3 +108,26 @@ async def test_an_office_file_keeps_its_structure(
     found = [[(block.kind, block.text) for block in page.blocks] for page in outcome.result.pages]
     assert found == pages
     assert [page.number for page in outcome.result.pages] == list(range(1, len(pages) + 1))
+
+
+def zeros(package: zipfile.ZipFile) -> None:
+    """A part past the unpacked cap, which compresses to about half a MiB."""
+    with package.open("word/zeros", "w") as part:
+        for _ in range(513):
+            part.write(bytes(1024**2))
+
+
+def crowd(package: zipfile.ZipFile) -> None:
+    for number in range(10_000):
+        package.writestr(f"word/{number}", b"")
+
+
+@pytest.mark.parametrize("stuff", [zeros, crowd])
+async def test_a_zip_past_the_unpacked_caps_is_unreadable(
+    tmp_path: Path, stuff: Callable[[zipfile.ZipFile], None]
+) -> None:
+    word(tmp_path / "file")  # a good Word file, but for what is added: nothing reads that part
+    with zipfile.ZipFile(tmp_path / "file", "a", zipfile.ZIP_DEFLATED) as package:
+        stuff(package)
+    reason = "Unpacked, the file is over 512 MiB or 10,000 parts."
+    assert await read(tmp_path, "docx") == Failed(ReasonCode.UNREADABLE, reason)
