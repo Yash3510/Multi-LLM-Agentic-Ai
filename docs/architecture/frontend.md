@@ -155,7 +155,7 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 - `src/lib/data/types.ts`: `Run` (id, chat, question, events, finished) and `RunEvent`, a `StreamEvent` with its `seq`, counted from 1 in each run. A response `Message` carries its `runId`.
 - `DataSource`: `ask(chatId, question)` starts a run and returns its id; `getRun(id)`; `followRun(id, after, signal?)`; `cancelRun(id)`; `decide(runId, outcome)`.
 - `src/lib/data/runs.ts`: `watchRun(source, id, after, signal?)` follows a run to its end and, when the connection drops, follows again after the last event it saw.
-- Proposed endpoints for WP-RT-01: `POST /api/chats/{chat_id}/runs` with the question, answering the run's id; `GET /api/runs/{run_id}`; `POST /api/runs/{run_id}/cancel`; `POST /api/runs/{run_id}/decision` with the outcome; and the run's events on the one WebSocket as `{run, seq, ...}`, from a given `after`.
+- Proposed endpoints for WP-RT-01: in [Routes the next screens need](#routes-the-next-screens-need), which replaced the first sketch here on 2026-12-27.
 
 **Inputs and outputs:**
 
@@ -2154,5 +2154,166 @@ The first PR that adds `apps/web` also wires it into the repository's checks. In
 
 - **Start each session with `just sync`.** Work on a branch named `wp/<WP-id>-<short-title>` off `4ce-core`, never on `4ce-core` itself.
 - **Small Conventional Commits** (`feat(web): add the sign-in screen`), `just check` green, then a pull request into `4ce-core` with one work-log entry (`just new-doc log <branch-name>`).
-- **Contract changes go through this page.** If a screen needs an endpoint or a field, propose it here first; the backend stream builds to it.
+- **Contract changes go through this page.** If a screen needs an endpoint or a field, propose it here first; the backend stream builds to it. What the screens need now is in [the next section](#routes-the-next-screens-need).
 - **Everything else** about working in the repository is in [CONTRIBUTING](../../CONTRIBUTING.md) and the [repository rules](repository.md).
+
+## Routes the next screens need
+
+**Proposed on 2026-12-27 by the frontend owner (R3), for the backend owner (R1) to accept or change. None of it is built.** It comes from what the screens already read ([web data contract](web-data-contract.md)), in the server's own conventions ([API](api.md)): snake_case JSON, ISO times in UTC, UUID ids, the error envelope, the CSRF header on every write, and an approved account for every route but the check of a release. A name such as `Approval` is a type in [`types.ts`](../../apps/web/src/lib/data/types.ts), whose fields the JSON carries in snake_case. Only `server.ts` in the web app knows the wire, so any name, field or status here can still change: change it on this page and the web follows.
+
+In this order, so each step is useful by itself:
+
+1. **A chat answered directly.** A person asks, the model answers and the chat is kept. It needs no agents, because the [model gateway](models.md#calls) can already stream a chat, and no live socket. It comes first because the home page's Send does nothing until it exists.
+2. **The live socket,** in place of the app asking again every two seconds.
+3. **The whole run** (WP-RT-01): its stages, sources, sign-off, decision and receipt, and the approval queue.
+4. **[People and groups](#people-and-groups-next), [skills](#skills-next), then [the rest](#the-rest-of-the-screens).**
+
+### Chat and runs, first
+
+| Method and path | Step | Body or answer | The web's call |
+| --- | --- | --- | --- |
+| `GET /api/chats` | 1 | `{"chats"}`: the person's own, the most recently updated first | `listChats()` |
+| `POST /api/chats` | 1 | sends `{"question"}`; answers 201 `{"chat", "run"}`: a new chat and the run answering it | a new one, for the home page's Send |
+| `GET /api/chats/{id}` | 1 | `{"chat", "runs"}`: the chat and every run in it, oldest first | `getChat(id)` |
+| `POST /api/chats/{id}/runs` | 1 | sends `{"question"}`; answers 201 with the run | `ask(chatId, question)` |
+| `GET /api/runs/{id}?after=` | 1 | the run, with only its events numbered above `after`; all of them without it | `getRun(id)`, and `followRun(id, after)` until there is a socket |
+| `POST /api/runs/{id}/cancel` | 1 | 204, also for a run that has already ended, so Stop never fails | `cancelRun(id)` |
+| `/ws` | 2 | [the live socket](#the-live-socket) | `followRun(id, after)` |
+| `POST /api/runs/{id}/decision` | 3 | sends `{"outcome", "reason"}`; answers 204, and the decision itself arrives as an event | `decide(runId, outcome, reason)` |
+| `GET /api/approvals` | 3 | `{"approvals"}`: the runs waiting for sign-off that the person may see, the longest waiting first, each an `Approval` | `listApprovals()` |
+
+There are two shapes. A chat, as the sidebar lists it:
+
+```json
+{
+  "id": "01a2b0c4-5d1e-7a30-8f21-3c9d5e7a1b02",
+  "title": "What does the handbook say about travel?",
+  "updated_at": "2026-12-27T09:14:12.480Z",
+  "outcome": "direct"
+}
+```
+
+And a run, which is one question and everything that happened in answering it:
+
+```json
+{
+  "id": "01a2b0c4-5d44-7c11-9e0b-6a1f2d3c4b5a",
+  "chat_id": "01a2b0c4-5d1e-7a30-8f21-3c9d5e7a1b02",
+  "question": "What does the handbook say about travel?",
+  "asked_at": "2026-12-27T09:14:05.100Z",
+  "finished": true,
+  "events": [
+    { "seq": 1, "at": "2026-12-27T09:14:05.620Z", "type": "delta", "text": "Book trips " },
+    { "seq": 2, "at": "2026-12-27T09:14:05.810Z", "type": "delta", "text": "two weeks ahead." },
+    { "seq": 3, "at": "2026-12-27T09:14:12.460Z", "type": "direct", "model": "chat-model:latest", "seconds": 7.3 },
+    { "seq": 4, "at": "2026-12-27T09:14:12.480Z", "type": "done" }
+  ]
+}
+```
+
+- **A run goes on by itself.** The `POST` that starts it answers at once, before the model has written anything, and closing the page stops nothing: only `cancel` does. What was written before a stop is kept.
+- **Every run ends,** with `done`, `stopped` or `error`. One the server lost, by restarting, ends with `error`; otherwise its chat could never be asked again.
+- **A chat is its runs in order.** The web makes a question and its answer out of each run, so the server keeps no separate messages, and a chat opened again shows exactly what was seen live.
+- **The answer's text is its run's `delta`s joined,** from the last `replan` on: a later try starts the text again. The server sends no other copy of it.
+- **`outcome`** is how the chat's last run ended: `released`, `withheld`, `interrupted` (stopped, or an error), `done`, `direct`, or null while it hasn't ended, which includes waiting for sign-off.
+- **`seq` only has to go up within a run.** The web asks for what comes after the last number it saw, so the server may join a finished run's `delta`s into one event with the last one's number.
+- **`at` is to the millisecond,** because the rail times each stage in tenths of a second.
+
+**The events** are those of the [web data contract](web-data-contract.md#stream-events), each a `StreamEvent`, with roles named as the server names them (`Reviewer`). Step 1 needs only `delta`, `direct`, `done`, `stopped` and `error`. Three things are new, and one is stricter:
+
+- **`direct`** (`model`, `seconds`), once, just before `done`: the model answered by itself, with no agents. Today only a stored message says so, so a live direct answer would get its label only when the chat is opened again.
+- **`verdict`** (`pass`, `fail` or null) on the Challenger's `status`. The rail now looks for "pass" or "fail" in the description, which any other wording breaks.
+- **`code`** on `error`, beside `message` and `advice`: one of the [error codes](api.md#errors), such as `model_unavailable`. As there, `message` is for the person and never carries the cause, the model server's address or any text from it.
+- **A `source`'s `index` once per run,** even when two stages use the same source: it is the `[n]` in the answer.
+
+### The live socket
+
+One socket per browser tab (ADR-0035 §3) for every run the tab is following:
+
+- **The app sends** `{"follow": "<run id>", "after": 12}` and `{"unfollow": "<run id>"}`.
+- **The server sends** each event as the run route gives it, with its run: `{"run": "<run id>", "seq": 13, "at": "…", "type": "delta", "text": "…"}`. First come those already kept above `after`, then each new one, with none lost in between.
+- **The events come from the run store.** [Live state](live.md#rules-for-code-that-uses-it) can say that there is something new, but it has no replay and must not carry an answer's text.
+- **A run the person may not see,** or that doesn't exist, answers `{"run": "<run id>", "error": {"code": "run_not_found", "message": "…"}}`. The socket stays open for the others.
+- **Opening it** needs an approved account's session cookie, as any route does, and an `Origin` on the server's own host, because a socket can't send the CSRF header. `apps/server/tests/test_guard.py` already lists any socket that skips the guard.
+- **When the session ends, or a role that let the person see a run is taken away,** the socket must stop too, as the next request would. If it closes with a code of its own (4401 proposed) the app can tell that from a dropped connection, and asks the session again instead of reconnecting endlessly.
+
+### What the server must check
+
+The browser's checks only decide what to show. They protect nothing.
+
+- **Who may see a chat or a run:** the person who started it, a Reviewer who may decide it, and an Auditor, who only reads ([the run view](web-screens.md#runsrunid-run-view)). For anyone else it is 404 `chat_not_found` or `run_not_found`, the same as one that doesn't exist.
+- **A question:** a blank one, or one longer than the server allows, is 422 `validation_failed`. A chat whose last run hasn't ended takes no new one: 409 `run_in_progress`.
+- **A decision** (`released` or `withheld`) is refused:
+  - on a run that isn't waiting for sign-off: 409 `run_not_waiting`;
+  - from someone without the gate's role, or the higher role an authority rule asks for: 403 `forbidden`, naming it in `role`;
+  - when the person who started the run releases it and maker-checker applies: 403 `own_run`. They may still withhold it;
+  - when the same person approves twice under the two-person rule: 409 `already_approved`. The first of the two approvals keeps the run waiting and sends `sign-off` again, with `approved_by` naming who gave it;
+  - with a blank `reason`: 422 `validation_failed`. `withheld` with a reason is a return.
+- **Who decided** comes from the session, never from the request.
+- **The ledger:** starting, stopping and deciding a run each write an entry ([ADR-0039](../adr/0039-every-action-writes-a-ledger-entry.md)). The receipt's `ledger` is the decision's.
+
+The stand-in data checks the gate's role only when an authority rule asks for a higher one, so on it anyone can release an ordinary run. The server will be the first to check it.
+
+### To settle
+
+| Question | Proposed |
+| --- | --- |
+| Who may ask? The [screens](web-screens.md#-new-chat) say an Author starts runs, and a Viewer may ask where policy allows | Every approved account may ask and be answered directly (step 1). Only an Author may start a run of the agents (step 3). With Authors only, a new server's first Admin would have to give themselves the role before the first question |
+| Which model answers directly? No setting names one | A server setting. The composer has no model picker, so the web sends none |
+| What does Try again do after a stopped answer? | Starts a new run in the same chat, which keeps the stopped one. The app now drops it from the page |
+| What is a chat called? | Its first question, cut to one line. A better title can come later without the web changing |
+| When is the list paged? | Not at first. Then `?before=` and `?limit=`, once someone's list is long |
+| May an Admin read other people's chats? People's list offers it, on stand-in data | Not asked for here. The owner decides first |
+
+Archiving, deleting, exporting and importing chats stay on stand-in data until they come up here.
+
+**The web's part, once these exist** (R3): `serverRuns()` in `server.ts`, and a call that starts a chat; the home page's Send; showing a refused question, Stop or decision, which no screen handles yet; starting the text again at a `replan`; Try again keeping the stopped answer; the sign-off panel showing Approve only to someone with the gate's role; and `/ws` in the dev server's proxy, sent on with the server's own `Origin`.
+
+### People and groups, next
+
+People's Overview and Access roles read `GET /api/admin/users`, and a dev build refuses every change but roles. What is missing is what [ADR-0048](../adr/0048-managing-accounts.md) lists as next, and groups:
+
+| Method and path | Body or answer | The web's call |
+| --- | --- | --- |
+| `POST /api/admin/users` | sends `{"email", "name", "password", "roles"}`; answers 201 with the person and `ledger` | `addUser(person)`, and each row of a CSV import |
+| `PATCH /api/admin/users/{id}` | also takes `name`, `email`, `password` and `is_active`, changing only what it is sent; stopping the last active Admin from signing in is 409 `last_admin`, as taking their role is | `updateUser(id, change)`, `setLocked(id, locked)` |
+| `GET /api/admin/users` | also gives each person's `groups` (`id`, `name`), and `last_active_at` if keeping it is cheap; without it the list shows the last sign-in | `listUsers()`, `listAccess()` |
+| `GET` and `POST /api/admin/groups`, `PATCH` and `DELETE /api/admin/groups/{id}` | a `Group`: `id`, `name`, `description`, `share`, `permissions` and `members`; each change also answers `ledger` | `listGroups()`, `createGroup(draft)`, `updateGroup(id, draft)`, `deleteGroup(id)` |
+| `PUT` and `DELETE /api/admin/groups/{id}/members/{user_id}` | 204; adds or removes one person | `setGroupMember(group, user, member)` |
+
+- **No route deletes a person** (ADR-0048, point 12). The web's Delete will become stopping someone from signing in, and the Add User window will ask for access roles in place of admin, user or pending (R3).
+- **What a group allows** is a design decision for R1: the server has no groups yet, and an approved skill can reach one.
+
+### Skills, next
+
+For WP-SK-01, WP-SK-02 and WP-SK-04. The screens are built, on stand-in data ([WP-SK-05](#wp-sk-05-part-3-the-skills-page) and its later parts):
+
+| Method and path | Body or answer | The web's call |
+| --- | --- | --- |
+| `GET /api/skills` | `{"skills"}`, each an `InstalledSkill` | `listInstalledSkills()` |
+| `GET /api/skills/{id}` | a `SkillDetail`: its instructions, files, scan findings, tests, versions and ledger entries, and `may_approve` | `getInstalledSkill(id)` |
+| `POST /api/skills?name=` | sends one zip as the raw body, as a document's upload does; answers 201 with each step's result and the draft, or 422 with the step that refused it and why | `installSkill(files)` |
+| `POST /api/skills/{id}/approve` | sends `{"scope"}`, `"organisation"` or a list of group ids; answers with the skill and `ledger` | `approveSkill(id, scope)` |
+| `POST /api/skills/{id}/disable` | the skill and `ledger` | `disableSkill(id)` |
+| `DELETE /api/skills/{id}` | `ledger`; a built-in skill or a pack's is refused | `uninstallSkill(id)` |
+
+- **Who gets which skills:** an Admin or a Skill Approver gets every one. Anyone else gets the approved ones that reach them, since the model editor offers what this list gives, and the picker is not a security boundary.
+- **Approving** needs Skill Approver, and two different people where the skill needs a tier-3 pack, runs scripts or reaches the network.
+- **A folder** is chosen file by file in a browser, so the web will pack it into one zip first (R3).
+
+### The rest of the screens
+
+Each keeps its stand-in data until its server side is built. These have a proposed route, here or in their own part of this page:
+
+| Screen | Route |
+| --- | --- |
+| Evidence review | `GET /api/evidence/{evidence_id}`, and `POST …/observations/{observation_id}/verify` and `/correct` |
+| A run's assessment | `GET /api/runs/{run_id}/assessment` |
+| Cases | `GET /api/cases` and `GET /api/cases/{case_id}` |
+| A run's evidence pack | `GET` to see it and `POST` to export it, on `/api/runs/{run_id}/evidence-pack`; a denied export is 403, naming the policy |
+| Checking a release | `GET /api/verify/{fingerprint}?at=`, open to someone signed out, who is given no run, subject or approver |
+| The ledger | `GET /api/ledger`: the latest entries, the chain's state and the latest checkpoint |
+| Packs | `GET /api/packs`, `GET /api/packs/{id}`, `PATCH /api/packs/{id}` with `active`, and the working pack |
+| Sovereignty | `GET /api/sovereignty` |
+
+Pack Studio, notes, channels, calendar, automations, the playground, analytics, evaluations, the workspace and a person's own settings and usage come up here when their turn does.

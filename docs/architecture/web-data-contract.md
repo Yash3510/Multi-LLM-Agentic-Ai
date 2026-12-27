@@ -203,7 +203,7 @@ Events arrive in order, each with its run's `seq`. `at` is the server's time in 
 
 ## Known limits for runs from the server
 
-The fake's runs are simple enough that these hold today; a server's runs will need each settled.
+The fake's runs are simple enough that these hold today; a server's runs will need each settled. The [routes proposed for them](frontend.md#chat-and-runs-first) settle the first two (the text starts over at each `replan`, and a citation number is given once in a run) and leave the third to the web.
 
 - **Answer text joins every try's deltas.** The chat's answer, the run view's text, `stageDetails`' Author text and the fake's `getChat` all append every `delta`. That is right only because the fake's first try streams no deltas. A server that streams both drafts needs a rule, such as starting over at each `replan` or keeping only the deltas after the last one.
 - **Sources are listed once per stage, not once per run.** The run view gathers each stage's sources, so two stages reporting the same citation number would list it twice.
@@ -211,4 +211,4 @@ The fake's runs are simple enough that these hold today; a server's runs will ne
 
 ## Planned
 
-The generated API client and the WebSocket (the rest of WP-UI-05, after the server's run endpoints in WP-RT-01) and paging through the chat list are planned. Following a run and resuming after the last event work against the fake source today ([WP-UI-05, part 1](frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event)). Only the session calls are on the server so far.
+The generated API client and the WebSocket (the rest of WP-UI-05, after the server's run endpoints in WP-RT-01) and paging through the chat list are planned. Following a run and resuming after the last event work against the fake source today ([WP-UI-05, part 1](frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event)). The routes the server needs for them, and for the screens after them, are [proposed in one list](frontend.md#routes-the-next-screens-need).
