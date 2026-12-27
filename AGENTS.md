@@ -43,8 +43,9 @@ If a rule here conflicts with your task, stop and ask a human.
   `npm ci`.
 - Check a new dependency's licence against the licence policy before adding
   it, and name it with its licence in the PR.
-- Never import an AGPL, GPL, SSPL, RSAL or BSL library. PyMuPDF is the one
-  commercially licensed exception.
+- Never import an AGPL, GPL, SSPL, RSAL or BSL library into 4CE's own code.
+  PyMuPDF is the one exception: used under AGPL-3.0, with no commercial
+  licence, and only inside `deploy/pdf-helper/` (ADR-0024).
 - Never copy code from other projects, including the archived fork. Write it
   from the specs.
 
