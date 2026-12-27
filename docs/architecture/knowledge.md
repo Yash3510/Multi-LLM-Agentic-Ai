@@ -11,7 +11,7 @@ tags: [4ce, architecture, knowledge, storage]
 
 # Knowledge
 
-How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, and text files can be uploaded to one. The [malware scanner's client](#malware-scanning) and the [reading of text files](#reading-a-document) are built, and health reports the scanner, but nothing scans or reads an upload yet.
+How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files can be uploaded to one, and the worker [scans and reads](#ingest) them.
 
 ## Public interface
 
@@ -25,6 +25,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `Kind`, `KindInfo`, `KINDS`, `kind_of`, `first_bytes_match`, `SNIFF_BYTES` | The kinds of file taken and how one is told |
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |
 | `may_manage` | Whether a person may add to and remove from a collection |
+| `ingest_handler`, `knowledge_jobs` | The worker's handler for [ingest](#ingest), and the handlers a worker needs for documents, by job kind |
 | `Scanner`, `ClamdScanner`, `NoScanner`, `open_scanner`, `Scan` | [Malware scanning](#malware-scanning): the scanner `FOURCE_KNOWLEDGE_SCANNER` names, and what it said of a file |
 | `ScanLimit`, `ScannerUnavailable` | The errors for a file that can't be scanned whole (`scan_limit`, 422) and for no verdict (`scanner_unavailable`, 503). Neither message holds what was found |
 | `collection_name`, `collection_description` | The rules for both, giving the text as it is kept or `ValueError` |
@@ -51,9 +52,33 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 
 - **Kinds:** `.txt`, `.md` and `.csv`, told by the name's extension in any case. The first 64 KiB must be UTF-8 with no NUL (`first_bytes_match`).
 - **Size:** `FOURCE_KNOWLEDGE_MAX_FILE_MB`, 50 unless set, never above the [file store's cap](storage.md). Unset, it follows a smaller store.
-- **One transaction,** the caller's: the file is [stored](storage.md), then the document is inserted as `scanning`, `knowledge.document.add` is written ([ledger](ledger.md)) and a `knowledge.ingest` [job](jobs.md) queued under `knowledge.ingest:<document>`. No worker takes that kind yet, so the job waits. The bytes go first so that SQLite's write lock isn't held while they arrive.
+- **One transaction,** the caller's: the file is [stored](storage.md), then the document is inserted as `scanning`, `knowledge.document.add` is written ([ledger](ledger.md)) and a `knowledge.ingest` [job](jobs.md) queued under `knowledge.ingest:<document>`. The worker takes it from there ([ingest](#ingest)). The bytes go first so that SQLite's write lock isn't held while they arrive.
 - **The same content** (SHA-256) in the same collection is answered with the document already there; the new file is deleted and the entry says `duplicate`. Two uploads at once can both miss the look, so the insert runs in a savepoint: when the index `documents_live_content` refuses it, the winner is read and answered the same way.
-- **A job that failed for good** leaves its document looking unfinished, since nothing is called when the attempts run out. An upload of the same content marks it `failed` (`retries_exhausted`) and adds the file anew. Until then the document shows the state it was left in.
+- **A job that failed for good** leaves its document looking unfinished, since nothing is called when the attempts run out. Its row stays as it was left, so the list and the collection's counts read the job's state too and show the document `failed` (`retries_exhausted`). An upload of the same content writes that into the row and adds the file anew.
+
+## Ingest
+
+The `knowledge.ingest` job ([jobs](jobs.md#kinds)) takes a stored file to `parsed` or `failed`:
+
+1. **A removed or finished document** is left alone: the job completes and records nothing.
+2. **Copy and scan.** The file is copied out of the store, which checks its hash, into a temporary folder that goes when the attempt ends, and the copy is [scanned](#malware-scanning). The document becomes `parsing`, with the scan's result and the scanner's version.
+3. **Read** the copy in a [child process](#reading-a-document).
+4. **Record,** in the transaction that completes the job: the document's columns, its pages (any an earlier read left are replaced) and one `knowledge.document.parse` entry ([ledger](ledger.md)). The update of the document comes first and skips a removed one, so a removal wins.
+
+Steps 1 to 3 use short sessions of their own, so SQLite's write lock isn't held through the scan and the read.
+
+A page's text is its blocks' text, a blank line apart, and `text_sha256` is the hash of the pages' text joined the same way.
+
+| What happens | The document | The job |
+| --- | --- | --- |
+| the file is read | `parsed` | done |
+| the scanner flags it | `failed`, `refused`; the file is deleted | done |
+| the file is past the scanner's limits | `failed`, `scan_limit` | done |
+| it can't be read, takes too long or has too many pages | `failed`, `unreadable`, `timeout` or `page_limit` | done |
+| no page has any text | `failed`, `no_text` | done |
+| the scanner or the file store can't answer | stays `scanning` or `parsing` | tried again, up to 5 attempts |
+
+A flagged file's bytes are unreadable as soon as the job commits, and the `storage.erase` job it queues erases them ([file storage](storage.md#writing-reading-deleting)). The signature's name is kept in `documents.scan_signature`, for an administrator, and is in no ledger entry, reason, job error or answer of the API.
 
 ## Malware scanning
 
@@ -109,7 +134,7 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-Nothing scans or reads an uploaded document: there is no ingest handler, no PDF or Office reader, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+There is no PDF or Office reader, no OCR, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
@@ -117,4 +142,4 @@ Nothing scans or reads an uploaded document: there is no ingest handler, no PDF 
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract, and reading text files in real child processes, with a child that runs past its deadline), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract, and reading text files in real child processes, with a child that runs past its deadline; ingest through a real worker and a stand-in scanner), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
