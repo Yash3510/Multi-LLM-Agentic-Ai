@@ -4,7 +4,7 @@ finds is listed, not only the first, so an author can fix them together."""
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
@@ -74,18 +74,30 @@ def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
     """Reads and checks a pack folder. A file that can't be read safely is `PackUnreadable`;
     everything the checks refuse is one `PackInvalid`."""
     manifest, files = read_folder(root, caps)
-    problems = [f"pack.yaml: {problem}" for problem in manifest_problems(manifest)]
-    rule_packs: list[dict[str, object]] = []
+    shape = _schema_problems("pack", manifest, "manifest")
+    problems = [f"pack.yaml: {p}" for p in shape or _beyond_the_schema(manifest)]
+    if not shape:  # the checks against the manifest wait for its schema, like its own
+        problems += _folder_problems(root.resolve(), manifest)
+    rule_packs: list[tuple[str, dict[str, Any]]] = []  # those that pass their schema
     by_path = {file.path: file.data for file in files}
     # Reading the folder has made sure that `contents` maps each kind to text.
-    for path in rule_pack_paths(by_path, cast("dict[str, str]", manifest.get("contents", {}))):
+    paths = rule_pack_paths(by_path, cast("dict[str, str]", manifest.get("contents", {})))
+    for path in paths:
         rules = load_data(path, by_path[path])
         found = _schema_problems("rule-pack", rules, "rule pack")
         problems += [f"{path}: {problem}" for problem in found]
-        rule_packs.append(cast("dict[str, object]", rules))  # or the pack is refused below
+        if not found:
+            rule_packs.append((path, cast("dict[str, Any]", rules)))
+    for path, data in by_path.items():
+        # The other data files have no schema yet, but must still read as data.
+        if path.endswith(DATA_ENDINGS) and path != "pack.yaml" and path not in paths:
+            load_data(path, data)
+    pack_id = None if shape else cast("str", manifest["id"])
+    problems += _identity_problems(pack_id, rule_packs)
     if problems:
         raise PackInvalid(problems)
-    return LoadedPack(manifest, tuple(rule_packs), files, pack_sha256(manifest, files))
+    checked = tuple(rules for _, rules in rule_packs)
+    return LoadedPack(manifest, checked, files, pack_sha256(manifest, files))
 
 
 def rule_pack_paths(paths: Iterable[str], contents: Mapping[str, str]) -> list[str]:
@@ -140,6 +152,42 @@ def _beyond_the_schema(manifest: dict[str, Any]) -> list[str]:
         first = folders.setdefault(folder, kind)
         if first != kind:
             problems.append(f"contents/{kind}: names the same folder as {first}")
+    return problems
+
+
+def _folder_problems(top: Path, manifest: Mapping[str, object]) -> list[str]:
+    """A folder at `packs/<kind>/<id>` is named as the repo check asks."""
+    if top.parent.parent.name != "packs":
+        return []
+    return [
+        f"pack.yaml: {key}: {manifest[key]!r} must match its folder {folder}"
+        for key, folder in (("id", top.name), ("kind", top.parent.name))
+        if manifest[key] != folder
+    ]
+
+
+def _identity_problems(
+    pack_id: str | None, rule_packs: list[tuple[str, dict[str, Any]]]
+) -> list[str]:
+    """Each rule pack is in this pack's namespace, in the file named by its id, and alone
+    under that id. `pack_id` is None when the manifest can't say what it is."""
+    problems: list[str] = []
+    seen: dict[str, str] = {}
+    for path, rules in rule_packs:
+        namespace, _, name = rules["pack"].partition("/")
+        if pack_id and namespace != pack_id:
+            problems.append(
+                f"{path}: pack: {rules['pack']!r} is in another pack's namespace: "
+                f"it must start with {pack_id}/"
+            )
+        if PurePosixPath(path).stem != name:
+            problems.append(
+                f"{path}: pack: the file of rule pack {name!r} must be named "
+                f"{name}.yaml, .yml or .json"
+            )
+        first = seen.setdefault(name, path)
+        if first != path:
+            problems.append(f"{path}: pack: the rule pack id {name!r} is also in {first}")
     return problems
 
 
