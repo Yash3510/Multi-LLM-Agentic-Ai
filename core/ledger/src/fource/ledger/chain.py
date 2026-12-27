@@ -51,6 +51,7 @@ class EntryType(StrEnum):
     KNOWLEDGE_COLLECTION_CREATE = "knowledge.collection.create"
     KNOWLEDGE_DOCUMENT_ADD = "knowledge.document.add"
     KNOWLEDGE_DOCUMENT_PARSE = "knowledge.document.parse"
+    KNOWLEDGE_DOCUMENT_RETRY = "knowledge.document.retry"
 
 
 @dataclass(frozen=True)
