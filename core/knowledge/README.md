@@ -12,7 +12,7 @@ Collections of documents and what reading them leaves behind (master plan §7.5,
 | `create_collection(session, name=, description=, classification=, owner=)` | A new collection and its ledger entry; `CollectionNameTaken` |
 | `get_collection(session, id)`, `collection_summary(session, id)`, `list_collections(session)` | The organisation's collections; `CollectionNotFound`. A `CollectionSummary` adds the owner's name and the document counts |
 | `add_document(session, storage, collection, chunks, name=, kind=, max_bytes=, actor=)` | Stores the file, records the document and queues its ingest; content already there answers `Added(document, duplicate=True)`. `InvalidFileName`, `FileTooLarge` |
-| `list_documents(session, collection_id)`, `document_summary(session, id)` | Documents with their file's name and size, newest first, without removed ones |
+| `list_documents(session, collection_id)`, `document_summary(session, id)` | Documents with their file's name and size, who added them and each one's state as shown (`failed`, `retries_exhausted`, when its job has failed for good), newest first, without removed ones |
 | `knowledge_jobs(database, storage, scanner, reader, limits)`, `ingest_handler(…)` | The worker's handlers: [ingest](../../docs/architecture/knowledge.md#ingest) scans and reads an uploaded file and records its pages, or why it failed |
 | `kind_of(name)`, `first_bytes_match(kind, head, complete=)`, `KINDS`, `SNIFF_BYTES` | Which files are taken: `.txt`, `.md`, `.csv`, as UTF-8 text with no NUL |
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |

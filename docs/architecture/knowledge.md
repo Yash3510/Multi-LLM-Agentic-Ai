@@ -21,7 +21,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 | `create_collection`, `get_collection`, `collection_summary`, `list_collections` | [Collections](#collections), in the caller's organisation session |
 | `CollectionSummary` | A collection with its owner's name, its parsed documents, those still being read and the latest reading |
 | `add_document`, `Added` | [Adding a document](#adding-a-document), and whether the collection already held it |
-| `list_documents`, `document_summary`, `DocumentSummary` | A document with its file's name and size and who added it; a list is newest first, without removed ones |
+| `list_documents`, `document_summary`, `DocumentSummary` | A document with its file's name and size, who added it and its state as shown: `failed` (`retries_exhausted`) when its job has failed for good; a list is newest first, without removed ones |
 | `Kind`, `KindInfo`, `KINDS`, `kind_of`, `first_bytes_match`, `SNIFF_BYTES` | The kinds of file taken and how one is told |
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |
 | `may_manage` | Whether a person may add to and remove from a collection |
@@ -61,7 +61,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 The `knowledge.ingest` job ([jobs](jobs.md#kinds)) takes a stored file to `parsed` or `failed`:
 
 1. **A removed or finished document** is left alone: the job completes and records nothing.
-2. **Copy and scan.** The file is copied out of the store, which checks its hash, into a temporary folder that goes when the attempt ends, and the copy is [scanned](#malware-scanning). The document becomes `parsing`, with the scan's result and the scanner's version.
+2. **Copy and scan.** The file is copied out of the store, which checks its hash, into a temporary folder that goes when the attempt ends, and the copy is [scanned](#malware-scanning). A clean or unscanned file makes the document `parsing`, with the scan's result and the scanner's version; a flagged file, or one past the scanner's limits, goes straight to step 4 as `failed`.
 3. **Read** the copy in a [child process](#reading-a-document).
 4. **Record,** in the transaction that completes the job: the document's columns, its pages (any an earlier read left are replaced) and one `knowledge.document.parse` entry ([ledger](ledger.md)). The update of the document comes first and skips a removed one, so a removal wins.
 
