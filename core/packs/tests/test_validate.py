@@ -74,3 +74,19 @@ def test_a_rule_pack_is_checked_whatever_its_ending(tmp_path: Path) -> None:
         "rules/other.json: rule pack: [] is not of type 'object'",
         "rules/other.yml: rule pack: [] is not of type 'object'",
     )
+
+
+def test_a_mistake_inside_a_rule_is_reported_where_it_is(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "rules" / "example-rules.yaml", "verdict: PASS", "verdict: PAS")
+    assert problems(root) == (
+        "rules/example-rules.yaml: rules/0/bands/0/verdict: "
+        "'PAS' is not one of ['PASS', 'REVIEW', 'FAIL']",
+    )
+
+
+def test_a_rule_of_no_known_type_is_reported_as_a_whole(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "rules" / "example-rules.yaml", "type: band", "type: guess")
+    (problem,) = problems(root)
+    assert problem.startswith("rules/example-rules.yaml: rules/0: {'id': 'R1'")
