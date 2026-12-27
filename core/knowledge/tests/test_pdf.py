@@ -1,12 +1,15 @@
 """PDFs read in real child processes: by pypdfium2, and by a stand-in for the other reader."""
 
 import importlib.util
+import json
 import sys
 from collections.abc import Mapping, Sequence
 from importlib.metadata import version
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator
 
 from fource.common import Settings
 from fource.knowledge import (
@@ -32,6 +35,7 @@ _SPEC.loader.exec_module(_MODULE)
 make_pdf = _MODULE.make_pdf
 
 LIMITS = Limits(max_pages=3, parse_seconds=60, scan_seconds=90)
+SCHEMA = json.loads(files("fource.knowledge").joinpath("pdf-pages.schema.json").read_text("utf-8"))
 
 
 async def read(folder: Path, pages: object, **options: int) -> Read | Failed:
@@ -119,6 +123,8 @@ async def test_the_other_reader_gets_only_what_is_left_of_the_deadline(
     async def spy(
         argv: Sequence[str], request: Mapping[str, object], *, out: Path, seconds: float
     ) -> ChildOutcome:
+        # What a reader is sent is what the contract says it gets.
+        Draft202012Validator(SCHEMA | {"$ref": "#/$defs/readRequest"}).validate(dict(request))
         given.append(seconds)
         return await run_child(argv, request, out=out, seconds=seconds)
 

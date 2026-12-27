@@ -1,6 +1,8 @@
 import json
+from importlib.resources import files
 
 import pytest
+from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from fource.knowledge import ReaderResult
@@ -65,3 +67,38 @@ def test_a_reader_name_the_tables_cannot_hold_is_refused(field: str) -> None:
 def test_an_image_name_holds_no_path(name: str) -> None:
     with pytest.raises(ValidationError):
         ReaderResult.model_validate_json(a_result({"image": name}), context=RENDER)
+
+
+# The schema is the contract for a reader written apart from 4CE; the models are what checks an
+# answer. Both must take and refuse the same results. (Rising page numbers, and images only when
+# rendering, are beyond a schema.)
+SCHEMA = json.loads(files("fource.knowledge").joinpath("pdf-pages.schema.json").read_text("utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("page", "good"),
+    [
+        ({"blocks": [BLOCK, BLOCK | {"kind": "ocr", "bbox": None}]}, True),
+        ({"number": 100_000, "width": 0, "textless": True, "image": "page-1.png"}, True),
+        ({"number": 0}, False),
+        ({"number": 100_001}, False),
+        ({"width": -1}, False),
+        ({"height": "792"}, False),
+        ({"textless": None}, False),
+        ({"image": "../page.png"}, False),
+        ({"rotation": 90}, False),
+        ({"blocks": [BLOCK | {"kind": "table"}]}, False),
+        ({"blocks": [BLOCK | {"text": "a\x00b"}]}, False),
+        ({"blocks": [BLOCK | {"bbox": [0, 0, 1]}]}, False),
+        ({"blocks": [{"kind": "text", "text": "no box"}]}, False),
+    ],
+)
+def test_the_schema_and_the_models_agree(page: dict[str, object], good: bool) -> None:
+    result = a_result(page)
+    assert Draft202012Validator(SCHEMA).is_valid(json.loads(result)) == good
+    try:
+        ReaderResult.model_validate_json(result, context=RENDER)
+    except ValidationError:
+        assert not good
+    else:
+        assert good
