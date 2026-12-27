@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, and has [the tables](#the-tables) for installed versions. Nothing installs a pack yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions and [installs](#installing) into them. No command or route installs a pack yet.
 
 ## Public interface
 
@@ -31,6 +31,9 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `Version` | A version's three numbers, ordered; `Version.parse(text)` reads one |
 | `parse_range(text)`, `Range` | [A version range](#versions-and-ranges); `Range.accepts(version)` says whether a version is inside it |
 | `PackVersion`, `PackVersionFile` | The rows of [the tables](#the-tables): an installed version and one of its files |
+| `install_pack(session, pack, by=)` | [Installs](#installing) a `LoadedPack`, as an `Installed` |
+| `Installed` | `version` (the `PackVersion`), `change` (`new`, `signatures` or `none`) and `added` (whose signatures were added) |
+| `PackVersionConflict`, `PackSignatureConflict` | `pack_version_conflict` and `pack_signature_conflict` (409), [refusals to install](#installing) |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 | `PackInvalid` | `pack_invalid` (422). `problems` holds every one as `<path>: <where>: <problem>` |
 
@@ -100,6 +103,7 @@ Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in
 - Each dependency's `version` is [a range](#versions-and-ranges), and a pack doesn't depend on itself.
 - `id` is at most 64 characters and `version` at most 32, the lengths of the columns that hold them.
 - No two kinds in `contents` name the same folder.
+- Each signature's `key` is printable text of at most 1000 characters, since [the install entry](#installing) names it in a ledger ref.
 
 The [repo check](repository.md#checks) reads each `packs/<kind>/<id>/pack.yaml` with `load_data` and `manifest_problems`, so what a manifest says passes it only if the loader takes it, and holds `id` and `kind` to the folder's names. It reads no other file of the pack as data and doesn't apply the loader's rules for the folder and its files.
 
@@ -132,7 +136,7 @@ The repository is LF everywhere (`.gitattributes`), so a checkout on Windows has
 
 ## The tables
 
-An organisation's installed packs are kept in the database, their files' bytes included, as the owner decided on 2026-12-27. Both tables hold the organisation's id, like every table of one organisation. Their models are in the package and the server's [migration](database.md#migrations) `0012` makes them; nothing writes to them yet.
+An organisation's installed packs are kept in the database, their files' bytes included, as the owner decided on 2026-12-27. Both tables hold the organisation's id, like every table of one organisation. Their models are in the package and the server's [migration](database.md#migrations) `0012` makes them; [installing](#installing) writes them.
 
 | Table (model) | One row is | It holds |
 | --- | --- | --- |
@@ -148,11 +152,28 @@ The database refuses:
 
 A row is never deleted, because ledger entries name a version by its pack id, version and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. The database holds both: the server's PostgreSQL role has no `DELETE` on either table and no `UPDATE` on `pack_files`, and on SQLite triggers refuse the same.
 
-Of an installed version only signatures may be added, `install_seq` set once its entry is written, and `active` and its times flipped. The database does not hold this one: the server may update any column of `pack_versions`, so only the code that writes a version keeps it.
+Of an installed version only signatures may be added, and `active` and its times flipped. The database does not hold this one: the server may update any column of `pack_versions`, so only the code that writes a version keeps it.
+
+## Installing
+
+`install_pack(session, pack, by=)` installs a loaded pack in the session's organisation, in the caller's transaction: the version's row, a row for each file with its bytes, and a [`pack.install` entry](ledger.md) whose number the row keeps as `install_seq`. `by` is the user who installs, or None for the server's operator, whose entry has the actor `system`.
+
+Any pack that loads installs, signed or not and with its rule packs approved or not: an installed pack changes nothing until it is activated, which will ask for both. The owner decided this on 2026-12-27. No signature is verified (WP-PK-03): the `signatures` column holds what the copies said.
+
+What happens when the version (`pack_id` and `version`) is already installed:
+
+| The copy | What happens |
+| --- | --- |
+| Has the same hash and no new signature | Nothing is written, so an installer can run twice (`change` is `none`) |
+| Has the same hash and a signature block the version lacks, such as the approver's | The block joins the `signatures` column and another `pack.install` entry is written (`change` is `signatures`). The files stay as first installed, so the stored `pack.yaml` doesn't show it |
+| Has a signature block other than the installed one for the same role | Refused, `pack_signature_conflict`. A block the copy lacks stays |
+| Has another hash | Refused, `pack_version_conflict`: a changed pack needs a new version |
+
+`install_pack` takes the organisation's lock first (`lock_org`), so installs at once take turns and the second finds what the first stored. So call it first in its session.
 
 ## Not built yet
 
-- WP-PK-02: install, the registry, activation and retirement.
+- WP-PK-02: the install command, the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
