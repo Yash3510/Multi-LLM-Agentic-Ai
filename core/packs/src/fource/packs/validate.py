@@ -1,7 +1,7 @@
 """Checks a pack against the published schemas, then what they can't say. Every problem a step
 finds is listed, not only the first, so an author can fix them together."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker, ValidationError, val
 from jsonschema.protocols import Validator
 
 from fource.identity import Role
-from fource.packs.data import load_data
+from fource.packs.data import DATA_ENDINGS, load_data
 from fource.packs.errors import PackInvalid
 from fource.packs.hashing import pack_sha256
 from fource.packs.reading import Caps, PackFile, read_folder
@@ -76,15 +76,31 @@ def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
     manifest, files = read_folder(root, caps)
     problems = [f"pack.yaml: {problem}" for problem in manifest_problems(manifest)]
     rule_packs: list[dict[str, object]] = []
-    for file in files:
-        if file.path.startswith("rules/") and file.path.endswith((".yaml", ".yml", ".json")):
-            rules = load_data(file.path, file.data)
-            found = _schema_problems("rule-pack", rules, "rule pack")
-            problems += [f"{file.path}: {problem}" for problem in found]
-            rule_packs.append(cast("dict[str, object]", rules))  # or the pack is refused below
+    by_path = {file.path: file.data for file in files}
+    # Reading the folder has made sure that `contents` maps each kind to text.
+    for path in rule_pack_paths(by_path, cast("dict[str, str]", manifest.get("contents", {}))):
+        rules = load_data(path, by_path[path])
+        found = _schema_problems("rule-pack", rules, "rule pack")
+        problems += [f"{path}: {problem}" for problem in found]
+        rule_packs.append(cast("dict[str, object]", rules))  # or the pack is refused below
     if problems:
         raise PackInvalid(problems)
     return LoadedPack(manifest, tuple(rule_packs), files, pack_sha256(manifest, files))
+
+
+def rule_pack_paths(paths: Iterable[str], contents: Mapping[str, str]) -> list[str]:
+    """The rule pack files among `paths`: the data files directly in the folder `contents`
+    names for the rules, in path order, which is the order `LoadedPack` keeps them in."""
+    if "rules" not in contents:
+        return []
+    folder = contents["rules"].removesuffix("/") + "/"
+    return sorted(
+        path
+        for path in paths
+        if path.startswith(folder)
+        and "/" not in path.removeprefix(folder)
+        and path.endswith(DATA_ENDINGS)
+    )
 
 
 def _beyond_the_schema(manifest: dict[str, Any]) -> list[str]:

@@ -11,6 +11,7 @@ import yaml
 
 from fource.packs.errors import PackUnreadable
 
+DATA_ENDINGS = (".yaml", ".yml", ".json")
 MAX_DATA_BYTES = 1024 * 1024
 MAX_DEPTH = 32
 _TOO_DEEP = "nested too deeply"
@@ -34,7 +35,7 @@ _SCALARS = (
 
 def load_data(path: str, data: bytes) -> object:
     """What a `.yaml`, `.yml` or `.json` file of a pack says. `path` names it in a refusal."""
-    if not path.endswith((".yaml", ".yml", ".json")):
+    if not path.endswith(DATA_ENDINGS):
         raise _refused(path, "is not a .yaml, .yml or .json file")
     if len(data) > MAX_DATA_BYTES:
         raise _refused(path, "is larger than 1 MiB")
