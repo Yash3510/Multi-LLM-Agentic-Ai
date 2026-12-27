@@ -26,13 +26,17 @@ FILES: dict[Kind, tuple[str, list[tuple[str, str]]]] = {
         [("text", "First line\nsecond line"), ("text", "Third, at 21 \N{DEGREE SIGN}C")],
     ),
     "md": (
-        "# Title\nIntro\n## Part two ##\n\n```\n# not a heading\n```\n#tag in C#\n### About C#\n",
+        "# Title\nIntro\n## Part two ##\n\n```\n# not a heading\n```\n#tag in C#\n### About C#\n"
+        "```x``` is inline code\n# After it\n~~~ `tildes` may\n# not a heading\n~~~\n",
         [
             ("heading", "Title"),
             ("text", "Intro"),
             ("heading", "Part two"),
             ("text", "```\n# not a heading\n```\n#tag in C#"),
             ("heading", "About C#"),
+            ("text", "```x``` is inline code"),
+            ("heading", "After it"),
+            ("text", "~~~ `tildes` may\n# not a heading\n~~~"),
         ],
     ),
     "csv": (

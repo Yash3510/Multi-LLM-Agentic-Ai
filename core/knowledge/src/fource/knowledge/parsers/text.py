@@ -40,7 +40,9 @@ def read_md(path: Path, max_pages: int) -> list[Page]:
         if marker := _FENCE.match(line):
             bare = line.strip()
             if fence is None:
-                fence = marker[1]
+                # Backticks again on a backtick line are inline code, not a fence (CommonMark 4.5).
+                if marker[1][0] == "~" or "`" not in line[marker.end() :]:
+                    fence = marker[1]
             elif bare.startswith(fence) and not bare.strip(fence[0]):
                 fence = None
         lines.append(line)
