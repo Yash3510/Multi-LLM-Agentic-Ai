@@ -2,6 +2,7 @@
 presentation a page per slide. None says where its text stands, so no block has a box, and
 pictures are not read."""
 
+import zipfile
 from collections.abc import Iterable, Iterator
 from contextlib import closing
 from itertools import groupby, islice
@@ -18,11 +19,25 @@ from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
 
 from fource.knowledge.contract import Block, Page
+from fource.knowledge.parsers import Unreadable
+
+UNPACKED_BYTES = 512 * 1024**2
+MAX_PARTS = 10_000
+
+
+def _check_size(path: Path) -> None:
+    """Refuses a zip that unpacks past the caps, going by its directory, before any library
+    opens it. No library reads more of a part than the directory says it holds."""
+    with zipfile.ZipFile(path) as package:
+        parts = package.infolist()
+    if len(parts) > MAX_PARTS or sum(part.file_size for part in parts) > UNPACKED_BYTES:
+        raise Unreadable("Unpacked, the file is over 512 MiB or 10,000 parts.")
 
 
 def read_docx(path: Path, max_pages: int) -> list[Page]:
     """Headings, paragraphs and table rows, in the body's order. Headers, footers, footnotes
     and text boxes are left out."""
+    _check_size(path)
     document = docx.Document(str(path))
     return [_page(1, _word(document.iter_inner_content()))]
 
@@ -43,6 +58,7 @@ def _word(items: Iterable[Paragraph | Table]) -> Iterator[Block]:
 def read_xlsx(path: Path, max_pages: int) -> list[Page]:
     """Each row with something in it is one block, as in a CSV file. A formula gives the value
     saved with it."""
+    _check_size(path)
     with path.open("rb") as file:  # by name, openpyxl would want the name to end .xlsx
         with closing(openpyxl.load_workbook(file, read_only=True, data_only=True)) as book:
             pages: list[Page] = []
@@ -57,6 +73,7 @@ def read_xlsx(path: Path, max_pages: int) -> list[Page]:
 
 def read_pptx(path: Path, max_pages: int) -> list[Page]:
     """Each slide's text frames and table rows, those in groups too. Notes are left out."""
+    _check_size(path)
     slides = islice(pptx.Presentation(str(path)).slides, max_pages + 1)
     pages: list[Page] = []
     for number, slide in enumerate(slides, 1):
