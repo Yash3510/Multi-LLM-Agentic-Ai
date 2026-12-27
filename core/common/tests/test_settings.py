@@ -385,3 +385,19 @@ def test_the_reading_limits(
         env.setenv(f"FOURCE_{name.upper()}", str(bad))
         with pytest.raises(ValidationError):
             Settings()
+
+
+def test_the_pdf_reader_is_pypdfium2_and_the_other_needs_its_helper(
+    env: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    settings = Settings()
+    assert (settings.knowledge_pdf_reader, settings.knowledge_pdf_helper) == ("pypdfium2", None)
+    env.setenv("FOURCE_KNOWLEDGE_PDF_READER", "pymupdf")
+    with pytest.raises(ValidationError, match="needs FOURCE_KNOWLEDGE_PDF_HELPER"):
+        Settings()
+    helper = tmp_path / "fource-pdf-helper"
+    env.setenv("FOURCE_KNOWLEDGE_PDF_HELPER", str(helper))
+    with pytest.raises(ValidationError, match="FOURCE_KNOWLEDGE_PDF_HELPER names no file"):
+        Settings()
+    helper.touch()
+    assert Settings().knowledge_pdf_helper == helper
