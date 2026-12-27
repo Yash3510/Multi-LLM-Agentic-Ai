@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
-import type { Notice, RunEvent } from './types';
+import type { CollectionView, DataSource, Notice, RunEvent, SkillInstallStep } from './types';
 
 const collect = async <T>(events: AsyncIterable<T>) => {
   const seen: T[] = [];
@@ -484,28 +484,21 @@ describe('fake source', () => {
 describe('fake workspace', () => {
   it('counts each workspace tab and lists models', async () => {
     const source = createFakeSource({ pace: 0 });
-    expect(await source.workspaceCounts()).toEqual({
-      models: 0,
-      knowledge: 3,
-      prompts: 0,
-      skills: 0,
-      tools: 7,
-    });
+    expect(await source.workspaceCounts()).toEqual({ models: 0, prompts: 0, tools: 7 });
     expect(await source.listModels()).toEqual([]);
   });
 });
 
 describe('fake model editor data', () => {
-  it('offers the base models, knowledge, tools and skills the capture account has', async () => {
+  it('offers the base models, collections and tools the capture account has', async () => {
     const source = createFakeSource({ pace: 0 });
     expect((await source.listBaseModels()).map((model) => model.name)).toEqual([
       '4CE / TONY (Orchestrator)',
       'qwen/qwen3-vl-4b',
       'qwen/qwen3-1.7b',
     ]);
-    expect(await source.listKnowledge()).toHaveLength(3);
+    expect((await source.listCollections()).collections).toHaveLength(2);
     expect(await source.listTools()).toHaveLength(7);
-    expect(await source.listSkills()).toEqual([]);
   });
 
   it('saves a model into the list and its count', async () => {
@@ -516,93 +509,6 @@ describe('fake model editor data', () => {
     await expect(
       source.saveModel({ id: 'ratio-helper', name: 'Again', base: 'qwen/qwen3-1.7b' }),
     ).rejects.toThrow('ratio-helper');
-  });
-});
-
-describe('fake knowledge', () => {
-  it('lists the stand-in bases with their owner, files and description', async () => {
-    const [first] = await createFakeSource({ pace: 0 }).listKnowledge();
-    expect(first).toMatchObject({
-      name: 'Plant Notes',
-      files: 2,
-      owner: { name: '4CE Administrator' },
-      source: 'local',
-      writable: true,
-    });
-  });
-
-  it('creates a private base at the top and deletes it', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const made = await source.createKnowledge('Ratio notes', 'Ratios to check.');
-    expect((await source.listKnowledge())[0]).toMatchObject({ id: made.id, files: 0 });
-    expect((await source.workspaceCounts()).knowledge).toBe(4);
-    await source.deleteKnowledge(made.id);
-    expect((await source.workspaceCounts()).knowledge).toBe(3);
-  });
-});
-
-describe('fake knowledge contents', () => {
-  const base = 'plant-notes-1';
-
-  it('lists folders first, then documents, with the total', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const folder = await source.createFolder(base, 'Readings');
-    const contents = await source.listContents(base, {});
-    expect(contents.folders.map((one) => one.id)).toEqual([folder.id]);
-    expect(contents.documents.map((one) => one.name)).toEqual([
-      'MEC-014_readings_unit-101B.txt',
-      'MEC-014_notes.txt',
-    ]);
-    expect(contents.total).toBe(3);
-  });
-
-  it('searches names, and the text too when asked', async () => {
-    const source = createFakeSource({ pace: 0 });
-    expect((await source.listContents(base, { query: 'notes' })).documents).toHaveLength(1);
-    expect((await source.listContents(base, { query: 'bearing' })).documents).toHaveLength(0);
-    expect(
-      (await source.listContents(base, { query: 'bearing', content: true })).documents,
-    ).toHaveLength(1);
-  });
-
-  it('keeps documents inside the folder they were added to', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const folder = await source.createFolder(base, 'Readings');
-    await source.addDocument(base, { name: 'week-1.txt', text: 'Week one.', folder: folder.id });
-    expect((await source.listContents(base, { folder: folder.id })).documents).toHaveLength(1);
-    expect((await source.listContents(base, {})).documents).toHaveLength(2);
-  });
-
-  it('edits, renames and removes documents, and resets the base', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const [doc] = (await source.listContents(base, {})).documents;
-    await source.saveDocumentText(doc.id, 'New text.');
-    expect(await source.getDocumentText(doc.id)).toBe('New text.');
-    await source.renameItem(base, doc.id, 'renamed.txt');
-    expect((await source.listContents(base, {})).documents[0].name).toBe('renamed.txt');
-    await source.removeDocument(base, doc.id);
-    expect((await source.listContents(base, {})).total).toBe(1);
-    await source.resetKnowledge(base);
-    expect((await source.listContents(base, {})).total).toBe(0);
-  });
-
-  it('deletes a folder with its contents, or moves them up', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const folder = await source.createFolder(base, 'Old');
-    await source.addDocument(base, { name: 'a.txt', text: 'A', folder: folder.id });
-    await source.deleteFolder(base, folder.id, { contents: false });
-    expect((await source.listContents(base, {})).documents.map((one) => one.name)).toContain(
-      'a.txt',
-    );
-  });
-});
-
-describe('fake knowledge record', () => {
-  it('opens one base and saves its name and description', async () => {
-    const source = createFakeSource({ pace: 0 });
-    expect(await source.getKnowledge('missing')).toBeUndefined();
-    await source.updateKnowledge('plant-notes-1', { name: 'Unit notes', description: 'Notes.' });
-    expect(await source.getKnowledge('plant-notes-1')).toMatchObject({ name: 'Unit notes' });
   });
 });
 
@@ -650,37 +556,6 @@ describe('fake prompts', () => {
     expect(await source.getPrompt(made.id)).toMatchObject({ active: false, command: 'brief' });
     await source.deletePrompt(made.id);
     expect(await source.listPrompts()).toEqual([]);
-  });
-});
-
-describe('fake skills', () => {
-  const draft = {
-    id: 'ratio-check',
-    name: 'Ratio Check',
-    description: 'Checks ratios.',
-    instructions: '# Ratio check',
-  };
-
-  it('creates, lists and counts skills, and refuses a taken id', async () => {
-    const source = createFakeSource({ pace: 0 });
-    const made = await source.createSkill(draft);
-    expect(made).toMatchObject({ id: 'ratio-check', active: true, writable: true });
-    expect((await source.workspaceCounts()).skills).toBe(1);
-    await expect(source.createSkill(draft)).rejects.toThrow('ratio-check');
-  });
-
-  it('edits, switches off and deletes a skill', async () => {
-    const source = createFakeSource({ pace: 0 });
-    await source.createSkill(draft);
-    await source.setSkillActive('ratio-check', false);
-    await source.updateSkill('ratio-check', {
-      name: 'Ratios',
-      description: 'D',
-      instructions: 'I',
-    });
-    expect(await source.getSkill('ratio-check')).toMatchObject({ name: 'Ratios', active: false });
-    await source.deleteSkill('ratio-check');
-    expect(await source.listSkills()).toEqual([]);
   });
 });
 
@@ -876,12 +751,12 @@ describe('fake admin people', () => {
 });
 
 describe('fake access preview', () => {
-  it('lists the models, knowledge and tools a person can reach', async () => {
+  it('lists the models, collections and tools a person can reach', async () => {
     const source = createFakeSource({ pace: 0 });
     const preview = await source.previewAccess('u-admin');
     expect(preview.groups).toEqual([]);
     expect(preview.models.length).toBeGreaterThan(0);
-    expect(preview.knowledge.length).toBe((await source.listKnowledge()).length);
+    expect(preview.knowledge).toEqual(['Batch reports', 'Plant notes']);
     expect(preview.tools.length).toBe((await source.listTools()).length);
   });
 });
@@ -1564,7 +1439,357 @@ describe('fake approving a version', () => {
   });
 });
 
+describe('fake installed skills', () => {
+  // Asha starts as an Admin only; a Skill Approver is made in People.
+  const approver = async (source: DataSource) => {
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'skill-approver']);
+  };
+
+  it('lists the stand-in skills, built-in first, with what each may do', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const skills = await source.listInstalledSkills();
+    expect(
+      skills.map(({ id, source, version, status, scope, approversNeeded }) => ({
+        id,
+        source,
+        version,
+        status,
+        scope,
+        approversNeeded,
+      })),
+    ).toEqual([
+      {
+        id: 'cite-sources',
+        source: 'built-in',
+        version: '1.0.0',
+        status: 'approved',
+        scope: 'organisation',
+        approversNeeded: 1,
+      },
+      {
+        id: 'summarise-document',
+        source: 'built-in',
+        version: '1.0.0',
+        status: 'approved',
+        scope: 'organisation',
+        approversNeeded: 1,
+      },
+      {
+        id: 'reference-lookup',
+        source: 'third-party',
+        version: '0.3.0',
+        status: 'draft',
+        scope: undefined,
+        approversNeeded: 2,
+      },
+      {
+        id: 'weekly-summary',
+        source: 'organisation',
+        version: '1.1.0',
+        status: 'disabled',
+        scope: 'organisation',
+        approversNeeded: 1,
+      },
+    ]);
+    expect(skills.map((one) => one.permissions.documents)).toEqual([true, true, false, false]);
+    expect(skills[2].permissions).toEqual({
+      documents: false,
+      tools: [],
+      packs: [],
+      scripts: ['scripts/lookup.py'],
+      network: ['data.example.org'],
+    });
+    expect(skills[3].permissions.packs).toEqual([{ id: 'core', title: 'Core', tier: 1 }]);
+    expect(skills[0].hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('opens one skill with its instructions, files, findings, tests, versions and ledger', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const detail = await source.getInstalledSkill('reference-lookup');
+    expect(detail?.instructions).toContain('# Look up reference data');
+    expect(detail?.files.map((one) => one.path)).toEqual(['SKILL.md', 'scripts/lookup.py']);
+    expect(detail?.files[1]).toMatchObject({ size: 86, text: expect.stringContaining('print(') });
+    expect(detail?.findings).toEqual([
+      { level: 'flag', file: 'scripts/lookup.py', text: 'Runs a script.' },
+      { level: 'flag', file: 'SKILL.md', text: 'Reaches data.example.org over the network.' },
+    ]);
+    expect(detail?.tests).toEqual([{ name: 'Finds a value by its name', passed: true }]);
+    expect(detail?.versions).toEqual([
+      { version: '0.3.0', hash: detail?.skill.hash, installed: expect.any(Date) },
+    ]);
+    expect(detail?.ledger).toEqual([]);
+    expect(detail?.mayApprove).toBe(false);
+    await approver(source);
+    expect((await source.getInstalledSkill('reference-lookup'))?.mayApprove).toBe(true);
+    expect(await source.getInstalledSkill('missing')).toBeUndefined();
+  });
+
+  it('takes one approval from a Skill Approver, for the organisation, writing skill.approve', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await expect(source.approveSkill('weekly-summary', 'organisation')).rejects.toThrow(
+      'Approving a skill needs the Skill Approver role.',
+    );
+    await approver(source);
+    const { skill, ledger } = await source.approveSkill('weekly-summary', 'organisation');
+    expect(skill).toMatchObject({
+      status: 'approved',
+      scope: 'organisation',
+      approvers: ['Asha Rao'],
+    });
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: ledger,
+      type: 'skill.approve',
+      group: 'skills',
+      refs: { skill: 'weekly-summary', version: '1.1.0', for: 'organisation' },
+    });
+    expect((await source.getInstalledSkill('weekly-summary'))?.ledger).toEqual([
+      { seq: ledger, type: 'skill.approve', at: expect.any(String), actor: 'Asha Rao' },
+    ]);
+    await expect(source.approveSkill('weekly-summary', 'organisation')).rejects.toThrow(
+      'Only a draft or a disabled skill waits for approval.',
+    );
+  });
+
+  it('waits for a second approver, someone else, for a skill that runs scripts or reaches the network', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await approver(source);
+    const first = await source.approveSkill('reference-lookup', 'organisation');
+    expect(first.skill).toMatchObject({
+      status: 'draft',
+      scope: 'organisation',
+      approvers: ['Asha Rao'],
+    });
+    await expect(source.approveSkill('reference-lookup', 'organisation')).rejects.toThrow(
+      'A second approver must be someone else.',
+    );
+    const other = await source.signIn('ravi@example.test', 'demo-only-1');
+    await source.setAccessRoles(other.id, ['skill-approver']);
+    const group = await source.createGroup({
+      name: 'Analysts',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await expect(source.approveSkill('reference-lookup', [group.id])).rejects.toThrow(
+      'A second approval must cover what the first did.',
+    );
+    const second = await source.approveSkill('reference-lookup', 'organisation');
+    expect(second.skill).toMatchObject({ status: 'approved', approvers: ['Asha Rao', 'ravi'] });
+  });
+
+  it('approves for chosen groups by name, and needs at least one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await approver(source);
+    const group = await source.createGroup({
+      name: 'Analysts',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await expect(source.approveSkill('weekly-summary', [])).rejects.toThrow(
+      'Choose the organisation or at least one group.',
+    );
+    await expect(source.approveSkill('weekly-summary', ['no-such-group'])).rejects.toThrow(
+      'No such group.',
+    );
+    const { skill, ledger } = await source.approveSkill('weekly-summary', [group.id]);
+    expect(skill.scope).toEqual(['Analysts']);
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: ledger,
+      refs: { for: group.id },
+    });
+  });
+
+  it('disables an approved skill at once, and uninstalls one that came from outside', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const disabled = await source.disableSkill('cite-sources');
+    expect(disabled.skill.status).toBe('disabled');
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: disabled.ledger,
+      type: 'skill.disable',
+      group: 'skills',
+      refs: { skill: 'cite-sources', version: '1.0.0' },
+    });
+    await expect(source.disableSkill('reference-lookup')).rejects.toThrow(
+      'Only an approved skill can be disabled.',
+    );
+    await expect(source.uninstallSkill('summarise-document')).rejects.toThrow(
+      "A built-in skill can't be uninstalled; disable it instead.",
+    );
+    const { ledger } = await source.uninstallSkill('reference-lookup');
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      seq: ledger,
+      type: 'skill.uninstall',
+      refs: { skill: 'reference-lookup', version: '0.3.0' },
+    });
+    expect((await source.listInstalledSkills()).map((one) => one.id)).not.toContain(
+      'reference-lookup',
+    );
+    expect(await source.getInstalledSkill('reference-lookup')).toBeUndefined();
+  });
+
+  // A skill's folder, as the browser hands it over once it's chosen.
+  const folder = (more: Record<string, string> = {}, asks = 'collections: read') =>
+    Object.entries({
+      'SKILL.md': `---\nname: compare-bids\ndescription: A table of bids.\nversion: 1.0.0\nlicense: MIT\n${asks}\n---\n\nCompare each bid.\n`,
+      ...more,
+    }).map(([path, text]) => {
+      const file = new File([text], path);
+      Object.defineProperty(file, 'webkitRelativePath', { value: `compare-bids/${path}` });
+      return file;
+    });
+  // The steps an install finishes, and why the next one was refused, if it was.
+  const install = async (source: DataSource, files: File[]) => {
+    const steps: SkillInstallStep[] = [];
+    try {
+      for await (const step of source.installSkill(files)) steps.push(step);
+    } catch (error) {
+      return { steps, refused: error instanceof Error ? error.message : String(error) };
+    }
+    return { steps };
+  };
+
+  it('installs a skill as a draft, one step at a time, writing skill.install', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const files = folder(
+      { 'scripts/table.py': 'print(1)\n', 'tests/gaps.md': 'Every gap is flagged.\n' },
+      'collections: read\ntools: sheets.read\npacks: core',
+    );
+    const { steps, refused } = await install(source, files);
+    expect(refused).toBeUndefined();
+    const findings = [{ level: 'flag', file: 'scripts/table.py', text: 'Runs a script.' }];
+    expect(steps).toEqual([
+      { step: 'validate', name: 'compare-bids', version: '1.0.0', files: 3 },
+      { step: 'scan', findings },
+      {
+        step: 'permissions',
+        permissions: {
+          documents: true,
+          tools: ['sheets.read'],
+          packs: [{ id: 'core', title: 'Core', tier: 1 }],
+          scripts: ['scripts/table.py'],
+          network: [],
+        },
+      },
+      { step: 'dependencies' },
+      {
+        step: 'draft',
+        skill: expect.objectContaining({
+          id: 'compare-bids',
+          source: 'third-party',
+          status: 'draft',
+          approversNeeded: 2,
+          approvers: [],
+          installedBy: 'Asha Rao',
+        }),
+        ledger: expect.any(Number),
+      },
+    ]);
+    const detail = await source.getInstalledSkill('compare-bids');
+    expect(detail).toMatchObject({ findings, tests: [{ name: 'tests/gaps.md' }] });
+    expect((await source.listLedger()).entries.at(-1)).toMatchObject({
+      type: 'skill.install',
+      group: 'skills',
+      refs: { skill: 'compare-bids', version: '1.0.0' },
+      outputs: detail?.skill.hash,
+    });
+    expect((await source.listInstalledSkills()).map((one) => one.id)).toEqual([
+      'cite-sources',
+      'summarise-document',
+      'compare-bids',
+      'reference-lookup',
+      'weekly-summary',
+    ]);
+  });
+
+  it.each([
+    ['no SKILL.md', [], [new File(['a'], 'a.md')], 'There is no SKILL.md at the top of the skill.'],
+    [
+      'a password in its files',
+      ['validate'],
+      folder({ 'scripts/a.py': `password = "${'x'.repeat(12)}"` }),
+      'scripts/a.py holds what looks like a key or a password.',
+    ],
+    [
+      'a pack that is not installed',
+      ['validate', 'scan'],
+      folder({}, 'packs: missing'),
+      "compare-bids needs the pack missing, which isn't installed.",
+    ],
+    [
+      'packages it does not bring',
+      ['validate', 'scan', 'permissions'],
+      folder({ 'requirements.txt': 'tables==1.0\n' }),
+      "requirements.txt names packages the skill doesn't bring with it.",
+    ],
+  ])('refuses a skill with %s at the step that finds it, and keeps nothing', async (...given) => {
+    const [, done, files, reason] = given;
+    const source = createFakeSource({ pace: 0 });
+    const before = (await source.listLedger()).entries.length;
+    const { steps, refused } = await install(source, files);
+    expect(steps.map((one) => one.step)).toEqual(done);
+    expect(refused).toBe(reason);
+    expect(await source.listInstalledSkills()).toHaveLength(4);
+    expect((await source.listLedger()).entries).toHaveLength(before);
+  });
+
+  it('installs a skill once, and for an Admin or a Skill Approver only', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await install(source, folder());
+    expect(await install(source, folder())).toEqual({
+      steps: [],
+      refused: 'compare-bids is already installed.',
+    });
+    await source.uninstallSkill('compare-bids');
+    const other = await source.signUp('Ravi', 'ravi@example.test', 'demo-only-1');
+    expect(await install(source, folder())).toEqual({
+      steps: [],
+      refused: 'Installing a skill needs the Admin or Skill Approver role.',
+    });
+    await source.setAccessRoles(other.id, ['skill-approver']);
+    expect((await install(source, folder())).steps).toHaveLength(5);
+  });
+
+  it('lists anyone who manages none the approved skills that reach them', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await approver(source);
+    const group = await source.createGroup({
+      name: 'Analysts',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await source.approveSkill('weekly-summary', [group.id]);
+    const listed = async () => (await source.listInstalledSkills()).map((one) => one.id);
+    expect(await listed()).toHaveLength(4);
+    const ravi = await source.signUp('Ravi', 'ravi@example.test', 'demo-only-1');
+    // Not the draft, nor the one approved for a group Ravi isn't in.
+    expect(await listed()).toEqual(['cite-sources', 'summarise-document']);
+    await source.setGroupMember(group.id, ravi.id, true);
+    expect(await listed()).toEqual(['cite-sources', 'summarise-document', 'weekly-summary']);
+  });
+
+  it('keeps nothing of an install left before its last step', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const leaving = new AbortController();
+    for await (const { step } of source.installSkill(folder(), leaving.signal))
+      if (step === 'dependencies') leaving.abort();
+    expect(await source.getInstalledSkill('compare-bids')).toBeUndefined();
+  });
+});
+
 describe('fake access roles', () => {
+  it("gives the signed-in person's own access roles, and none once they sign out", async () => {
+    const source = createFakeSource({ pace: 0 });
+    expect(await source.myAccessRoles()).toEqual(['admin']);
+    const [self] = await source.listAccess();
+    await source.setAccessRoles(self.id, ['admin', 'skill-approver']);
+    expect(await source.myAccessRoles()).toEqual(['admin', 'skill-approver']);
+    await source.signOut();
+    expect(await source.myAccessRoles()).toEqual([]);
+  });
+
   it("lists each person's access, their roles starting from their account's role", async () => {
     const source = createFakeSource({ pace: 0 });
     const [self, other] = await source.listAccess();
@@ -1811,5 +2036,144 @@ describe('fake admin leftovers', () => {
     expect((await source.listUsers())[1].avatar).toBe('initials');
     expect((await source.userChats(self.id)).length).toBeGreaterThan(0);
     expect(await source.userChats(other.id)).toEqual([]);
+  });
+});
+
+describe('fake collections', () => {
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+  const pdf = (name: string, text = '%PDF-1.7 stand-in') =>
+    new File([text], name, { type: 'application/pdf' });
+  // Watches a collection until each named document has finished ingest, giving their last states.
+  const settled = async (source: DataSource, collection: string, ids: string[]) => {
+    for await (const view of source.watchCollection(collection)) {
+      const mine = view?.documents.filter((one) => ids.includes(one.id)) ?? [];
+      if (mine.every((one) => one.state === 'indexed' || one.state === 'failed')) return mine;
+    }
+    return [];
+  };
+  const plantNotes = async (source: DataSource) =>
+    (await source.listCollections()).collections.find((one) => one.id === 'plant-notes');
+
+  it('lists the stand-in collections with their counts, last ingest and owner', async () => {
+    const { collections, mayCreate } = await createFakeSource({ pace: 0 }).listCollections();
+    expect(mayCreate).toBe(true);
+    expect(collections.map((one) => one.name)).toEqual(['Batch reports', 'Plant notes']);
+    expect(collections[0]).toMatchObject({
+      documents: 2,
+      ingesting: 0,
+      owner: { name: '4CE Administrator' },
+    });
+    expect(collections[0].lastIngest).toBeInstanceOf(Date);
+  });
+
+  it('creates a collection the person owns, first in the list, and refuses a blank name', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const made = await source.createCollection({ name: ' Supplier audits ', description: '' });
+    expect(made).toMatchObject({
+      name: 'Supplier audits',
+      documents: 0,
+      owner: { name: 'Asha Rao' },
+    });
+    expect((await source.listCollections()).collections[0].id).toBe(made.id);
+    await expect(source.createCollection({ name: ' ', description: '' })).rejects.toThrow(
+      FieldError,
+    );
+  });
+
+  it('lets only an Admin or an owner create a collection or upload to one', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await source.signUp('Ravi Iyer', 'ravi@example.org', 'unused');
+    expect((await source.listCollections()).mayCreate).toBe(false);
+    await expect(source.createCollection({ name: 'Mine', description: '' })).rejects.toThrow(
+      /Admin/,
+    );
+    expect(
+      (await source.watchCollection('plant-notes')[Symbol.asyncIterator]().next()).value,
+    ).toMatchObject({ mayUpload: false });
+    await expect(source.uploadDocument('plant-notes', pdf('a.pdf'))).rejects.toThrow(
+      /owner or an Admin/,
+    );
+  });
+
+  it('moves an upload through ingest one state at a time, then counts it and writes file.write', async () => {
+    vi.useFakeTimers();
+    const source = createFakeSource({ pace: 1 });
+    const watch = source.watchCollection('plant-notes')[Symbol.asyncIterator]();
+    await watch.next();
+    const { document, duplicate } = await source.uploadDocument(
+      'plant-notes',
+      pdf('Weekly checks.pdf', '%PDF-1.7 weekly checks'),
+    );
+    expect(duplicate).toBe(false);
+    expect(document).toMatchObject({
+      name: 'Weekly checks.pdf',
+      kind: 'pdf',
+      state: 'uploading',
+      hash: sha('%PDF-1.7 weekly checks'),
+      addedBy: 'Asha Rao',
+    });
+    const seen: string[] = [];
+    while (seen.at(-1) !== 'indexed') {
+      const next = watch.next();
+      if (seen.length) await vi.advanceTimersToNextTimerAsync();
+      const view: CollectionView | undefined = (await next).value;
+      seen.push(view?.documents.find((one) => one.id === document.id)?.state ?? '');
+    }
+    expect(seen).toEqual(['uploading', 'scanning', 'parsing', 'indexed']);
+    expect(await plantNotes(source)).toMatchObject({ documents: 3, ingesting: 0 });
+    const last = (await source.listLedger()).entries.at(-1);
+    expect(last).toMatchObject({
+      type: 'file.write',
+      group: 'evidence',
+      outputs: sha('%PDF-1.7 weekly checks'),
+      refs: { file: document.id, size: '22', content_type: 'application/pdf' },
+    });
+  });
+
+  it('recognises the same content uploaded again by its hash, and adds nothing', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const first = await source.uploadDocument('plant-notes', pdf('a.pdf', '%PDF-1.7 same'));
+    await settled(source, 'plant-notes', [first.document.id]);
+    const again = await source.uploadDocument('plant-notes', pdf('copy.pdf', '%PDF-1.7 same'));
+    expect(again.duplicate).toBe(true);
+    expect(again.document).toMatchObject({ id: first.document.id, name: 'a.pdf' });
+    expect(await plantNotes(source)).toMatchObject({ documents: 3 });
+  });
+
+  it('refuses a type or a size outside the limits, saying which', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await expect(
+      source.uploadDocument('plant-notes', new File(['MZ'], 'tool.exe')),
+    ).rejects.toThrow(/PDF, DOCX, XLSX, PPTX, TXT, MD and CSV/);
+    const big = pdf('big.pdf');
+    Object.defineProperty(big, 'size', { value: 50 * 1024 * 1024 + 1 });
+    await expect(source.uploadDocument('plant-notes', big)).rejects.toThrow(/up to 50 MB/);
+  });
+
+  it("fails a file the scan flags, or one that can't be read, with the reason, counting neither", async () => {
+    const source = createFakeSource({ pace: 0 });
+    const uploads = [];
+    for (const file of [
+      new File(['A test file: EICAR-STANDARD-ANTIVIRUS-TEST-FILE'], 'notes.txt'),
+      pdf('scan.pdf', 'not a pdf'),
+      new File([''], 'empty.txt'),
+    ])
+      uploads.push(await source.uploadDocument('plant-notes', file));
+    const done = await settled(
+      source,
+      'plant-notes',
+      uploads.map((one) => one.document.id),
+    );
+    expect(done.map(({ name, state, reason }) => ({ name, state, reason }))).toEqual([
+      { name: 'empty.txt', state: 'failed', reason: 'No text could be read from it.' },
+      { name: 'scan.pdf', state: 'failed', reason: "It couldn't be read as a PDF." },
+      { name: 'notes.txt', state: 'failed', reason: 'The malware scan flagged it.' },
+    ]);
+    expect(await plantNotes(source)).toMatchObject({ documents: 2, ingesting: 0 });
+  });
+
+  it('watches a collection that does not exist as nothing, once', async () => {
+    const views = await collect(createFakeSource({ pace: 0 }).watchCollection('nope'));
+    expect(views).toEqual([undefined]);
   });
 });

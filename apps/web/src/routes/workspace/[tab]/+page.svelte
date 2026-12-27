@@ -6,12 +6,9 @@
   import { resolve } from '$app/paths';
   import { data as source } from '$lib/data';
   import CreatePromptDialog from '$lib/ui/components/CreatePromptDialog.svelte';
-  import KnowledgeList from '$lib/ui/components/KnowledgeList.svelte';
   import PromptList from '$lib/ui/components/PromptList.svelte';
-  import SkillList from '$lib/ui/components/SkillList.svelte';
   import ToolList from '$lib/ui/components/ToolList.svelte';
   import { saveToolFile } from '$lib/ui/tools';
-  import { saveSkillFile } from '$lib/ui/skills';
   import { cloneDraft, savePromptFile, type PromptDraft } from '$lib/ui/prompts';
   import Menu from '$lib/ui/components/Menu.svelte';
   import ModelRow from '$lib/ui/components/ModelRow.svelte';
@@ -120,17 +117,6 @@
       </div>
     {/if}
   </div>
-{:else if data.tab === 'knowledge'}
-  <KnowledgeList
-    bases={data.bases}
-    me={data.user?.email}
-    admin={data.user?.role === 'admin'}
-    onopen={(id) => goto(resolve('/workspace/[tab]/[id]', { tab: 'knowledge', id }))}
-    ondelete={async (id) => {
-      await source.deleteKnowledge(id);
-      await invalidateAll();
-    }}
-  />
 {:else if data.tab === 'prompts'}
   <PromptList
     prompts={data.prompts}
@@ -159,32 +145,6 @@
       }}
     />
   {/if}
-{:else if data.tab === 'skills'}
-  <SkillList
-    skills={data.skills}
-    me={data.user?.email}
-    onopen={(id) => goto(resolve('/workspace/[tab]/[id]', { tab: 'skills', id }))}
-    ontoggle={async (id, active) => {
-      await source.setSkillActive(id, active);
-      await invalidateAll();
-    }}
-    onclone={(skill) =>
-      goto(resolve('/workspace/[tab]/create', { tab: 'skills' }), {
-        state: {
-          skillDraft: {
-            id: `${skill.id}_clone`,
-            name: `${skill.name} (Clone)`,
-            description: skill.description ?? '',
-            instructions: skill.instructions,
-          },
-        },
-      })}
-    onexport={(skill) => saveSkillFile([skill], skill.id)}
-    ondelete={async (id) => {
-      await source.deleteSkill(id);
-      await invalidateAll();
-    }}
-  />
 {:else if data.tab === 'tools'}
   <ToolList
     tools={data.tools}

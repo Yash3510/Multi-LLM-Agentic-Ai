@@ -1,12 +1,13 @@
 <script lang="ts">
   // A file a run produced or a person added (web-screens.md, file card): the kind's file icon and a
   // neutral type tag, the name, size, hash prefix and classification, and its state until it is
-  // ready. Opening or downloading waits for files from the server.
+  // ready. A note follows, e.g. why it failed. The hash shows once it is known. Opening or
+  // downloading waits for files from the server.
   import type { FileInfo } from '$lib/data';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import { fileSize } from '$lib/ui/knowledge';
 
-  let { file }: { file: FileInfo } = $props();
+  let { file, note }: { file: FileInfo; note?: string } = $props();
 
   const ICONS: Record<string, 'file-doc' | 'file-xls' | 'file-ppt'> = {
     docx: 'file-doc',
@@ -28,9 +29,11 @@
     <span class="name">{file.name}</span>
     <span class="meta">
       <span class="tag">{file.kind.toUpperCase()}</span>
-      {fileSize(file.size)} · <code>{file.hash.slice(0, 8)}…</code>
+      {fileSize(file.size)}
+      {#if file.hash}· <code>{file.hash.slice(0, 8)}…</code>{/if}
       {#if file.classification}· {file.classification}{/if}
       {#if STATES[file.state]}· <span class="state">{STATES[file.state]}</span>{/if}
+      {#if note}· {note}{/if}
     </span>
   </div>
 </div>

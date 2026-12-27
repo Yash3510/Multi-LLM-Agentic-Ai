@@ -13,7 +13,7 @@
   import type { Snippet } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { data as source, type ChatSummary, type User } from '$lib/data';
+  import { data as source, type AccessRole, type ChatSummary, type User } from '$lib/data';
   import SettingsDialog from './SettingsDialog.svelte';
   import StatusDialog from './StatusDialog.svelte';
   import UserMenu from './UserMenu.svelte';
@@ -36,6 +36,7 @@
   let settingsOpen = $state(false);
   let statusOpen = $state(false);
   let active = $state(1);
+  let approvesSkills = $state(false);
   provideOpenSettings(() => (settingsOpen = true));
 
   const locale = toIntlLocale(getLocale());
@@ -48,6 +49,7 @@
     // The pack names its subject: the destination takes the working pack's word.
     { href: '/cases', label: working.pack?.vocabulary.subject.many ?? 'Cases', icon: 'subject' },
     { href: '/approvals', label: 'Approvals', icon: 'sign-off' },
+    { href: '/knowledge', label: 'Knowledge', icon: 'database' },
     { href: '/sovereignty', label: 'Sovereignty', icon: 'sovereignty' },
     { href: '/ledger', label: 'Ledger', icon: 'ledger' },
     { href: '/packs', label: 'Packs', icon: 'pack' },
@@ -112,7 +114,10 @@
     current={page.url.pathname + page.url.hash}
     onusermenu={async (event) => {
       menuAnchor = event.currentTarget as HTMLElement;
+      // Roles that can't be read offer no Skills row; the menu, with Sign Out, still opens.
+      const roles = source.myAccessRoles().catch((): AccessRole[] => []);
       active = await source.activeUsers();
+      approvesSkills = (await roles).includes('skill-approver');
       menuOpen = true;
     }}
   >
@@ -184,6 +189,7 @@
     bind:open={menuOpen}
     {user}
     {active}
+    {approvesSkills}
     anchor={menuAnchor}
     onsettings={() => (settingsOpen = true)}
     onstatus={() => (statusOpen = true)}

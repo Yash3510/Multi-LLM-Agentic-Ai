@@ -766,7 +766,7 @@ export interface Automation {
 export type AutomationDraft = Omit<Automation, 'id' | 'runs'> & { id?: string };
 
 /** The workspace tabs, in the running app's order. */
-export type WorkspaceTab = 'models' | 'knowledge' | 'prompts' | 'skills' | 'tools';
+export type WorkspaceTab = 'models' | 'prompts' | 'tools';
 
 /** A custom model in the workspace (a preset over a base model). */
 export interface WorkspaceModel {
@@ -786,55 +786,11 @@ export interface WorkspaceModel {
   avatar?: string;
 }
 
-/** A workspace item offered in a picker: a base model, knowledge base, tool or skill. */
+/** An item offered in a picker: a base model, collection, tool or skill. */
 export interface WorkspaceItem {
   id: string;
   name: string;
   description?: string;
-}
-
-/** A knowledge base: documents models and chats can retrieve from (workspace F60). */
-export interface KnowledgeBase extends WorkspaceItem {
-  updated: Date;
-  owner?: { name: string; email?: string };
-  /** How many files it holds, when the server says. */
-  files?: number;
-  /** The person may change it. */
-  writable: boolean;
-  /** Local, or read from an outside source. */
-  source: 'local' | 'connected';
-  provider?: string;
-  sourceName?: string;
-  auth?: string;
-  meta?: Record<string, string>;
-}
-
-/** A document in a knowledge base (workspace F75). */
-export interface KnowledgeDocument {
-  id: string;
-  name: string;
-  /** In bytes, when known. */
-  size?: number;
-  updated: Date;
-  owner?: { name: string; email?: string };
-  folder?: string;
-}
-
-/** A folder inside a knowledge base (F76). */
-export interface KnowledgeFolder {
-  id: string;
-  name: string;
-  updated: Date;
-  parent?: string;
-}
-
-/** Which documents to show: one folder's, matching a search in names (and text, when asked). */
-export interface ContentQuery {
-  folder?: string;
-  query?: string;
-  content?: boolean;
-  sort?: 'name' | 'created' | 'updated';
-  direction?: 'asc' | 'desc';
 }
 
 /** A saved prompt, used in chat as a slash command (workspace F88 to F99). */
@@ -860,15 +816,6 @@ export interface PromptVersion {
   message?: string;
   author: { name: string };
   created: Date;
-}
-
-/** A skill: named markdown instructions a model or chat can switch on (workspace F100 to F106). */
-export interface Skill extends WorkspaceItem {
-  instructions: string;
-  active: boolean;
-  updated: Date;
-  owner?: { name: string; email?: string };
-  writable: boolean;
 }
 
 /** A tool: Python code a model can call (workspace F107 to F116). */
@@ -968,6 +915,136 @@ export interface ModelRecord {
   meta?: Record<string, unknown>;
 }
 
+/** A document collection (web-screens.md, /knowledge): documents that answers can cite. */
+export interface Collection {
+  id: string;
+  name: string;
+  description: string;
+  /** Its documents that are indexed, so answers can cite them. */
+  documents: number;
+  /** Its documents still moving through ingest. */
+  ingesting: number;
+  /** When a document last finished ingest, if one has. */
+  lastIngest?: Date;
+  owner: { id: string; name: string };
+}
+
+/** The collections a person may read, and whether they may create one (an Admin or an owner). */
+export interface CollectionList {
+  collections: Collection[];
+  mayCreate: boolean;
+}
+
+/** Where a document is in ingest; a failed one says why in `reason`. */
+export type IngestState = 'uploading' | 'scanning' | 'parsing' | 'indexed' | 'failed';
+
+/** A document in a collection, as its table and its file card show it. */
+export interface CollectionDocument {
+  id: string;
+  name: string;
+  /** Its type, from its name, shown as a tag: pdf, docx, txt… */
+  kind: string;
+  /** In bytes. */
+  size: number;
+  /** SHA-256 of its content, in hex. */
+  hash: string;
+  state: IngestState;
+  reason?: string;
+  added: Date;
+  addedBy: string;
+}
+
+/** What a collection accepts: its file types (extensions without the dot) and largest file. */
+export interface UploadLimits {
+  kinds: string[];
+  maxBytes: number;
+}
+
+/** A collection with its documents, newest first, as its page shows it. */
+export interface CollectionView {
+  collection: Collection;
+  documents: CollectionDocument[];
+  limits: UploadLimits;
+  /** Whether the signed-in person may upload here: its owner or an Admin. */
+  mayUpload: boolean;
+}
+
+/** An upload's outcome: the new document, or the one already holding the same content. */
+export interface Upload {
+  document: CollectionDocument;
+  duplicate: boolean;
+}
+
+/** Where an installed skill came from (web-screens.md, /admin/skills). */
+export type SkillSource = 'built-in' | 'pack' | 'organisation' | 'third-party';
+
+/** A draft is tried before anyone approves it; disabling takes effect at once. */
+export type SkillStatus = 'draft' | 'approved' | 'disabled';
+
+/** Whom an approval covers: the whole organisation, or the named groups. */
+export type SkillScope = 'organisation' | string[];
+
+/**
+ * What a skill may do, as its SKILL.md declares it: whether it reads the documents its user may
+ * open, the tools it may call, the packs it needs, each with its risk tier, the scripts it may run
+ * and the hosts it may reach.
+ */
+export interface SkillPermissions {
+  documents: boolean;
+  tools: string[];
+  packs: { id: string; title: string; tier: number }[];
+  scripts: string[];
+  network: string[];
+}
+
+/** An installed skill as the Skills page lists it (web-screens.md, /admin/skills). */
+export interface InstalledSkill {
+  id: string;
+  name: string;
+  description: string;
+  source: SkillSource;
+  version: string;
+  /** The SHA-256 of its files, in hex. */
+  hash: string;
+  status: SkillStatus;
+  /** Whom it's approved for; while a second approver is awaited, whom the first chose. */
+  scope?: SkillScope;
+  permissions: SkillPermissions;
+  /** Two when it needs a tier-3 pack, runs scripts or reaches the network (§7.27); else one. */
+  approversNeeded: 1 | 2;
+  /** Who has approved this version so far, in order. */
+  approvers: string[];
+  installedBy: string;
+  installed: Date;
+}
+
+/** An install's steps (§7.27), each with its result once it's done. The last leaves a draft. */
+export type SkillInstallStep =
+  | { step: 'validate'; name: string; version: string; files: number }
+  | { step: 'scan'; findings: SkillDetail['findings'] }
+  | { step: 'permissions'; permissions: SkillPermissions }
+  | { step: 'dependencies' }
+  | { step: 'draft'; skill: InstalledSkill; ledger: number };
+
+/** Everything about one skill before anyone approves it (web-screens.md, /admin/skills/[skillId]). */
+export interface SkillDetail {
+  skill: InstalledSkill;
+  /** Its SKILL.md as installed: untrusted text, shown only once sanitised. */
+  instructions: string;
+  /** Every file as installed, as untrusted as its instructions. */
+  files: { path: string; size: number; text: string }[];
+  /** What the scan noticed: a flag is for the approver to weigh, a note is for information. */
+  findings: { level: 'flag' | 'note'; file: string; text: string }[];
+  /** Its tests, each with its result once it has run. */
+  tests: { name: string; passed?: boolean }[];
+  /** Its versions, newest first. */
+  versions: { version: string; hash: string; installed: Date }[];
+  /** Its ledger entries, oldest first. */
+  ledger: { seq: number; type: string; at: string; actor: string }[];
+  /** Whether the signed-in person may approve it: they hold Skill Approver. */
+  mayApprove: boolean;
+}
+
 /** Where screens get their data. The fake replay implements it now; the API client later. */
 export interface DataSource {
   /** The person signed in on this device, or undefined. A load function passes its own fetch. */
@@ -1026,6 +1103,8 @@ export interface DataSource {
   listApprovals(): Promise<ApprovalQueue>;
   /** Everyone's access roles, groups, last sign-in and lock, the signed-in admin first. */
   listAccess(): Promise<UserAccess[]>;
+  /** The signed-in person's own access roles, none when signed out, for the screens' own checks. */
+  myAccessRoles(): Promise<AccessRole[]>;
   /**
    * Sets a person's access roles, giving them back with the `config.change` ledger entry written.
    * Taking Admin from the last unlocked Admin is refused, saying why.
@@ -1059,7 +1138,7 @@ export interface DataSource {
   deleteUser(id: string): Promise<void>;
   /** Brings back a person deleted in this session (the Undo after a delete). */
   restoreUser(id: string): Promise<void>;
-  /** What a person can reach, by name: their groups, models, knowledge and tools. */
+  /** What a person can reach, by name: groups, models, knowledge (collections) and tools. */
   previewAccess(id: string): Promise<{
     groups: string[];
     models: string[];
@@ -1198,32 +1277,6 @@ export interface DataSource {
   listModels(): Promise<WorkspaceModel[]>;
   /** The models a custom model can build on. */
   listBaseModels(): Promise<WorkspaceItem[]>;
-  listKnowledge(): Promise<KnowledgeBase[]>;
-  /** Creates a private knowledge base. */
-  createKnowledge(name: string, description: string): Promise<KnowledgeBase>;
-  deleteKnowledge(id: string): Promise<void>;
-  getKnowledge(id: string): Promise<KnowledgeBase | undefined>;
-  updateKnowledge(id: string, change: { name: string; description: string }): Promise<void>;
-  /** One folder's subfolders and documents, folders first. */
-  listContents(
-    base: string,
-    query: ContentQuery,
-  ): Promise<{ folders: KnowledgeFolder[]; documents: KnowledgeDocument[]; total: number }>;
-  getDocumentText(id: string): Promise<string>;
-  saveDocumentText(id: string, text: string): Promise<void>;
-  /** Adds a document from text or an uploaded file's extracted text. */
-  addDocument(
-    base: string,
-    file: { name: string; text: string; size?: number; folder?: string },
-  ): Promise<KnowledgeDocument>;
-  /** Removes a document from this base; the stored file stays. */
-  removeDocument(base: string, id: string): Promise<void>;
-  createFolder(base: string, name: string, parent?: string): Promise<KnowledgeFolder>;
-  renameItem(base: string, id: string, name: string): Promise<void>;
-  /** Deletes a folder with everything in it, or moves its contents up to its parent. */
-  deleteFolder(base: string, id: string, options: { contents: boolean }): Promise<void>;
-  /** Removes every document and folder from the base. */
-  resetKnowledge(base: string): Promise<void>;
   listPrompts(): Promise<Prompt[]>;
   getPrompt(id: string): Promise<Prompt | undefined>;
   /** Creates a prompt; its first version is live. */
@@ -1262,22 +1315,6 @@ export interface DataSource {
     change: { name: string; description: string; content: string },
   ): Promise<void>;
   deleteTool(id: string): Promise<void>;
-  /** Every skill the person can see, switched off ones too. */
-  listSkills(): Promise<Skill[]>;
-  getSkill(id: string): Promise<Skill | undefined>;
-  /** Creates a skill, switched on; rejects when the id is taken. */
-  createSkill(draft: {
-    id: string;
-    name: string;
-    description: string;
-    instructions: string;
-  }): Promise<Skill>;
-  updateSkill(
-    id: string,
-    change: { name: string; description: string; instructions: string },
-  ): Promise<void>;
-  setSkillActive(id: string, active: boolean): Promise<void>;
-  deleteSkill(id: string): Promise<void>;
   /** Creates a custom model; rejects when the id is taken. */
   saveModel(model: ModelRecord): Promise<WorkspaceModel>;
   getChat(id: string): Promise<Chat | undefined>;
@@ -1304,6 +1341,53 @@ export interface DataSource {
   getWorkingPack(): Promise<Pack>;
   /** Makes an active pack the working pack; an inactive one is refused. */
   setWorkingPack(id: string): Promise<Pack>;
+  /** The collections the person may read, newest first, and whether they may create one. */
+  listCollections(): Promise<CollectionList>;
+  /**
+   * The collections as `listCollections` gives them, then again after each change (a document
+   * moving through ingest, a collection created) until the signal aborts.
+   */
+  watchCollections(signal?: AbortSignal): AsyncIterable<CollectionList>;
+  /**
+   * Creates a collection the person owns. A blank name is a `FieldError`; a person who is neither
+   * an Admin nor a collection's owner is refused.
+   */
+  createCollection(input: { name: string; description: string }): Promise<Collection>;
+  /**
+   * A collection with its documents, then again after each change until the signal aborts; for
+   * one that doesn't exist or can't be read, undefined, once.
+   */
+  watchCollection(id: string, signal?: AbortSignal): AsyncIterable<CollectionView | undefined>;
+  /**
+   * Uploads a file into a collection, refusing a type or size outside its limits and a person who
+   * isn't its owner or an Admin. The document then moves through ingest on its own (scanning,
+   * parsing, then indexed, or failed with the reason), seen through `watchCollection`. Content the
+   * collection already holds isn't added again: the document holding it comes back as a duplicate.
+   */
+  uploadDocument(collection: string, file: File): Promise<Upload>;
+  /**
+   * The installed skills (WP-SK-05), built-in first: every one for an Admin or a Skill Approver, and
+   * for anyone else the approved ones that reach them, which the model editor offers.
+   */
+  listInstalledSkills(): Promise<InstalledSkill[]>;
+  /** One installed skill in full, or undefined. */
+  getInstalledSkill(id: string): Promise<SkillDetail | undefined>;
+  /**
+   * Installs a skill from its folder's files, or from one zip, as a draft, for an Admin or a Skill
+   * Approver, writing `skill.install`. Each step comes with its result; an error is the reason the
+   * step under way was refused, and nothing is kept. Aborting before the last step keeps nothing.
+   */
+  installSkill(files: File[], signal?: AbortSignal): AsyncIterable<SkillInstallStep>;
+  /**
+   * A Skill Approver's approval of a draft or disabled skill, for the organisation or chosen groups
+   * (by id), writing `skill.approve`. A skill needing two approvers waits for someone else's; the
+   * same person twice, or anyone without the role, is refused.
+   */
+  approveSkill(id: string, scope: SkillScope): Promise<{ skill: InstalledSkill; ledger: number }>;
+  /** Disables an approved skill at once, writing `skill.disable`. */
+  disableSkill(id: string): Promise<{ skill: InstalledSkill; ledger: number }>;
+  /** Removes an installed skill, writing `skill.uninstall`; a built-in or pack skill is refused. */
+  uninstallSkill(id: string): Promise<{ ledger: number }>;
   /** A case with its history, or undefined. */
   getCase(id: string): Promise<Case | undefined>;
   /** A run's assessment, or undefined when no rules applied to it. */

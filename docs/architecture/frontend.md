@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-16
+updated: 2026-12-27
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1436,6 +1436,412 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** Linux's and Windows's images, which need a CI job a person adds, whose checkout turns on `lfs: true`; the tablet width; an image of the sheet printed from the dark theme; `/ui`'s snapshots (ADR-0035 §13), a named follow-up.
 
 **Reviewer:** R3.
+
+### WP-UI-09, part 1: collections and their ingest on the fake
+
+**Built** on `wp/WP-UI-09-collections-data`, with no pull request ([log](../log/2026/12/2026-12-18-wp-wp-ui-09-collections-data.md)), off `4ce-core` at `3536a078`. Step 9 of the build order, Knowledge. The owner approved the plan on 2026-12-18 ("Yes to all"): `/knowledge` replaces the workspace's knowledge, and Knowledge stays in M1. Part 2 is the collections page, part 3 a collection's page, part 4 its uploads, and part 5 removes the workspace's knowledge.
+
+**Goal:** the data the knowledge screens read (web-screens.md, `/knowledge` and `/knowledge/[collectionId]`), on the fake until the server's ingest (WP-KN-01 to WP-KN-03) serves it.
+
+**Interface:**
+
+- In `types.ts`: `Collection`, `CollectionList`, `IngestState`, `CollectionDocument`, `UploadLimits`, `CollectionView` and `Upload`. The calls are `listCollections`, `watchCollections`, `createCollection`, `watchCollection` and `uploadDocument` ([web data contract](web-data-contract.md#collections)).
+- The fake holds two stand-in collections: the batch reports the stored run cites, and the plant notes. Everyone reads them (row-level security is M2); an Admin or a collection's owner creates collections and uploads.
+- An upload outside the limits is refused, as is one from a person who may not upload. The limits are PDF, DOCX, XLSX, PPTX, TXT, MD and CSV files up to 50 MB, stand-ins until the server sets them.
+- An upload within them is hashed with SHA-256 and stored with `file.write`, as the file store writes it. It then moves through ingest on the fake's clock, one change at a time: scanning, which flags the EICAR test file's marker; parsing, where a binary kind must start with its format's header and a text kind must hold some text; then indexed.
+- The same content again in the same collection comes back as the document holding it.
+- Watching gives the view now, then again after each change, so a page shows each state as it comes.
+
+**Acceptance tests:** Vitest (`fake.test.ts`), eight tests:
+
+- the stand-ins with their counts;
+- creating a collection, and a blank name refused;
+- only an Admin or an owner creating or uploading;
+- an upload's four states one at a time, counted once indexed, with its `file.write`;
+- the same content recognised;
+- a type and a size refused;
+- the scan's flag, an unreadable PDF and an empty text file, each failing with its reason;
+- a missing collection, watched as nothing.
+
+**Ledger:** `file.write` for each stored file. Creating a collection writes nothing on the fake: its entry type is WP-KN-01's to name. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the web data contract and a work-log entry.
+
+**Out of scope:**
+
+- the screens (parts 2 and 3);
+- classification and row-level security (M2, WP-UI-17);
+- deleting or re-reading a document;
+- a document's own page (later, WP-UI-25).
+
+**Depends on:** `4ce-core` at `3536a078`. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests and docs.
+
+### WP-UI-09, part 2: the collections page
+
+**Built** on `wp/WP-UI-09-collections-page`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-collections-page.md)), stacked on [part 1](#wp-ui-09-part-1-collections-and-their-ingest-on-the-fake). The owner settled web-screens.md's open question 9 on 2026-12-18: Knowledge stays in M1.
+
+**Goal:** the document collections a person may read, so they know what answers can draw on (web-screens.md, `/knowledge`).
+
+**Interface:**
+
+- `/knowledge` (`+page.svelte`): the page watches `watchCollections`, so it draws at once with skeleton rows, shows the list when it comes, keeps it live while ingest runs, and shows the source's refusal if it doesn't load.
+- A table at default density: each collection's name with the `database` glyph, its documents (with those still in ingest after the count), its last ingest as an age ("Not yet" before any), and its owner. Classification is M2.
+- New collection, for an Admin or a collection's owner: a small dialog of a name and a description. A refused name shows on its field; any other refusal under the fields. The list takes the new collection from the watch.
+- With no collections, the empty state, its one action New collection for those who may create one.
+- The shell's Knowledge destination, after Approvals as web-screens.md lists the navigation, with the `database` glyph.
+
+**Acceptance tests:**
+
+- Vitest (`routes/knowledge/knowledge.test.ts`, six): the columns; the documents in ingest and a count changing live; New collection only for a person who may create one; the empty state's one action; creating from the dialog, with a refused name on its field; skeleton rows, then the refusal.
+- Playwright (`e2e/knowledge.spec.ts`): the shell's Knowledge opens the collections, and a collection made from New collection joins the list first.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/knowledge/` (`+page.svelte`, `knowledge.test.ts`), `apps/web/src/lib/ui/components/AppShell.svelte`, `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far, question 9 decided), the [design system](design-system.md) (the collections list, the `database` glyph) and a work-log entry.
+
+**Out of scope:** opening a collection (part 3); classification (M2); sorting and filters, as a person reads only a few collections.
+
+**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 450 changed lines with its tests, docs and log.
+
+### WP-UI-09, part 3: a collection's page
+
+**Built** on `wp/WP-UI-09-collection-page`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-collection-page.md)), stacked on [part 2](#wp-ui-09-part-2-the-collections-page).
+
+**Goal:** one collection's documents, each followed through ingest until it can be cited (web-screens.md, `/knowledge/[collectionId]`), read-only until uploads come in part 4.
+
+**Interface:**
+
+- `/knowledge/[collectionId]` (`+page.svelte`): the page watches `watchCollection` for the id in its address, so it draws at once with skeleton rows, keeps each document's state live while ingest runs, and shows the source's refusal if it doesn't load. A collection the source doesn't have shows "Collection not found".
+- The header: the name, the description, then the owner, the documents (with those still in ingest) and the last ingest as label and value. Back to Knowledge sits above it.
+- A table at default density: each document's name, its kind as the file card's neutral type tag, its size and hash prefix as the file card writes them, its ingest state (a failed one in `stop` with the reason), when it was added and by whom. Classification is M2.
+- With no documents, "No documents yet"; it says who may add them to a person who may not.
+- On `/knowledge`, each collection's name opens it, and a collection made from New collection opens at once.
+
+**Acceptance tests:**
+
+- Vitest (`routes/knowledge/[collectionId]/collection.test.ts`, five): the header and a document's columns, with Back to Knowledge; a document followed from scanning to failed with its reason; no documents yet; a collection that doesn't exist; skeleton rows, then the refusal. In `knowledge.test.ts`, two more: each name links to its collection, and Create opens the new collection.
+- Playwright (`e2e/knowledge.spec.ts`, two): the shell's Knowledge opens the collections and Batch reports opens from its name, with its indexed report; New collection opens the new collection, empty, and back on Knowledge it heads the list.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/knowledge/` (`+page.svelte`, `knowledge.test.ts`, and `[collectionId]/` with `+page.svelte` and `collection.test.ts`), `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far for both pages) and a work-log entry.
+
+**Out of scope:** uploading, the file cards and the empty state's Upload (part 4); classification (M2); a document's own page (later, WP-UI-25).
+
+**Depends on:** part 2. **Reviewer:** R3. **Size:** one branch, about 510 changed lines with its tests, docs and log; the page's styles are a third of it.
+
+### WP-UI-09, part 4: uploads and their file cards
+
+**Built** on `wp/WP-UI-09-uploads`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-uploads.md)), stacked on [part 3](#wp-ui-09-part-3-a-collections-page).
+
+**Goal:** a collection's owner or an Admin uploads documents and watches each one through ingest until it can be cited (web-screens.md, `/knowledge/[collectionId]`).
+
+**Interface:**
+
+- The upload area, for the collection's owner or an Admin: a dashed box that takes dropped files, with Upload opening the file picker (several files at once, of the kinds the source's limits allow), and what a collection takes, from those limits. With no documents, it holds the empty state, Upload its one action.
+- Each file sent gets a file card, newest first, in a list that screen readers follow politely: Uploading…, then its document's state as the watch reports it (Scanning…, Reading…, Indexed), with the hash prefix once known. A refusal (kind, size, permission) or a failed ingest (the malware scan's flag, a file that can't be read) says why on its card. Content the collection already holds is recognised by its hash: "Already here as" the document that holds it.
+- `FileCard` takes an optional note after the state, and leaves the hash out until it is known.
+
+**Acceptance tests:**
+
+- Vitest (`collection.test.ts`, five more): a dropped file's card followed to Indexed, with its hash prefix; a refusal on its card, and what a collection takes; a re-upload recognised; Upload only for the owner or an Admin; Upload as the empty state's one action, opening the picker. `file-card.test.ts`, one more: the note, and no hash until it is known.
+- Playwright (`e2e/knowledge.spec.ts`, one more): a text file uploaded into Batch reports reaches Indexed on its card and in the table, and the same content again is "Already here as" it.
+
+**Ledger:** nothing new; the fake writes a `file.write` entry for each document it keeps ([part 1](#wp-ui-09-part-1-collections-and-their-ingest-on-the-fake)). **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/knowledge/[collectionId]/` (`+page.svelte`, `collection.test.ts`), `apps/web/src/lib/ui/components/` (`FileCard.svelte`, `file-card.test.ts`), `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far), the [design system](design-system.md) (the file card's note, the upload area) and a work-log entry.
+
+**Out of scope:** progress within one large file (the fake takes a file at once); cancelling an upload; removing a document; classification (M2).
+
+**Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 410 changed lines with its tests, docs and log.
+
+### WP-UI-09, part 5: the workspace loses its knowledge
+
+**Built** on `wp/WP-UI-09-remove-workspace-knowledge`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-ui-09-remove-workspace-knowledge.md)), stacked on [part 4](#wp-ui-09-part-4-uploads-and-their-file-cards). The owner's decision (2026-12-18): `/knowledge` replaces the workspace's knowledge, and the old addresses go there.
+
+**Goal:** one place for knowledge. The workspace keeps Models, Prompts, Skills and Tools.
+
+**Interface:**
+
+- `/workspace/knowledge`, `/workspace/knowledge/create` and `/workspace/knowledge/[id]` redirect to `/knowledge`, before anything is read.
+- The workspace's tab row has four tabs, and `workspaceCounts()` no longer counts knowledge bases.
+- The model editor's Knowledge picker lists the collections (`listCollections()`) by name and description, and the admin access preview names them as the knowledge a person can reach.
+- Removed: the knowledge base types (`KnowledgeBase`, `KnowledgeDocument`, `KnowledgeFolder`, `ContentQuery`) and their fourteen calls, from `listKnowledge` to `resetKnowledge`, with the fake's bases, folders and documents; the components only they used (`KnowledgeList`, `KnowledgeRow`, `KnowledgeDetail`, `ContentRow`, `CreateKnowledgeDialog`, `NewDirectoryDialog`, `TextComposer`, `AccessPanel`); and `lib/ui/knowledge.ts` down to `fileSize`, which the file card and a collection's documents table use.
+- Kept: the groups' Knowledge permission switches, an admin setting for the server's knowledge.
+
+**Acceptance tests:**
+
+- Vitest: `workspace.test.ts` (four tabs with their counts) and `fake.test.ts` (the counts without knowledge bases; the model editor's data offers the collections; the access preview names them).
+- Playwright (`e2e/knowledge.spec.ts`, two more): the three old addresses land on `/knowledge`; the model editor's Select Knowledge offers Batch reports and Plant notes.
+- The tests of the removed code go with it: the three knowledge component suites, the fake's eight knowledge tests and the knowledge row text's three. What they tested no longer exists, so no check is weakened.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/workspace/` (`+layout.svelte`, `[tab]/`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/src/lib/ui/` (`knowledge.ts`, `knowledge.test.ts`, `components/WorkspaceTabs.svelte`, `components/workspace.test.ts`, and the removed components and tests), `apps/web/e2e/knowledge.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far), the design system (the file card's size) and a work-log entry.
+
+**Out of scope:** the workspace's Skills tab (WP-SK-05 replaces it); the icons only the removed screens drew, which stay in the generated icon set.
+
+**Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 3,200 changed lines, nearly all of them removed code.
+
+### WP-SK-05, part 1: installed skills on the fake
+
+**Built** on `wp/WP-SK-05-skills-data`, with no pull request ([log](../log/2026/12/2026-12-19-wp-wp-sk-05-skills-data.md)), stacked on [WP-UI-09, part 5](#wp-ui-09-part-5-the-workspace-loses-its-knowledge). Step 14 of the build order, skills. The owner approved the plan on 2026-12-18 ("Yes to all"): WP-SK-05 is split, building `/admin/skills` and `/admin/skills/[skillId]`, while Skill Studio, permission diffs and usage signals become a Phase 3 package, planned, whose id R1 assigns. Later parts add the guard that lets a Skill Approver into `/admin/skills` alone, the Skills page, installing, a skill's page, and the removal of the workspace's skills.
+
+**Goal:** the data the Skills pages read (web-screens.md, `/admin/skills` and `/admin/skills/[skillId]`), on the fake until the skills service (WP-SK-01 to WP-SK-04) serves it.
+
+**Interface:**
+
+- In `types.ts`: `SkillSource`, `SkillStatus`, `SkillScope`, `SkillPermissions`, `InstalledSkill`, `SkillList` and `SkillDetail`. The calls are `listInstalledSkills`, `getInstalledSkill`, `approveSkill`, `disableSkill` and `uninstallSkill` ([web data contract](web-data-contract.md#skills)); they don't clash with the workspace's skill calls, which go in a later part.
+- The fake holds four stand-ins: two built-in skills, a third-party draft that runs a script and reaches the network, and one the organisation added, now disabled.
+- A skill needing a tier-3 pack, running scripts or reaching the network needs two approvers (§7.27): the second must be someone else, and covers what the first did. Approving needs Skill Approver; a disabled skill starts its approvals again.
+- Disabling takes effect at once; a built-in skill or a pack's can't be uninstalled.
+
+**Acceptance tests:** Vitest (`fake.test.ts`), six tests:
+
+- the stand-ins in order with their source, version, status, scope and permissions, and Skill Approver letting a person approve;
+- one skill in full: instructions, files, findings, tests, versions and its ledger;
+- one approval from a Skill Approver for the organisation, with its `skill.approve`, and anyone without the role refused;
+- two approvers for a skill that runs a script and reaches the network: the same person twice refused, a second approval for other groups refused, then someone else's taken;
+- approving for chosen groups by name, with none or an unknown group refused;
+- disabling an approved skill and uninstalling a third-party one, each with its entry; a draft can't be disabled, nor a built-in skill uninstalled.
+
+**Ledger:** `skill.approve`, `skill.disable` and `skill.uninstall`, in the skills group; the ledger doesn't define skill entries yet, so these names, with `skill.install`, are **proposed** (the owner's approval, 2026-12-18). **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the web data contract, web-screens.md (R1's question 8, decided) and a work-log entry.
+
+**Out of scope:** the pages (later parts); installing (a later part); versions beyond the installed one, and permission diffs on update (the Phase 3 package).
+
+**Depends on:** WP-UI-09, part 5. **Reviewer:** R3. **Size:** one branch, about 660 changed lines with its tests, docs and log, most of them the four stand-in skills and their tests.
+
+### WP-SK-05, part 2: who may open the admin pages
+
+**Built** on `wp/WP-SK-05-admin-access`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-admin-access.md)), stacked on [part 1](#wp-sk-05-part-1-installed-skills-on-the-fake).
+
+**Goal:** a Skill Approver opens the Skills pages and nothing else in the admin area (the owner's decision of 2026-12-18); an Admin still opens every page, and anyone else goes home.
+
+**Interface:**
+
+- `mayOpenAdmin(route, role, roles)` in `routes/admin/access.ts` holds the rule. The admin layout's `load` asks it on every move within the admin pages, by the route's id, and sends a refused person home.
+- `myAccessRoles()` on the data source gives the signed-in person's own access roles, none when signed out ([web data contract](web-data-contract.md)). The layout asks for them only for someone who isn't an Admin.
+- **Not a security boundary:** the guard runs in the browser, on the roles the data source gives. The real backend must enforce the same rule on every call these pages make.
+
+**Acceptance tests:** Vitest:
+
+- `routes/admin/access.test.ts`, five, walking every admin page the route files name: a Skill Approver opens the two Skills pages and no other; an Admin opens all of them; a person with neither role, one waiting for approval and one signed out open none; a path that only starts like the Skills pages is refused.
+- `fake.test.ts`, one: the signed-in person's own access roles, and none once they sign out.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/` (`+layout.ts`, `access.ts`, `access.test.ts`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`).
+
+**Docs:** this page, the web data contract, web-screens.md (who may open the admin pages) and a work-log entry.
+
+**Out of scope:** the Skills page itself (part 3); a Skill Approver's way in to it from the app (part 4).
+
+**Depends on:** part 1. **Reviewer:** R3. **Size:** one branch, about 190 changed lines with its tests, docs and log.
+
+### WP-SK-05, part 3: the Skills page
+
+**Built** on `wp/WP-SK-05-skills-page`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-skills-page.md)), stacked on [part 2](#wp-sk-05-part-2-who-may-open-the-admin-pages).
+
+**Goal:** an Admin or a Skill Approver sees every installed skill: where it came from, whether it's approved and for whom, and what it may do (web-screens.md, `/admin/skills`).
+
+**Interface:**
+
+- `/admin/skills`, inside the admin frame and read-only for now: a table at default density with the skill and its `skill` glyph, its source, version, status, whom it's approved for and what it may do. A draft says how many approvals it still needs.
+- `routes/admin/skills/words.ts` holds the plain words: `SOURCES`, `mayDo`, `approvedFor` and `statusOf`. The skill's page uses them too.
+- States: skeleton rows while the list loads; a refusal with its reason; with only the built-in skills installed, the empty state under them.
+- The admin strip gains Skills, after Users.
+
+**Acceptance tests:** Vitest: `skills.test.ts`, three (each stand-in's row; loading, then a refusal; only the built-in skills) and `words.test.ts`, three (what a skill may do, whom it's approved for, how far a draft has come). Playwright, in `skills.spec.ts`, one: an Admin opens Skills from the admin strip and sees what each skill may do.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`+page.ts`, `+page.svelte`, `words.ts` and their tests), `apps/web/src/routes/admin/+layout.svelte`, `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, web-screens.md (built so far) and a work-log entry.
+
+**Out of scope:** a Skill Approver's way in from the app (part 4); the skill's page (part 5); approving, disabling, uninstalling and installing (later parts).
+
+**Depends on:** part 2. **Reviewer:** R3. **Size:** one branch, about 420 changed lines with its tests, docs and log.
+
+### WP-SK-05, part 4: a Skill Approver's way in
+
+**Built** on `wp/WP-SK-05-approver-way-in`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-approver-way-in.md)), stacked on [part 3](#wp-sk-05-part-3-the-skills-page).
+
+**Goal:** a Skill Approver who isn't an Admin reaches the Skills pages from the app, and isn't shown admin pages they can't open.
+
+**Interface:**
+
+- The user menu offers **Skills**, where an Admin has Admin Panel, to a person who holds Skill Approver and isn't an Admin. The shell asks for the person's access roles each time the menu opens; if they can't be read, the menu still opens, without the row.
+- The admin strip shows each link only to a person who may open its page (web-screens.md, Admin): an Admin sees them all, a Skill Approver sees Skills alone.
+
+**Acceptance tests:** Vitest: `user-menu.test.ts`, one more (Skills for a Skill Approver who isn't an Admin, and for nobody else) and `strip.test.ts`, one (the strip's links for an Admin and for anyone else). Playwright, in `skills.spec.ts`, one: an Admin adds a person and gives them Skill Approver; they sign in, open Skills from the user menu, see no other admin link, and go home when Back would have opened another admin page.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/ui/components/` (`UserMenu.svelte`, `AppShell.svelte`, `user-menu.test.ts`), `apps/web/src/routes/admin/` (`+layout.svelte`, `strip.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, web-screens.md (who may open the admin pages) and a work-log entry.
+
+**Out of scope:** the backend's own check (part 2).
+
+**Depends on:** part 3. **Reviewer:** R3. **Size:** one branch, about 250 changed lines with its tests, docs and log.
+
+### WP-SK-05, part 5: a skill's page
+
+**Built** on `wp/WP-SK-05-skill-page`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-skill-page.md)), stacked on [part 4](#wp-sk-05-part-4-a-skill-approvers-way-in).
+
+**Goal:** a person reads everything about a skill before anyone approves it (web-screens.md, `/admin/skills/[skillId]`), without the skill's own text running, loading or hiding anything.
+
+**Interface:**
+
+- `/admin/skills/[skillId]`, read-only for now, opened from its name on the Skills page: its source, version, status, whom it's approved for and by, and what it may do; what the scan found, each finding flagged or a note; then tabs for its instructions, files, tests, versions with full hashes, and ledger entries, each opening the ledger at that entry.
+- Its instructions show as text or as written; each file opens to its text, as written. `SkillDetail`'s files carry their text for this ([web data contract](web-data-contract.md#skills)).
+- `renderUntrusted(markdown)` in `lib/ui/markdown.ts`, for text nobody has vouched for: headings (under the page's own), lists, quotes and emphasis, and everything else as typed. Nothing in it is a link, loads from another host or is dropped: not a comment, a link's title, a code block's label or a table's extra cell.
+- `asWritten(text)` shows each character that draws nothing, or reorders a line, by its number.
+- States: skeleton rows while it loads; no such skill; a refusal with its reason.
+
+**Acceptance tests:** Vitest: `markdown.test.ts`, eleven more (structure kept; images, links, styles, frames and forms as text; eight ways of hiding a line; characters that draw nothing, and entities), `skill.test.ts`, five (the facts and the scan; the instructions as text and as written; files, tests, versions and ledger; a skill with nothing flagged; loading, not found and refused) and `words.test.ts`, one more (the front matter told from the instructions). Playwright, in `skills.spec.ts`, one: from the Skills page to a draft's page, its flags, its script and its file as written.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`[skillId]/`, `+page.svelte`, `words.ts` and their tests), `apps/web/src/lib/ui/markdown.ts` and its test, `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far) and a work-log entry.
+
+**Out of scope:** approving, disabling and uninstalling (part 6); a skill's tests running live; `renderMarkdown`, which answers still use and which lets a remote image through (see the log's follow-ups).
+
+**Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 760 changed lines with its tests, docs and log.
+
+### WP-SK-05, part 6: approving, disabling and uninstalling a skill
+
+**Built** on `wp/WP-SK-05-skill-actions`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-skill-actions.md)), stacked on [part 5](#wp-sk-05-part-5-a-skills-page).
+
+**Goal:** a Skill Approver decides on a skill with everything about it in view (§7.27, steps 6 and 7; web-screens.md, `/admin/skills`), and every decision names its ledger entry.
+
+**Interface:**
+
+- On `/admin/skills/[skillId]`, under what the scan found: **Approve** for a draft or a disabled skill, **Disable** for an approved one, and **Uninstall** unless it's built in or a pack's. Without Skill Approver the page says approving needs the role.
+- **Approve** asks for the whole organisation or chosen groups. Neither is chosen beforehand, except for the second of two approvers, who covers what the first did. A refusal (the same person twice, no group chosen) shows in the dialog.
+- **Disable** and **Uninstall** each ask first and name the entry they write. The page then says what happened, with the entry's number; an uninstalled skill leaves that line and the way back.
+- `SkillDetail` says whether the signed-in person may approve (`mayApprove`); `listInstalledSkills()` now gives the skills alone ([web data contract](web-data-contract.md#skills)).
+
+**Acceptance tests:** Vitest: `actions.test.ts`, six (one approval, with nothing chosen refused first; chosen groups; two approvers, the same person refused; an Admin without the role; disabling a built-in skill, never offered for uninstalling; uninstalling, and a refusal). Playwright, in `skills.spec.ts`, one: two people approve the stand-in draft, then it's disabled and uninstalled; leaving the dialog with Escape returns to its button.
+
+**Ledger:** shows `skill.approve`, `skill.disable` and `skill.uninstall`, proposed names from part 1. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`[skillId]/+page.svelte`, `[skillId]/ApproveDialog.svelte`, `+page.svelte` and their tests), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far; open question 13) and a work-log entry.
+
+**Out of scope:** installing (parts 7 and 8); the backend's own checks, which must enforce every rule here itself.
+
+**Depends on:** part 5. **Reviewer:** R3. **Size:** one branch, about 600 changed lines with its tests, docs and log.
+
+### WP-SK-05, part 7: installing a skill on the fake
+
+**Built** on `wp/WP-SK-05-install-data`, with no pull request ([log](../log/2026/12/2026-12-26-wp-wp-sk-05-install-data.md)), stacked on [part 6](#wp-sk-05-part-6-approving-disabling-and-uninstalling-a-skill).
+
+**Goal:** the data the install dialog reads (§7.27, steps 1 to 5; web-screens.md, `/admin/skills`), on the fake until the skills service (WP-SK-01 and WP-SK-02) serves it.
+
+**Interface:**
+
+- In `types.ts`: `installSkill(files, signal)` and `SkillInstallStep`. A skill comes from its folder's files or from one zip, and each step gives its result as it ends: validate, scan, permissions, dependencies, then the draft with its `skill.install` entry. An error is the reason the step under way was refused, and nothing is kept.
+- `SkillPermissions` also says whether a skill reads the documents its user can open and which tools it calls, as §7.27, step 3, asks; the Skills pages say both in words. A test has no result until it has run.
+- `lib/data/skill-install.ts` holds the checks and `lib/data/zip.ts` reads the zip. What the checks take and refuse is in the [web data contract](web-data-contract.md#skills).
+- The stand-in skills are written in the open format, under names it allows, and go through the same checks: what each is and asks for is read from its files alone.
+- `lib/as-written.ts` holds the rule for characters a reader wouldn't see, which the scan now shares with the skill's page.
+
+**Acceptance tests:** Vitest:
+
+- `zip.test.ts`, five: stored and deflated files; a zip as Finder writes it, giving what its folder gives; not a zip, or cut short; too many files, too much in them, or a password; and a file that unpacks larger than it says.
+- `skill-install.test.ts`, 41: what a folder gives and what it refuses; the front matter §7.27 writes, requests found wherever they are, and every kind of line refused because it could hide one; names, descriptions, versions and paths; what the scan flags; packages; and crafted files read at once.
+- `fake.test.ts`, seven more: an install step by step with its entry; four refusals, each at its own step with nothing kept; once only, and for an Admin or a Skill Approver; and an install left before its last step.
+- `as-written.test.ts`, two, moved from `markdown.test.ts`; one more for a finding shown as written; and the words for what a skill may do.
+
+**Ledger:** `skill.install` (refs `skill` and `version`, the skill's hash as the output), one of part 1's proposed names. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`skill-install.ts`, `zip.ts`, `types.ts`, `fake.ts` and their tests), `apps/web/src/lib/as-written.ts` and its test, `apps/web/src/lib/ui/markdown.ts` and its test, `apps/web/src/routes/admin/skills/` (`words.ts`, `[skillId]/+page.svelte` and the tests), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract and a work-log entry.
+
+**Out of scope:** the install dialog (part 8); updating an installed skill, which comes with permission diffs in the Phase 3 package; running a skill's tests, installing its packages and everything else only the server can do.
+
+**Depends on:** part 6. **Reviewer:** R3. **Size:** one branch, about 1,250 changed lines, over half of them tests, docs and log.
+
+### WP-SK-05, part 8: installing a skill from the Skills page
+
+**Built** on `wp/WP-SK-05-install`, with no pull request ([log](../log/2026/12/2026-12-27-wp-wp-sk-05-install.md)), stacked on [part 7](#wp-sk-05-part-7-installing-a-skill-on-the-fake).
+
+**Goal:** an Admin or a Skill Approver installs a skill from its folder or a zip of it and sees each step's result as it comes (§7.27, steps 1 to 5; web-screens.md, `/admin/skills`).
+
+**Interface:**
+
+- **Install a skill** on the Skills page opens a dialog with **Choose a folder** and **Choose a zip**. Choosing starts at once.
+- The steps show in order, one at work at a time: Validate (name, version and how many files), Scan (how many findings its approver should weigh), Permissions (what it may do, in words), Dependencies, then Draft, which names its ledger entry and opens the skill's page. The findings themselves are on that page.
+- A refusal shows at its step, with why and "Nothing was installed."; another choice starts again, the same folder included.
+- A press outside doesn't close the dialog while it works. Closing it before the last step stops the install, and nothing is kept.
+- The table reads itself again once the draft is in and stays in place while it does.
+- `Dialog` tells its owner whenever it closes, by its own close button too. Before, only Esc and a press outside did, so on a skill's page Approve did nothing after its dialog had been closed by the button.
+
+**Acceptance tests:**
+
+- Vitest: `install.test.ts`, four: each step with its result, the draft's entry and the skill in the table; a refusal at its step, then the same folder put right; a zip through its own button; and an install left before its last step. `surfaces.test.ts`, one more: a dialog tells its owner once when it closes, by its button as by Esc.
+- Playwright (`e2e/skills.spec.ts`, desktop and tablet): a folder with no `SKILL.md` is refused at Validate; with one it goes step by step to a draft that's in the table.
+
+**Ledger:** `skill.install`, from part 7. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`InstallDialog.svelte`, `+page.svelte`, `install.test.ts`), `apps/web/src/lib/ui/components/` (`Dialog.svelte`, `surfaces.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, web-screens.md, the web data contract, the design system and a work-log entry.
+
+**Out of scope:** updating an installed skill (the Phase 3 package); trying a draft in a run (WP-SK-03); the real installer (WP-SK-02).
+
+**Depends on:** part 7. **Reviewer:** R3. **Size:** one branch, about 550 changed lines, over half of them tests, docs and log.
+
+### WP-SK-05, part 9: the workspace loses its skills
+
+**Built** on `wp/WP-SK-05-remove-workspace-skills`, with no pull request ([log](../log/2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md)), stacked on [part 8](#wp-sk-05-part-8-installing-a-skill-from-the-skills-page). The owner's decision (2026-12-18): `/admin/skills` replaces the workspace's skills, and the old addresses go there.
+
+**Goal:** one place for skills, so the model editor offers approved ones only. The workspace keeps Models, Prompts and Tools.
+
+**Interface:**
+
+- `/workspace/skills`, `/workspace/skills/create` and `/workspace/skills/[id]` redirect to `/admin/skills`, before anything is read. Someone who may not open Skills goes home from there ([part 2](#wp-sk-05-part-2-who-may-open-the-admin-pages)).
+- The workspace's tab row has three tabs, and `workspaceCounts()` no longer counts skills.
+- The model editor's Skills picker lists the approved skills by name and description, never a draft or a disabled one. The help under its Skills and Knowledge pickers no longer names workspace tabs that are gone.
+- `listInstalledSkills()` gives an Admin or a Skill Approver every skill. Anyone else, since whoever may make a model opens the model editor, gets the approved ones for the organisation or for a group they're in. The server must keep the same rule: the picker is not a security boundary.
+- Removed: the workspace's `Skill` type and its six calls (`listSkills`, `getSkill`, `createSkill`, `updateSkill`, `setSkillActive`, `deleteSkill`), with the fake's part of them; `SkillList`, `SkillRow` and `SkillEditor`; and `lib/ui/skills.ts`, which read and saved skills as files.
+- Kept: the groups' Skills permission switches, an admin setting for the server's skills.
+
+**Acceptance tests:**
+
+- Vitest: `workspace.test.ts` (three tabs with their counts); `fake.test.ts` (the counts without skills; the skills list for someone who manages none, before and after joining a group); `approved-skills.test.ts` (the new-model page's skills without the draft and the disabled one).
+- Playwright (`e2e/skills.spec.ts`, two more): the three old addresses land on `/admin/skills`; the model editor's Select Skill offers the two approved skills and neither of the others.
+- The tests of the removed code go with it: the skill components' suite, the skill files' tests and the fake's two tests of the old skills. What they tested no longer exists, so no check is weakened.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/workspace/` (`+layout.svelte`, `[tab]/`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/src/lib/ui/components/` (`ModelEditor.svelte`, `WorkspaceTabs.svelte`, `workspace.test.ts`, and the removed components and test), `apps/web/src/lib/ui/` (`skills.ts` and its test, removed), `apps/web/src/app.d.ts`, `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far), the design system (the help under a picker) and a work-log entry.
+
+**Out of scope:** Skill Studio, permission diffs and usage signals (the Phase 3 package, planned); a chat using a skill (WP-SK-03).
+
+**Depends on:** part 8. **Reviewer:** R3. **Size:** one branch, about 1,300 changed lines, nearly all of them removed code.
 
 ## When `apps/web` lands on `4ce-core`
 

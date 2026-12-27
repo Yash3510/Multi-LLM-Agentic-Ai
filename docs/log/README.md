@@ -3,7 +3,7 @@ title: Work log
 type: index
 status: active
 owner: R1
-updated: 2026-12-10
+updated: 2026-12-27
 tags: [4ce, index, log]
 ---
 
@@ -13,6 +13,21 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-27 | [docs: the state after knowledge and skills](2026/12/2026-12-27-docs-wp-sk-05-state.md) | WP-SK-05 |
+| 2026-12-27 | [apps/web: the workspace loses its skills](2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md) | WP-SK-05 (part 9) |
+| 2026-12-27 | [apps/web: installing a skill from the Skills page](2026/12/2026-12-27-wp-wp-sk-05-install.md) | WP-SK-05 (part 8) |
+| 2026-12-26 | [apps/web: installing a skill on the fake](2026/12/2026-12-26-wp-wp-sk-05-install-data.md) | WP-SK-05 (part 7) |
+| 2026-12-26 | [apps/web: approving, disabling and uninstalling a skill](2026/12/2026-12-26-wp-wp-sk-05-skill-actions.md) | WP-SK-05 (part 6) |
+| 2026-12-26 | [apps/web: a skill's page](2026/12/2026-12-26-wp-wp-sk-05-skill-page.md) | WP-SK-05 (part 5) |
+| 2026-12-26 | [apps/web: a Skill Approver's way in](2026/12/2026-12-26-wp-wp-sk-05-approver-way-in.md) | WP-SK-05 (part 4) |
+| 2026-12-26 | [apps/web: the Skills page](2026/12/2026-12-26-wp-wp-sk-05-skills-page.md) | WP-SK-05 (part 3) |
+| 2026-12-26 | [apps/web: who may open the admin pages](2026/12/2026-12-26-wp-wp-sk-05-admin-access.md) | WP-SK-05 (part 2) |
+| 2026-12-19 | [apps/web: installed skills on the fake](2026/12/2026-12-19-wp-wp-sk-05-skills-data.md) | WP-SK-05 (part 1) |
+| 2026-12-19 | [apps/web: the workspace loses its knowledge](2026/12/2026-12-19-wp-wp-ui-09-remove-workspace-knowledge.md) | WP-UI-09 (part 5) |
+| 2026-12-19 | [apps/web: uploads into a collection](2026/12/2026-12-19-wp-wp-ui-09-uploads.md) | WP-UI-09 (part 4) |
+| 2026-12-19 | [apps/web: a collection's page](2026/12/2026-12-19-wp-wp-ui-09-collection-page.md) | WP-UI-09 (part 3) |
+| 2026-12-19 | [apps/web: the collections page](2026/12/2026-12-19-wp-wp-ui-09-collections-page.md) | WP-UI-09 (part 2) |
+| 2026-12-18 | [apps/web: collections and their ingest on the fake](2026/12/2026-12-18-wp-wp-ui-09-collections-data.md) | WP-UI-09 (part 1) |
 | 2026-12-18 | [docs: the state after the screens batch](2026/12/2026-12-18-docs-state-after-the-screens-batch.md) | — |
 | 2026-12-16 | [apps/web: the pitch demo's snapshots, through Git LFS](2026/12/2026-12-16-wp-adr-0035-pitch-demo-snapshots.md) | ADR-0035 §13 (step 15, part 3) |
 | 2026-12-11 | [apps/web: the QR codes on the receipt and the audit sheet](2026/12/2026-12-11-wp-wp-ui-03-qr-code.md) | WP-UI-03 (part 4) |

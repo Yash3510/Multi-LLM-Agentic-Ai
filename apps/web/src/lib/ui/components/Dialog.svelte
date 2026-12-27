@@ -60,7 +60,11 @@
   let panel = $state<HTMLElement>();
   let heading = $state<HTMLElement>();
 
-  const close = () => (open = false);
+  // bits-ui reports only the closings it makes itself, such as Esc's.
+  function close() {
+    open = false;
+    onOpenChange?.(false);
+  }
 
   function focusStart(event: Event) {
     event.preventDefault();

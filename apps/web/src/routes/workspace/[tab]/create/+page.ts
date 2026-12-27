@@ -1,25 +1,28 @@
-import { error } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { data } from '$lib/data';
 import type { PageLoad } from './$types';
 
-// Each tab's create page (workspace F32, F56). The model editor waits for its lookups first
-// (F34); Knowledge opens its create dialog over the list.
+// Each tab's create page (workspace F32). The model editor waits for its lookups first (F34),
+// its knowledge picker offering Knowledge's collections. A new knowledge base is a new
+// collection on Knowledge now (WP-UI-09, part 5), and a skill is installed on the admin's Skills
+// (WP-SK-05, part 9).
 export const load: PageLoad = async ({ params }) => {
   if (params.tab === 'models') {
-    const [baseModels, knowledge, tools, skills] = await Promise.all([
+    const [baseModels, { collections }, tools, skills] = await Promise.all([
       data.listBaseModels(),
-      data.listKnowledge(),
+      data.listCollections(),
       data.listTools(),
-      data.listSkills(),
+      data.listInstalledSkills(),
     ]);
-    // Switched-off skills are not offered in the editor's picker (F44).
-    const active = skills.filter((skill) => skill.active);
-    return { tab: 'models' as const, editor: { baseModels, knowledge, tools, skills: active } };
+    const knowledge = collections.map(({ id, name, description }) => ({ id, name, description }));
+    // Only approved skills are offered in the editor's picker (WP-SK-05, part 9).
+    const approved = skills
+      .filter((skill) => skill.status === 'approved')
+      .map(({ id, name, description }) => ({ id, name, description }));
+    return { tab: 'models' as const, editor: { baseModels, knowledge, tools, skills: approved } };
   }
-  if (params.tab === 'knowledge') {
-    return { tab: 'knowledge' as const, bases: await data.listKnowledge() };
-  }
-  if (params.tab === 'skills') return { tab: 'skills' as const };
+  if (params.tab === 'knowledge') redirect(307, '/knowledge');
+  if (params.tab === 'skills') redirect(307, '/admin/skills');
   if (params.tab === 'tools') return { tab: 'tools' as const };
   if (params.tab === 'prompts') {
     return { tab: 'prompts' as const, prompts: await data.listPrompts() };

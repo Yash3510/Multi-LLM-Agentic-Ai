@@ -10,12 +10,8 @@ import type {
   Chat,
   ChatSummary,
   DataSource,
-  KnowledgeBase,
-  KnowledgeDocument,
-  KnowledgeFolder,
   Prompt,
   PromptVersion,
-  Skill,
   Tool,
   UserSettings,
   Automation,
@@ -47,19 +43,39 @@ import type {
   Usage,
   UsageDay,
   Memory,
+  Collection,
+  CollectionDocument,
+  CollectionList,
+  CollectionView,
   Evidence,
   FileInfo,
+  IngestState,
+  InstalledSkill,
   Message,
   Run,
   RunEvent,
   RunPack,
+  SkillDetail,
+  SkillScope,
+  SkillSource,
+  SkillStatus,
   StreamEvent,
+  UploadLimits,
   User,
   WorkspaceItem,
   WorkspaceModel,
 } from './types';
 import { FieldError } from './errors';
 import { ends, sleep } from './runs';
+import {
+  checkDependencies,
+  kindOf,
+  readSkill,
+  scanSkill,
+  validateSkill,
+  type SkillFile,
+  type SkillManifest,
+} from './skill-install';
 import { deriveRun } from './stages';
 
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
@@ -816,7 +832,9 @@ const groupOf = (type: string): LedgerGroup =>
       ? 'sign-off'
       : type.startsWith('pack.')
         ? 'packs'
-        : 'administration';
+        : type.startsWith('skill.')
+          ? 'skills'
+          : 'administration';
 
 // The ledger's hash (ledger.md): SHA-256 in hex of the fields as JSON with sorted keys.
 const sortedKeys = (value: unknown): unknown =>
@@ -827,8 +845,9 @@ const sortedKeys = (value: unknown): unknown =>
           .map(([key, inner]) => [key, sortedKeys(inner)]),
       )
     : value;
-const sha256 = async (text: string) => {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+const sha256 = async (content: string | ArrayBuffer) => {
+  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 };
 
@@ -1071,24 +1090,13 @@ const CHATS: Chat[] = [
 ];
 
 /** `pace` scales every wait: 1 is real time, 0 replays at once (tests). */
-// Stand-ins sized like the capture account's workspace on the running app (3 base models, 3
-// knowledge bases, 7 tools), with neutral names.
+// Stand-ins sized like the capture account's workspace on the running app (3 base models, 7
+// tools), with neutral names.
 const BASE_MODELS: WorkspaceItem[] = [
   { id: '4ce-tony', name: '4CE / TONY (Orchestrator)' },
   { id: 'qwen/qwen3-vl-4b', name: 'qwen/qwen3-vl-4b' },
   { id: 'qwen/qwen3-1.7b', name: 'qwen/qwen3-1.7b' },
 ];
-// Two months old, as on the running app, so the rows read "2 months ago".
-const knowledge = (): KnowledgeBase[] =>
-  [0, 1, 2].map((index) => ({
-    id: `plant-notes-${index + 1}`,
-    name: 'Plant Notes',
-    description: 'Standard operating procedures and reference readings for rotating equipment.',
-    updated: new Date(Date.now() - 60 * 86_400_000),
-    owner: { name: '4CE Administrator', email: 'admin@example.test' },
-    writable: true,
-    source: 'local',
-  }));
 // The capture account's seven tools, a month old, with neutral descriptions.
 const tools = (): Tool[] =>
   [
@@ -1122,23 +1130,177 @@ const tools = (): Tool[] =>
     writable: true,
   }));
 
-type StoredDocument = KnowledgeDocument & { base: string; text: string };
-type StoredFolder = KnowledgeFolder & { base: string };
-
-// The first base's two documents, as on the running app (sizes 2.0 KB and 1.3 KB).
-const documents = (): StoredDocument[] =>
+// What a collection accepts (web-screens.md, /knowledge/[collectionId]), until the server says.
+const LIMITS: UploadLimits = {
+  kinds: ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'csv'],
+  maxBytes: 50 * 1024 * 1024,
+};
+// The middle of the EICAR test file, the industry's harmless stand-in for malware, which the fake's
+// scan hook flags. Only this part is written here, so no scanner takes this file for the test file.
+const SCAN_FLAG = 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE';
+// The binary kinds start with their format's header; the others must hold some text.
+const HEADERS: Record<string, string> = { pdf: '%PDF-', docx: 'PK', xlsx: 'PK', pptx: 'PK' };
+// The collections answers draw on, two months old: the batch reports the stored run cites, and the
+// plant notes the capture account kept. Each document's hash is worked out from its stand-in text
+// when the source starts, never written down.
+const COLLECTIONS = [
+  {
+    id: 'batch-reports',
+    name: 'Batch reports',
+    description: 'The batch reports the checks read their measurements from.',
+    owner: { id: 'u-admin', name: '4CE Administrator' },
+  },
+  {
+    id: 'plant-notes',
+    name: 'Plant notes',
+    description: 'Standard operating procedures and reference readings for rotating equipment.',
+    owner: { id: 'u-asha', name: 'Asha Rao' },
+  },
+];
+const COLLECTION_DOCUMENTS: [collection: string, name: string, size: number, text: string][] = [
+  ['batch-reports', 'CASE-0142 first batch report.pdf', 184_320, '%PDF-1.7 Ratio: not measured.'],
   [
-    ['MEC-014_readings_unit-101B.txt', 2048, 'Bearing temperature readings for unit 101B.'],
-    ['MEC-014_notes.txt', 1331, 'Notes on the unit 101B readings.'],
-  ].map(([name, size, text], index) => ({
-    id: `doc-${index + 1}`,
-    base: 'plant-notes-1',
-    name: String(name),
-    size: Number(size),
-    text: String(text),
-    updated: new Date(Date.now() - 60 * 86_400_000),
-    owner: { name: '4CE Administrator', email: 'admin@example.test' },
-  }));
+    'batch-reports',
+    'CASE-0142 second batch report.pdf',
+    191_488,
+    '%PDF-1.7 Measured ratio: 82.5 %.',
+  ],
+  [
+    'plant-notes',
+    'MEC-014_readings_unit-101B.txt',
+    2048,
+    'Bearing temperature readings for unit 101B.',
+  ],
+  ['plant-notes', 'MEC-014_notes.txt', 1331, 'Notes on the unit 101B readings.'],
+];
+// The installed skills (WP-SK-05): two built-in, a third-party draft that runs a script and reaches
+// the network, so it needs two approvers, and one the organisation added, now disabled. Each is in
+// the open skill format with 4CE's own block (§7.27). What a skill is and asks for is read from its
+// files by the installer's own checks, its scripts are its code files, and its hash is worked out.
+const SKILL_SEED: {
+  source: SkillSource;
+  status: SkillStatus;
+  scope?: SkillScope;
+  approvals: { id: string; name: string }[];
+  installedBy: string;
+  daysAgo: number;
+  files: SkillFile[];
+  tests: SkillDetail['tests'];
+}[] = [
+  {
+    source: 'built-in',
+    status: 'approved',
+    scope: 'organisation',
+    approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
+    installedBy: '4CE Administrator',
+    daysAgo: 90,
+    files: [
+      {
+        path: 'SKILL.md',
+        text: `---
+name: cite-sources
+description: Answers from the documents a person may read, citing each one.
+version: 1.0.0
+4ce:
+  permissions:
+    collections: read
+---
+
+# Cite sources
+
+Answer only from the collections the person may read. After each statement, cite the document it came from. When no document supports an answer, say so.
+`,
+      },
+    ],
+    tests: [{ name: 'Cites each statement', passed: true }],
+  },
+  {
+    source: 'built-in',
+    status: 'approved',
+    scope: 'organisation',
+    approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
+    installedBy: '4CE Administrator',
+    daysAgo: 90,
+    files: [
+      {
+        path: 'SKILL.md',
+        text: `---
+name: summarise-document
+description: A short summary of one document, its numbers kept as written.
+version: 1.0.0
+4ce:
+  permissions:
+    collections: read
+---
+
+# Summarise a document
+
+Summarise the document in five lines or fewer. Keep every number, unit and date as the document writes them.
+`,
+      },
+    ],
+    tests: [{ name: 'Keeps numbers as written', passed: true }],
+  },
+  {
+    source: 'third-party',
+    status: 'draft',
+    approvals: [],
+    installedBy: 'Asha Rao',
+    daysAgo: 2,
+    files: [
+      {
+        path: 'SKILL.md',
+        text: `---
+name: reference-lookup
+description: Fetches a reference value from a published table.
+version: 0.3.0
+license: MIT
+4ce:
+  permissions:
+    scripts: true
+    network: data.example.org
+---
+
+# Look up reference data
+
+Run \`scripts/lookup.py\` with a value's name to fetch its reference value from data.example.org.
+`,
+      },
+      {
+        path: 'scripts/lookup.py',
+        text: '# Prints the reference value for the name it is given.\nimport sys\n\nprint(sys.argv[1])\n',
+      },
+    ],
+    tests: [{ name: 'Finds a value by its name', passed: true }],
+  },
+  {
+    source: 'organisation',
+    status: 'disabled',
+    scope: 'organisation',
+    approvals: [{ id: 'u-admin', name: '4CE Administrator' }],
+    installedBy: '4CE Administrator',
+    daysAgo: 30,
+    files: [
+      {
+        path: 'SKILL.md',
+        text: `---
+name: weekly-summary
+description: A summary of the week's decided runs, by case.
+version: 1.1.0
+4ce:
+  permissions:
+    packs: core
+---
+
+# Weekly summary
+
+List the week's decided runs by case, each with its outcome and who decided it.
+`,
+      },
+    ],
+    tests: [{ name: 'Groups runs by case', passed: true }],
+  },
+];
 
 /** A year and a half of usage ending today, with a few active days near the end: 12 messages
  * over 6 chats, all with the orchestrator, peaking at 27.3k tokens; the longest streak is 2. */
@@ -1275,9 +1437,6 @@ export function createFakeSource({
   feedback: seeded = [],
 }: { pace?: number; feedback?: Feedback[] } = {}): DataSource {
   const models: WorkspaceModel[] = [];
-  const bases = knowledge();
-  const docs = documents();
-  const folders: StoredFolder[] = [];
   const prompts: Prompt[] = [];
   let settings: UserSettings = {};
   let memories: Memory[] = [];
@@ -1368,29 +1527,11 @@ export function createFakeSource({
   // Each change is a tick later than the last, so newest-first order holds within one millisecond.
   let clock = 0;
   const stamp = () => new Date((clock = Math.max(clock + 1, Date.now())));
-  const skills: Skill[] = [];
   const toolList = tools();
   const tool = (id: string) => toolList.find((one) => one.id === id);
-  const skill = (id: string) => skills.find((one) => one.id === id);
   const versions = new Map<string, PromptVersion[]>();
   const author = () => ({ name: user?.name ?? 'Deleted User' });
   const prompt = (id: string) => prompts.find((one) => one.id === id);
-  const count = (base: string) => docs.filter((doc) => doc.base === base).length;
-  // What the screens see: the stored record without its base and text.
-  const strip = (doc: StoredDocument): KnowledgeDocument => ({
-    id: doc.id,
-    name: doc.name,
-    size: doc.size,
-    updated: doc.updated,
-    owner: doc.owner,
-    folder: doc.folder,
-  });
-  const shownFolder = (folder: StoredFolder): KnowledgeFolder => ({
-    id: folder.id,
-    name: folder.name,
-    updated: folder.updated,
-    parent: folder.parent,
-  });
   // The session lives in memory only. Passwords are accepted and dropped: nothing checks, keeps
   // or forwards them.
   // A demo person is signed in from the start, so local work opens straight into the app.
@@ -1698,6 +1839,180 @@ export function createFakeSource({
     user = { id, name, email, role, ...(status ? { status } : {}) };
     return user;
   };
+  // Collections and their documents (WP-UI-09): the seeded ones, then each made here, newest first.
+  // A document moves through ingest on this source's own clock whether anyone watches or not, and
+  // each change wakes whoever watches.
+  type KeptDocument = {
+    collection: string;
+    text: string;
+    indexedAt?: Date;
+    doc: CollectionDocument;
+  };
+  type KeptCollection = Pick<Collection, 'id' | 'name' | 'description' | 'owner'>;
+  const collections: KeptCollection[] = structuredClone(COLLECTIONS);
+  const kept: KeptDocument[] = COLLECTION_DOCUMENTS.map(
+    ([collection, name, size, text], index) => ({
+      collection,
+      text,
+      indexedAt: hoursAgo(60 * 24),
+      doc: {
+        id: `${collection}-${index + 1}`,
+        name,
+        kind: kindOf(name),
+        size,
+        hash: '',
+        state: 'indexed',
+        added: hoursAgo(60 * 24),
+        addedBy: COLLECTIONS.find((one) => one.id === collection)?.owner.name ?? 'system',
+      },
+    }),
+  );
+  const hashed = Promise.all(kept.map(async (one) => (one.doc.hash = await sha256(one.text))));
+  let made = 0;
+  let knowledgeVersion = 0;
+  const knowledgeWake: (() => void)[] = [];
+  const knowledgeChanged = () => {
+    knowledgeVersion += 1;
+    for (const wake of knowledgeWake.splice(0)) wake();
+  };
+  // Settles at the first change after `seen`, or when the signal aborts.
+  const knowledgeChange = (seen: number, signal?: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      if (knowledgeVersion !== seen || signal?.aborted) return resolve();
+      const done = () => {
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      knowledgeWake.push(done);
+      signal?.addEventListener('abort', done, { once: true });
+    });
+  // A view now, then again after each change, until the signal aborts.
+  async function* watching<T>(view: () => Promise<T>, signal?: AbortSignal) {
+    while (!signal?.aborted) {
+      const seen = knowledgeVersion;
+      yield await view();
+      await knowledgeChange(seen, signal);
+    }
+  }
+  const owns = (one: KeptCollection) => one.owner.id === user?.id;
+  const mayCreate = () => holds('admin') || collections.some(owns);
+  const summary = (one: KeptCollection): Collection => {
+    const mine = kept.filter((doc) => doc.collection === one.id);
+    const indexed = mine.filter((doc) => doc.doc.state === 'indexed');
+    const last = Math.max(...indexed.map((doc) => doc.indexedAt?.getTime() ?? 0));
+    return {
+      ...structuredClone(one),
+      documents: indexed.length,
+      ingesting: mine.filter((doc) => !['indexed', 'failed'].includes(doc.doc.state)).length,
+      ...(indexed.length ? { lastIngest: new Date(last) } : {}),
+    };
+  };
+  const collectionList = async (): Promise<CollectionList> => {
+    await hashed;
+    return { collections: collections.map(summary), mayCreate: mayCreate() };
+  };
+  // Installed skills (WP-SK-05), as installed or since approved, disabled or uninstalled here. What
+  // one is and asks for is what its own files say; its name is its id, as in the open format.
+  type KeptSkill = Omit<(typeof SKILL_SEED)[number], 'daysAgo'> &
+    SkillManifest & {
+      id: string;
+      version: string;
+      installed: Date;
+      findings: SkillDetail['findings'];
+    };
+  const readFrom = (files: SkillFile[]) => {
+    const manifest = validateSkill(files);
+    return { ...manifest, id: manifest.name, version: manifest.version ?? '0.0.0' };
+  };
+  let installedSkills: KeptSkill[] = SKILL_SEED.map(({ daysAgo, ...one }) => ({
+    ...structuredClone(one),
+    ...readFrom(one.files),
+    installed: new Date(Date.now() - daysAgo * 86_400_000),
+    // Only a skill from outside is scanned: the others come signed, or from the organisation.
+    findings: one.source === 'third-party' ? scanSkill(one.files, validateSkill(one.files)) : [],
+  }));
+  const skillOf = async (one: KeptSkill): Promise<InstalledSkill> => {
+    const needed = one.packs.map((id) => {
+      const pack = packs.find((each) => each.id === id);
+      return { id, title: pack?.title ?? id, tier: pack?.tier ?? 1 };
+    });
+    const scripts = one.files.map((file) => file.path).filter((path) => kindOf(path) === 'py');
+    // Tier-3 packs, scripts or network access need a second approver (§7.27).
+    const risky = needed.some((pack) => pack.tier === 3) || scripts.length || one.network.length;
+    return {
+      id: one.id,
+      name: one.name,
+      description: one.description,
+      source: one.source,
+      version: one.version,
+      hash: await sha256(one.files.map((file) => `${file.path}\n${file.text}`).join('\n')),
+      status: one.status,
+      ...(one.scope ? { scope: structuredClone(one.scope) } : {}),
+      permissions: {
+        documents: one.documents,
+        tools: [...one.tools],
+        packs: needed,
+        scripts,
+        network: [...one.network],
+      },
+      approversNeeded: risky ? 2 : 1,
+      approvers: one.approvals.map((approval) => approval.name),
+      installedBy: one.installedBy,
+      installed: new Date(one.installed),
+    };
+  };
+  const skillNamed = (id: string) => {
+    const found = installedSkills.find((one) => one.id === id);
+    if (!found) throw new Error('No such skill.');
+    return found;
+  };
+  // An approval's scope with each group by name, refusing none and a group that doesn't exist.
+  const scopeNames = (scope: SkillScope): SkillScope => {
+    if (scope === 'organisation') return scope;
+    if (!scope.length) throw new Error('Choose the organisation or at least one group.');
+    return scope.map((id) => {
+      const group = groups.find((one) => one.id === id);
+      if (!group) throw new Error('No such group.');
+      return group.name;
+    });
+  };
+  const scopeKey = (scope?: SkillScope) =>
+    scope === 'organisation' ? scope : [...(scope ?? [])].sort().join('\n');
+  const collectionView = async (id: string): Promise<CollectionView | undefined> => {
+    await hashed;
+    const one = collections.find((other) => other.id === id);
+    return (
+      one && {
+        collection: summary(one),
+        documents: kept
+          .filter((doc) => doc.collection === id)
+          .map((doc) => structuredClone(doc.doc)),
+        limits: structuredClone(LIMITS),
+        mayUpload: holds('admin') || owns(one),
+      }
+    );
+  };
+  // Moves a document through ingest at this source's pace, one change at a time: sent, scanned (the
+  // EICAR test file is flagged), then read (a binary kind must start with its format's header, any
+  // other must hold some text), then indexed.
+  const ingest = async (one: KeptDocument) => {
+    const step = async (ms: number, state: IngestState, reason?: string) => {
+      await sleep(ms * pace);
+      one.doc.state = state;
+      if (reason) one.doc.reason = reason;
+      if (state === 'indexed') one.indexedAt = new Date();
+      knowledgeChanged();
+    };
+    await step(300, 'scanning');
+    if (one.text.includes(SCAN_FLAG)) return step(800, 'failed', 'The malware scan flagged it.');
+    await step(800, 'parsing');
+    const header = HEADERS[one.doc.kind];
+    const kind = one.doc.kind === 'pdf' ? 'a PDF' : `a ${one.doc.kind.toUpperCase()} file`;
+    if (header && !one.text.startsWith(header))
+      return step(1000, 'failed', `It couldn't be read as ${kind}.`);
+    if (!header && !one.text.trim()) return step(1000, 'failed', 'No text could be read from it.');
+    return step(1000, 'indexed');
+  };
 
   return {
     async currentUser() {
@@ -1729,13 +2044,11 @@ export function createFakeSource({
       leave();
       return enter(person(name, email, 'admin'));
     },
-    // The capture account's workspace: no custom models, 3 knowledge bases, 7 tools.
+    // The capture account's workspace: no custom models, 7 tools.
     async workspaceCounts() {
       return {
         models: models.length,
-        knowledge: bases.length,
         prompts: prompts.length,
-        skills: skills.length,
         tools: toolList.length,
       };
     },
@@ -1744,102 +2057,6 @@ export function createFakeSource({
     },
     async listBaseModels() {
       return BASE_MODELS;
-    },
-    async listKnowledge() {
-      return bases.map((base) => ({ ...base, files: count(base.id) }));
-    },
-    async getKnowledge(id) {
-      const base = bases.find((one) => one.id === id);
-      return base && { ...base, files: count(id) };
-    },
-    async updateKnowledge(id, change) {
-      Object.assign(bases.find((one) => one.id === id) ?? {}, change, { updated: new Date() });
-    },
-    async listContents(base, { folder, query = '', content = false, sort, direction = 'desc' }) {
-      const q = query.trim().toLowerCase();
-      const hit = (name: string, text = '') =>
-        name.toLowerCase().includes(q) || (content && text.toLowerCase().includes(q));
-      const inFolder = (item: { base: string; folder?: string; parent?: string }) =>
-        item.base === base && (item.folder ?? item.parent) === folder;
-      const order = <T extends { name: string; updated: Date }>(list: T[]) => {
-        if (!sort) return list;
-        const sign = direction === 'asc' ? 1 : -1;
-        return [...list].sort((a, b) =>
-          sort === 'name'
-            ? sign * a.name.localeCompare(b.name)
-            : sign * (a.updated.getTime() - b.updated.getTime()),
-        );
-      };
-      const shownFolders = order(folders.filter((one) => inFolder(one) && hit(one.name)));
-      const shownDocs = order(docs.filter((one) => inFolder(one) && hit(one.name, one.text)));
-      return {
-        folders: shownFolders.map(shownFolder),
-        documents: shownDocs.map(strip),
-        total: shownFolders.length + shownDocs.length,
-      };
-    },
-    async getDocumentText(id) {
-      return docs.find((doc) => doc.id === id)?.text ?? '';
-    },
-    async saveDocumentText(id, text) {
-      Object.assign(docs.find((doc) => doc.id === id) ?? {}, { text, updated: new Date() });
-    },
-    async addDocument(base, { name, text, size, folder }) {
-      const doc: StoredDocument = {
-        id: crypto.randomUUID(),
-        base,
-        name,
-        text,
-        size: size ?? new Blob([text]).size,
-        folder,
-        updated: new Date(),
-        owner: user && { name: user.name, email: user.email },
-      };
-      docs.unshift(doc);
-      return strip(doc);
-    },
-    async removeDocument(base, id) {
-      const at = docs.findIndex((doc) => doc.base === base && doc.id === id);
-      if (at >= 0) docs.splice(at, 1);
-    },
-    async createFolder(base, name, parent) {
-      const folder: StoredFolder = {
-        id: crypto.randomUUID(),
-        base,
-        name,
-        parent,
-        updated: new Date(),
-      };
-      folders.push(folder);
-      return shownFolder(folder);
-    },
-    async renameItem(base, id, name) {
-      const item = [...docs, ...folders].find((one) => one.base === base && one.id === id);
-      if (item) item.name = name;
-    },
-    async deleteFolder(base, id, { contents }) {
-      const target = folders.find((one) => one.base === base && one.id === id);
-      if (!target) return;
-      // Everything below the folder, at any depth.
-      const below = new Set([id]);
-      for (let grew = true; grew;) {
-        grew = false;
-        for (const folder of folders)
-          if (folder.parent && below.has(folder.parent) && !below.has(folder.id)) {
-            below.add(folder.id);
-            grew = true;
-          }
-      }
-      if (contents) {
-        for (let i = docs.length - 1; i >= 0; i--)
-          if (below.has(docs[i].folder ?? '')) docs.splice(i, 1);
-        for (let i = folders.length - 1; i >= 0; i--)
-          if (below.has(folders[i].id)) folders.splice(i, 1);
-      } else {
-        for (const doc of docs) if (doc.folder === id) doc.folder = target.parent;
-        for (const folder of folders) if (folder.parent === id) folder.parent = target.parent;
-        folders.splice(folders.indexOf(target), 1);
-      }
     },
     async getUserSettings() {
       return structuredClone(settings);
@@ -1946,31 +2163,6 @@ export function createFakeSource({
       const at = list.findIndex((one) => one.id === version);
       if (at >= 0) list.splice(at, 1);
     },
-    async resetKnowledge(base) {
-      for (let i = docs.length - 1; i >= 0; i--) if (docs[i].base === base) docs.splice(i, 1);
-      for (let i = folders.length - 1; i >= 0; i--)
-        if (folders[i].base === base) folders.splice(i, 1);
-    },
-    async createKnowledge(name, description) {
-      const made: KnowledgeBase = {
-        id: crypto.randomUUID(),
-        name,
-        description,
-        updated: new Date(),
-        owner: user && { name: user.name, email: user.email },
-        files: 0,
-        writable: true,
-        source: 'local',
-      };
-      bases.unshift(made);
-      return made;
-    },
-    async deleteKnowledge(id) {
-      bases.splice(
-        bases.findIndex((base) => base.id === id),
-        1,
-      );
-    },
     async listTools() {
       return toolList.map((one) => ({ ...one }));
     },
@@ -1998,38 +2190,6 @@ export function createFakeSource({
     async deleteTool(id) {
       const at = toolList.findIndex((one) => one.id === id);
       if (at >= 0) toolList.splice(at, 1);
-    },
-    async listSkills() {
-      return skills.map((one) => ({ ...one }));
-    },
-    async getSkill(id) {
-      const found = skill(id);
-      return found && { ...found };
-    },
-    async createSkill({ id, name, description, instructions }) {
-      if (skill(id)) throw new Error(`A skill with the id "${id}" already exists.`);
-      const made: Skill = {
-        id,
-        name,
-        description,
-        instructions,
-        active: true,
-        updated: new Date(),
-        owner: user && { name: user.name, email: user.email },
-        writable: true,
-      };
-      skills.unshift(made);
-      return { ...made };
-    },
-    async updateSkill(id, change) {
-      Object.assign(skill(id) ?? {}, change, { updated: new Date() });
-    },
-    async setSkillActive(id, active) {
-      Object.assign(skill(id) ?? {}, { active });
-    },
-    async deleteSkill(id) {
-      const at = skills.findIndex((one) => one.id === id);
-      if (at >= 0) skills.splice(at, 1);
     },
     async saveModel(record) {
       if ([...models, ...BASE_MODELS].some((model) => model.id === record.id)) {
@@ -2272,6 +2432,9 @@ export function createFakeSource({
     async listAccess() {
       return accounts().map(accessOf);
     },
+    async myAccessRoles() {
+      return myRoles();
+    },
     async setAccessRoles(id, roles) {
       return changeAccess(id, { roles });
     },
@@ -2327,7 +2490,7 @@ export function createFakeSource({
       return {
         groups: [],
         models: BASE_MODELS.map((one) => one.name),
-        knowledge: bases.map((one) => one.name),
+        knowledge: collections.map((one) => one.name),
         tools: toolList.map((one) => one.name),
       };
     },
@@ -2871,6 +3034,214 @@ export function createFakeSource({
       if (!found.active) throw new Error(`${found.title} is not active.`);
       workingId = id;
       return structuredClone(found);
+    },
+    listCollections: collectionList,
+    watchCollections(signal) {
+      return watching(collectionList, signal);
+    },
+    async createCollection({ name, description }) {
+      if (!mayCreate())
+        throw new Error("Only an Admin or a collection's owner can create a collection.");
+      if (!name.trim()) throw new FieldError('name', 'A collection needs a name.');
+      made += 1;
+      const one: KeptCollection = {
+        id: `collection-${made}`,
+        name: name.trim(),
+        description: description.trim(),
+        owner: { id: user?.id ?? '', name: user?.name ?? '' },
+      };
+      collections.unshift(one);
+      knowledgeChanged();
+      return summary(one);
+    },
+    async *watchCollection(id, signal) {
+      for await (const view of watching(() => collectionView(id), signal)) {
+        yield view;
+        if (!view) return;
+      }
+    },
+    async uploadDocument(id, file) {
+      await hashed;
+      const one = collections.find((other) => other.id === id);
+      if (!one) throw new Error("That collection doesn't exist.");
+      if (!holds('admin') && !owns(one))
+        throw new Error("Only the collection's owner or an Admin can add documents to it.");
+      const kind = kindOf(file.name);
+      const kinds = LIMITS.kinds.map((other) => other.toUpperCase());
+      if (!LIMITS.kinds.includes(kind))
+        throw new Error(
+          `A collection takes ${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)} files.`,
+        );
+      if (file.size > LIMITS.maxBytes)
+        throw new Error(`Files can be up to ${LIMITS.maxBytes / 1024 / 1024} MB.`);
+      const bytes = await file.arrayBuffer();
+      const hash = await sha256(bytes);
+      const same = kept.find(
+        (doc) => doc.collection === id && doc.doc.hash === hash && doc.doc.state !== 'failed',
+      );
+      if (same) return { document: structuredClone(same.doc), duplicate: true };
+      made += 1;
+      const added: KeptDocument = {
+        collection: id,
+        text: new TextDecoder().decode(bytes),
+        doc: {
+          id: `document-${made}`,
+          name: file.name,
+          kind,
+          size: file.size,
+          hash,
+          state: 'uploading',
+          added: new Date(),
+          addedBy: user?.name ?? 'system',
+        },
+      };
+      kept.unshift(added);
+      // The file store writes one entry per stored file, its content's hash as the output and
+      // never its name (docs/architecture/storage.md).
+      write(
+        'file.write',
+        {
+          file: added.doc.id,
+          size: String(file.size),
+          content_type: file.type || 'application/octet-stream',
+        },
+        { outputs: hash },
+      );
+      knowledgeChanged();
+      void ingest(added);
+      return { document: structuredClone(added.doc), duplicate: false };
+    },
+    // Built-in skills first, then the rest newest first.
+    // Whoever manages skills sees every one; anyone else, the approved ones that reach them.
+    async listInstalledSkills() {
+      const manages = holds('admin') || holds('skill-approver');
+      const mine = groups.filter((one) => one.members.includes(user?.id ?? ''));
+      const reaches = ({ status, scope }: KeptSkill) =>
+        status === 'approved' &&
+        (scope === 'organisation' || mine.some((group) => scope?.includes(group.name)));
+      const builtIn = (one: KeptSkill) => Number(one.source === 'built-in');
+      const shown = installedSkills
+        .filter((one) => manages || reaches(one))
+        .sort(
+          (a, b) =>
+            builtIn(b) - builtIn(a) ||
+            (builtIn(a) ? 0 : b.installed.getTime() - a.installed.getTime()),
+        );
+      return Promise.all(shown.map(skillOf));
+    },
+    async getInstalledSkill(id) {
+      const one = installedSkills.find((each) => each.id === id);
+      if (!one) return undefined;
+      const skill = await skillOf(one);
+      return {
+        skill,
+        instructions: one.files.find((file) => file.path === 'SKILL.md')?.text ?? '',
+        files: one.files.map(({ path, text }) => ({
+          path,
+          size: new TextEncoder().encode(text).length,
+          text,
+        })),
+        findings: structuredClone(one.findings),
+        tests: structuredClone(one.tests),
+        versions: [{ version: one.version, hash: skill.hash, installed: new Date(one.installed) }],
+        ledger: chain
+          .filter((entry) => entry.type.startsWith('skill.') && entry.refs.skill === id)
+          .map(({ seq, type, at, actor }) => ({ seq, type, at, actor })),
+        mayApprove: holds('skill-approver'),
+      };
+    },
+    // Each step takes a moment at this source's pace, and what it finds wrong ends the install there.
+    async *installSkill(chosen, signal) {
+      if (!holds('admin') && !holds('skill-approver'))
+        throw new Error('Installing a skill needs the Admin or Skill Approver role.');
+      const working = () => sleep(700 * pace, signal);
+      await working();
+      const files = await readSkill(chosen);
+      const read = readFrom(files);
+      if (installedSkills.some((one) => one.id === read.id))
+        throw new Error(`${read.name} is already installed.`);
+      yield { step: 'validate', name: read.name, version: read.version, files: files.length };
+      await working();
+      const findings = scanSkill(files, validateSkill(files));
+      yield { step: 'scan', findings: structuredClone(findings) };
+      await working();
+      const missing = read.packs.find((id) => !packs.some((pack) => pack.id === id));
+      if (missing)
+        throw new Error(`${read.name} needs the pack ${missing}, which isn't installed.`);
+      const made: KeptSkill = {
+        ...read,
+        source: 'third-party',
+        status: 'draft',
+        approvals: [],
+        installedBy: user?.name ?? 'system',
+        installed: new Date(),
+        files,
+        findings,
+        // They have yet to run, which only the server can do.
+        tests: files
+          .filter((file) => file.path.startsWith('tests/'))
+          .map((file) => ({ name: file.path })),
+      };
+      yield { step: 'permissions', permissions: (await skillOf(made)).permissions };
+      await working();
+      checkDependencies(files);
+      yield { step: 'dependencies' };
+      await working();
+      if (signal?.aborted) return;
+      installedSkills.push(made);
+      const skill = await skillOf(made);
+      const ledger = write(
+        'skill.install',
+        { skill: made.id, version: made.version },
+        { outputs: skill.hash },
+      );
+      yield { step: 'draft', skill, ledger };
+    },
+    // A second approval covers what the first did; a disabled skill starts its approvals again.
+    async approveSkill(id, scope) {
+      if (!holds('skill-approver'))
+        throw new Error('Approving a skill needs the Skill Approver role.');
+      const one = skillNamed(id);
+      if (one.status === 'approved')
+        throw new Error('Only a draft or a disabled skill waits for approval.');
+      const named = scopeNames(scope);
+      const before = one.status === 'disabled' ? [] : one.approvals;
+      if (before.some((approval) => approval.id === user?.id))
+        throw new Error('A second approver must be someone else.');
+      if (before.length && scopeKey(one.scope) !== scopeKey(named))
+        throw new Error('A second approval must cover what the first did.');
+      const { approversNeeded, hash } = await skillOf(one);
+      one.approvals = [...before, { id: user?.id ?? '', name: user?.name ?? 'system' }];
+      one.status = one.approvals.length >= approversNeeded ? 'approved' : 'draft';
+      one.scope = named;
+      const ledger = write(
+        'skill.approve',
+        {
+          skill: id,
+          version: one.version,
+          for: scope === 'organisation' ? scope : scope.join(','),
+        },
+        { outputs: hash },
+      );
+      return { skill: await skillOf(one), ledger };
+    },
+    async disableSkill(id) {
+      const one = skillNamed(id);
+      if (one.status !== 'approved') throw new Error('Only an approved skill can be disabled.');
+      one.status = 'disabled';
+      const ledger = write('skill.disable', { skill: id, version: one.version });
+      return { skill: await skillOf(one), ledger };
+    },
+    // Built-in skills come with 4CE and a pack's skills with their pack, so those stay.
+    async uninstallSkill(id) {
+      const one = skillNamed(id);
+      if (one.source === 'built-in')
+        throw new Error("A built-in skill can't be uninstalled; disable it instead.");
+      if (one.source === 'pack')
+        throw new Error("A pack's skill goes with its pack; disable it instead.");
+      installedSkills = installedSkills.filter((each) => each !== one);
+      const ledger = write('skill.uninstall', { skill: id, version: one.version });
+      return { ledger };
     },
     async getSovereignty() {
       // Nothing leaves: the monitor sampled just now, the canary was blocked half an hour ago.

@@ -1,7 +1,8 @@
 <script lang="ts">
   // The user menu (layout look §7.1, F125 to F132): the person with the active count, their
-  // status, the destinations, then Playground, Admin Panel (admins), Settings and Sign Out. It opens upward from the
-  // avatar that was pressed and uses the shared menu card (common look F12).
+  // status, the destinations, then Playground, Admin Panel (admins) or Skills (a Skill Approver who
+  // isn't an Admin), Settings and Sign Out. It opens upward from the avatar that was pressed and
+  // uses the shared menu card (common look F12).
   import { DropdownMenu } from 'bits-ui';
   import { resolve } from '$app/paths';
   import type { User } from '$lib/data';
@@ -16,6 +17,8 @@
     user: User;
     /** How many people are signed in now. */
     active: number;
+    /** They hold Skill Approver, so without the Admin Panel they still reach the Skills pages. */
+    approvesSkills?: boolean;
     /** The avatar the menu hangs from. */
     anchor?: HTMLElement;
     onsettings: () => void;
@@ -27,6 +30,7 @@
     open = $bindable(),
     user,
     active,
+    approvesSkills = false,
     anchor,
     onsettings,
     onstatus,
@@ -85,6 +89,14 @@
           {#snippet child({ props })}
             <a {...props} href={resolve('/admin')}
               ><span data-menu-lead><Icon name="user" size={14} /></span>Admin Panel</a
+            >
+          {/snippet}
+        </DropdownMenu.Item>
+      {:else if approvesSkills}
+        <DropdownMenu.Item data-menu-row>
+          {#snippet child({ props })}
+            <a {...props} href={resolve('/admin/skills')}
+              ><span data-menu-lead><Icon name="skill" size={14} /></span>Skills</a
             >
           {/snippet}
         </DropdownMenu.Item>

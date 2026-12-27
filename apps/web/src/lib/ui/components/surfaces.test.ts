@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Card from './Card.svelte';
+import Dialog from './Dialog.svelte';
 import Harness from './SurfacesHarness.test.svelte';
 import Tabs from './Tabs.svelte';
 
@@ -80,6 +81,21 @@ describe('Dialog', () => {
     await fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('tells its owner once when it closes, by its button as by Esc', async () => {
+    for (const close of [
+      () => fireEvent.click(document.querySelector('[aria-label="Close"]')!),
+      () => fireEvent.keyDown(document.activeElement!, { key: 'Escape' }),
+    ]) {
+      const onOpenChange = vi.fn();
+      const props = { open: true, title: 'Approve', closeLabel: 'Close', children: text('Body') };
+      const { getByRole, unmount } = render(Dialog, { props: { ...props, onOpenChange } });
+      await waitFor(() => getByRole('dialog', { name: 'Approve' }));
+      await close();
+      await waitFor(() => expect(onOpenChange.mock.calls).toEqual([[false]]));
+      unmount();
+    }
   });
 
   it('starts a confirmation on the dismiss and ignores Enter', async () => {

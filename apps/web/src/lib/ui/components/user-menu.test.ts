@@ -51,4 +51,20 @@ describe('user menu admin row (layout look §7.1)', () => {
     await plain.findByRole('menuitem', { name: 'Settings' });
     expect(plain.queryByRole('menuitem', { name: 'Admin Panel' })).toBeNull();
   });
+
+  it('takes a Skill Approver who is not an admin to Skills, and offers it to nobody else', async () => {
+    const plain = { ...user, role: 'user' as const };
+    const approver = render(UserMenu, { props: { ...props, user: plain, approvesSkills: true } });
+    const skills = await approver.findByRole('menuitem', { name: 'Skills' });
+    expect(skills.getAttribute('href')).toBe('/admin/skills');
+    expect(approver.queryByRole('menuitem', { name: 'Admin Panel' })).toBeNull();
+    approver.unmount();
+    // An admin has the whole Admin Panel instead.
+    for (const more of [{ user: plain }, { user, approvesSkills: true }]) {
+      const other = render(UserMenu, { props: { ...props, ...more } });
+      await other.findByRole('menuitem', { name: 'Settings' });
+      expect(other.queryByRole('menuitem', { name: 'Skills' })).toBeNull();
+      other.unmount();
+    }
+  });
 });

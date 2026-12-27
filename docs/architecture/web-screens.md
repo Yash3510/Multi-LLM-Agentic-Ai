@@ -3,7 +3,7 @@ title: Web screens
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-16
+updated: 2026-12-27
 covers:
   - apps/web/src/routes/
 tags: [4ce, architecture, frontend]
@@ -135,7 +135,7 @@ Every route in one table. Details follow, grouped by area. `[id]` segments are o
 | `/cases/[caseId]/trends`                 | Trends over a case's history       | Later     | —         | UI-26        |
 | `/packs/install`                         | Install or upgrade a pack          | Later     | —         | UI-21        |
 | `/studio/[packId]/documents` and more    | Pack Studio v2                     | Later     | —         | UI-22        |
-| `/studio/skills`                         | Skill Studio                       | Later     | —         | SK-05        |
+| `/studio/skills`                         | Skill Studio                       | Later     | —         | planned      |
 | `/admin/views`                           | Business views                     | Later     | —         | UI-19        |
 | `/admin/policies`                        | Policies                           | Later     | —         | UI-20        |
 | `/admin/connectors`                      | Data and cloud connectors          | Later     | —         | UI-24        |
@@ -521,6 +521,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
 - **Depends on:** WP-KN-01; classification (§7.5) and row-level security at M2, which have no WP id in §12.
 - **States:** empty: no collections yet; one action: New collection. loading: skeleton rows. error: failed to load. live: a collection's count changes while ingest runs. decided: n/a.
 - **Milestone:** M1. **Demo step:** —. **Tablet:** no.
+- **Built so far** ([WP-UI-09, part 2](frontend.md#wp-ui-09-part-2-the-collections-page)), on the fake source: the collections as a table at default density (name, documents with those still in ingest, last ingest as an age, owner), kept live while ingest runs; New collection for an Admin or a collection's owner, a refused name shown on its field; the empty state with its one action; skeleton rows while loading and the refusal when the list doesn't load; the shell's Knowledge destination. Each name opens its collection, and a new collection opens at once ([part 3](frontend.md#wp-ui-09-part-3-a-collections-page)). The workspace's knowledge is gone: its old addresses come here, and the model editor's Knowledge picker lists these collections ([part 5](frontend.md#wp-ui-09-part-5-the-workspace-loses-its-knowledge)). Not yet: classification (M2).
 
 ### `/knowledge/[collectionId]`: Collection and upload
 
@@ -536,6 +537,7 @@ The rulebook itself, read-only, is a tab of the pack detail (`/packs/[packId]`).
   - live: files moving through ingest, one state change at a time per card.
   - decided: indexed documents; a re-upload of the same content is recognised by its hash.
 - **Milestone:** M1; classification controls at M2. **Demo step:** —. **Tablet:** no.
+- **Built so far** ([WP-UI-09, part 3](frontend.md#wp-ui-09-part-3-a-collections-page)), on the fake source: the collection's name, description, owner, documents and last ingest; its documents as a table at default density (name, kind, size, hash prefix, ingest state with a failure's reason, added, added by), each state kept live while ingest runs; no documents yet; a collection that doesn't exist; skeleton rows while loading and the refusal when it doesn't load; Back to Knowledge. Uploads ([part 4](frontend.md#wp-ui-09-part-4-uploads-and-their-file-cards)), for the owner or an Admin: files dropped or chosen with Upload, each on its file card through ingest with its hash prefix once known, a refusal or failure with its reason, and a re-upload recognised by its hash; Upload as the empty state's one action. Not yet: classification (M2).
 
 ### `/knowledge/[collectionId]/[documentId]`: Document detail (later)
 
@@ -650,7 +652,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 ### Pack Studio v2 and Skill Studio (later)
 
 - **Pack Studio v2** (`/studio/[packId]/documents`, `/workflows`, `/templates`): mark fields on a sample document with the evidence viewer, edit workflows, and edit deliverable templates. Phase 3. Depends on WP-RD-01, WP-RT-03, WP-DL-01.
-- **Skill Studio** (`/studio/skills`): an organisation's experts write skills in the open format. Phase 3, part of WP-SK-05.
+- **Skill Studio** (`/studio/skills`): an organisation's experts write skills in the open format. Phase 3, a package of its own with permission diffs on update and usage signals, planned; R1 assigns its id.
 
 ## Skills
 
@@ -661,7 +663,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Components:**
   - `DataTable`: skill (the `skill` glyph), source (built-in, pack, organisation, third-party), version, status (draft, approved, disabled), approved for, permissions summary
   - an install flow that shows each step with its result: validate, scan, permissions, dependencies, try as draft, approve, record; anything flagged by the scan goes to the reviewer
-  - approve, disable and uninstall; two approvers where the skill asks for tier-3 packs, scripts or network access
+  - approve, disable and uninstall, on the skill's own page, so nobody decides on a skill they haven't opened; two approvers where the skill asks for tier-3 packs, scripts or network access
 - **Data:** installed skills with status, version hash and permissions; scan findings; test results; approvals.
 - **Depends on:** WP-SK-01, WP-SK-02, WP-SK-04, WP-LG-01. This page is WP-SK-05.
 - **States:**
@@ -670,6 +672,7 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
   - error: a skill refused at validation or scan, with the step and the finding; an approval refused for a missing second approver.
   - live: an install running through its steps, one step working at a time.
   - decided: approved skills, each with its ledger entry; disabled skills take effect at once.
+- **Built so far** ([WP-SK-05, part 3](frontend.md#wp-sk-05-part-3-the-skills-page)), on the fake source and read-only: the installed skills as a table at default density (the `skill` glyph and name, source, version, status with the approvals a draft still needs, whom it's approved for, what it may do in plain words); skeleton rows while loading; a refusal with its reason; the empty state under the built-in skills; Skills in the admin strip. With [part 6](frontend.md#wp-sk-05-part-6-approving-disabling-and-uninstalling-a-skill), approving, disabling and uninstalling on the skill's page. With [part 8](frontend.md#wp-sk-05-part-8-installing-a-skill-from-the-skills-page), Install a skill, from a folder or a zip, each step with its result up to the draft. The workspace's skills are gone: their old addresses come here, and the model editor's Skills picker lists the approved ones ([part 9](frontend.md#wp-sk-05-part-9-the-workspace-loses-its-skills)). Not yet: trying a draft in a run (WP-SK-03).
 - **Milestone:** M2. **Demo step:** —. **Tablet:** no.
 
 ### `/admin/skills/[skillId]`: Skill detail
@@ -680,11 +683,14 @@ Pack Studio v1 covers vocabulary, rules, calculators and tests (§7.1). Every ed
 - **Data:** the skill's files, permissions, findings, tests, versions and ledger entries.
 - **Depends on:** WP-SK-02, WP-SK-04.
 - **States:** empty: n/a. loading: skeletons. error: failed to load. live: tests running. decided: the approved version, read-only.
+- **Built so far** ([WP-SK-05, part 5](frontend.md#wp-sk-05-part-5-a-skills-page)), on the fake source and read-only: the skill's source, version, status, approvals and what it may do; what the scan found; then tabs for its instructions (as text, or the file as written), every file, its tests, versions with full hashes and ledger entries. Its text stays as typed apart from headings, lists, quotes and emphasis, so nothing in it loads, links or hides. Skeletons, no such skill, and a refusal with its reason. With [part 6](frontend.md#wp-sk-05-part-6-approving-disabling-and-uninstalling-a-skill): Approve for the organisation or chosen groups, by two people where §7.27 asks for them; Disable; Uninstall; each names its ledger entry, or says why it was refused. Not yet: tests running live.
 - **Milestone:** M2; permission diffs on update and usage signals later (Phase 3). **Demo step:** —. **Tablet:** no.
 
 ## Admin
 
 The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Views, Policies and Connectors, plus a link to `/ops`. Each item shows only to roles that may open it.
+
+**Who may open the admin pages** ([WP-SK-05, part 2](frontend.md#wp-sk-05-part-2-who-may-open-the-admin-pages); the owner's decision of 2026-12-18): an Admin opens every one; a Skill Approver opens `/admin/skills` and `/admin/skills/[skillId]` and no other; anyone else goes home. The guard runs in the browser, on the roles the data source gives: it is not a security boundary. The real backend must enforce the same rule on every call these pages make. With [part 4](frontend.md#wp-sk-05-part-4-a-skill-approvers-way-in), the user menu offers Skills to a Skill Approver who isn't an Admin, and the admin strip shows each person only the pages they may open.
 
 ### `/admin/users`: Users and roles
 
@@ -726,7 +732,7 @@ The admin area shares one sub-navigation: Users, Skills, Notices, and (later) Vi
 | WP-UI-02 | The sign-off panel's fail-closed release (M1)                                                           |
 | WP-UI-03 | Receipt, provenance, checks, revision cards, file cards for deliverables, `/runs/[runId]/audit`         |
 | WP-UI-04 | `/sovereignty` and the sovereignty view                                                                 |
-| WP-SK-05 | `/admin/skills`, `/admin/skills/[skillId]` (M2) and Skill Studio (later); no new id is proposed         |
+| WP-SK-05 | `/admin/skills` and `/admin/skills/[skillId]` (M2); Skill Studio is a Phase 3 package, planned          |
 | WP-OB-01 | `/ops`                                                                                                  |
 
 The new packages follow, in the §12 table format. Each is written in the §12 template before it starts. Where a dependency is backend work with no WP id in §12, it is named by section; those are listed for R1 in the open questions.
@@ -806,8 +812,9 @@ For R1 unless marked otherwise. This page states its assumption for each; changi
 5. **Fixture data (frontend owner).** ADR-0035 §4 says fixtures use the packs' synthetic demo data, while the neutrality check covers `apps/` (WP-F-04). This page assumes fixtures in `apps/web` stay neutral and pack-flavoured data reaches the browser only from the server.
 6. **Rail nodes (frontend owner).** The rail is labelled with the six run roles, but the default workflow (§7.11) also has deterministic, execute and release stages with no role. How those appear is settled on `/ui/motion` before the rail is built.
 7. **Backend work without a WP id in §12** that M2 screens depend on: the policy engine (§7.4), classification (§7.5), QR codes and the evidence-pack export with its verifier (§7.16), the Pack Studio service (§7.1), the Phase 2 rule types (§7.9), verification layers 2–4 (§7.14) and Deep Cache (§7.7).
-8. **Splitting WP-SK-05.** It bundles the Skills page (Phase 2) with Skill Studio, permission diffs and usage signals (Phase 3). Splitting it lets the M2 part close.
-9. **Knowledge at M1.** Assumed needed because chat answers cite documents; confirm against today's demo script.
+8. **Splitting WP-SK-05.** It bundles the Skills page (Phase 2) with Skill Studio, permission diffs and usage signals (Phase 3). Splitting it lets the M2 part close. **Decided by the owner on 2026-12-18:** split. WP-SK-05 builds `/admin/skills` and `/admin/skills/[skillId]`; Skill Studio, permission diffs and usage signals become a Phase 3 package, planned, whose id R1 assigns.
+9. **Knowledge at M1.** Assumed needed because chat answers cite documents. **Decided by the owner on 2026-12-18:** Knowledge stays in M1, and `/knowledge` replaces the workspace's knowledge. Whether today's demo script uses it is unverified: the script isn't in the repository, and the pitch demo's screens include no knowledge screen.
 10. **The pack approver's signature.** Proposed to use the sign-off panel's typed `approve`; confirm.
 11. **`/ui` in the appliance build (frontend owner).** Ship it, or strip it from production builds.
 12. **Who may read the notices.** §2.7 puts the page in the admin; this page proposes that anyone signed in can read it.
+13. **Who may approve a skill (owner).** §7.27, step 6, names an Admin or anyone holding Skill Approver. Built on the stricter reading: Skill Approver alone, so an Admin who approves first gives themselves the role, which the ledger records. Confirm, or let any Admin approve.
