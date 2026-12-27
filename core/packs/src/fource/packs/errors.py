@@ -23,3 +23,10 @@ class PackInvalid(_Listed):
     """A pack that was read but breaks the specs."""
 
     code = "pack_invalid"
+
+
+class PackVersionConflict(FourceError):
+    """An installed version offered again with other content."""
+
+    code = "pack_version_conflict"
+    status = 409
