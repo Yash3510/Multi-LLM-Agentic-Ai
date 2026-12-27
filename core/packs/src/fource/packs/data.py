@@ -1,6 +1,7 @@
-"""One strict reader for a pack's data files. A pack comes from outside, so anything a
+"""One strict reader for a pack's YAML and JSON. A pack comes from outside, so anything a
 parser would guess at, expand or fail on is refused."""
 
+import json
 import math
 import re
 from collections.abc import Hashable
@@ -28,10 +29,18 @@ _SCALARS = (
 
 
 def load_data(path: str, data: bytes) -> object:
-    """What a YAML file of a pack says. `path` names it in a refusal."""
+    """What a `.yaml`, `.yml` or `.json` file of a pack says. `path` names it in a refusal."""
     if len(data) > MAX_DATA_BYTES:
         raise _refused(path, "is larger than 1 MiB")
     try:
+        if path.endswith(".json"):
+            # surrogatepass lets raw surrogate bytes through, to be refused by name.
+            return json.loads(
+                data.decode("utf-8", "surrogatepass"),
+                object_pairs_hook=_object,
+                parse_float=_finite,
+                parse_constant=_finite,
+            )
         return yaml.load(data.decode("utf-8"), Loader=_StrictLoader)
     except RecursionError:
         raise _refused(path, _TOO_DEEP) from None
@@ -47,6 +56,15 @@ def load_data(path: str, data: bytes) -> object:
 
 def _refused(path: str, problem: str) -> PackUnreadable:
     return PackUnreadable([f"{path}: {problem}"])
+
+
+def _object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    found: dict[str, object] = {}
+    for key, value in pairs:
+        if key in found:
+            raise ValueError(f"duplicate key {key!r}")
+        found[key] = value
+    return found
 
 
 def _finite(text: str) -> float:
