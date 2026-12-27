@@ -65,5 +65,9 @@ def test_what_the_schema_cannot_say_is_a_problem(
 
 
 def test_the_longest_names_and_an_empty_code_list_pass() -> None:
-    longest = {"id": "a" * 64, "version": "1.0." + "1" * 28, "code": []}
+    longest: dict[str, object] = {"id": "a" * 64, "version": "1.0." + "1" * 28, "code": []}
     assert manifest_problems(MANIFEST | longest) == []
+
+
+def test_a_wrong_type_is_left_to_the_schema() -> None:
+    assert manifest_problems(MANIFEST | {"roles": 5}) == ["roles: 5 is not of type 'array'"]
