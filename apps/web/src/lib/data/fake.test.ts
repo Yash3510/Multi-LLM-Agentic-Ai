@@ -1751,6 +1751,25 @@ describe('fake installed skills', () => {
     expect((await install(source, folder())).steps).toHaveLength(5);
   });
 
+  it('lists anyone who manages none the approved skills that reach them', async () => {
+    const source = createFakeSource({ pace: 0 });
+    await approver(source);
+    const group = await source.createGroup({
+      name: 'Analysts',
+      description: '',
+      share: 'members',
+      permissions: {},
+    });
+    await source.approveSkill('weekly-summary', [group.id]);
+    const listed = async () => (await source.listInstalledSkills()).map((one) => one.id);
+    expect(await listed()).toHaveLength(4);
+    const ravi = await source.signUp('Ravi', 'ravi@example.test', 'demo-only-1');
+    // Not the draft, nor the one approved for a group Ravi isn't in.
+    expect(await listed()).toEqual(['cite-sources', 'summarise-document']);
+    await source.setGroupMember(group.id, ravi.id, true);
+    expect(await listed()).toEqual(['cite-sources', 'summarise-document', 'weekly-summary']);
+  });
+
   it('keeps nothing of an install left before its last step', async () => {
     const source = createFakeSource({ pace: 0 });
     const leaving = new AbortController();
