@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and checks its manifest for what the specs can't say. The rule packs and other data files aren't checked against one another yet, and nothing installs a pack.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, and namespaces its ids. Nothing installs a pack yet.
 
 ## Public interface
 
@@ -24,8 +24,9 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `PackFile` | `path` inside the pack with `/`, `data` (its bytes) and `sha256` |
 | `Caps` | The most a folder may hold; the defaults are under [Reading a pack folder](#reading-a-pack-folder) |
 | `pack_sha256(manifest, files)` | [The pack hash](#the-pack-hash) |
-| `load_pack(root, caps)` | A folder read and [checked against the specs](#checking-a-pack), as a `LoadedPack` |
-| `LoadedPack` | `manifest`, `rule_packs` (as parsed, in path order), `files` and `sha256` |
+| `load_pack(root, caps)` | A folder read and [checked](#checking-a-pack), as a `LoadedPack` |
+| `LoadedPack` | `manifest`, `rule_packs` (as parsed, in path order), `files`, `sha256`, and `subjects` and `roles` with [namespaced ids](#namespacing) |
+| `qualified(pack_id, local_id)` | [A namespaced id](#namespacing) |
 | `manifest_problems(manifest)` | What is wrong with what a `pack.yaml` says, by the schema and [by what it can't say](#what-the-schema-cant-say), each as `<where>: <problem>` |
 | `Version` | A version's three numbers, ordered; `Version.parse(text)` reads one |
 | `parse_range(text)`, `Range` | [A version range](#versions-and-ranges); `Range.accepts(version)` says whether a version is inside it |
@@ -78,14 +79,15 @@ Of `contents`, reading needs only that it maps each kind to text; the rest is [c
 
 ## Checking a pack
 
-`load_pack` reads a folder as above, then checks it against the two published schemas:
+`load_pack` reads a folder as above, then checks it:
 
 - what `pack.yaml` says against the pack schema, and then for [what the schema can't say](#what-the-schema-cant-say);
-- each `.yaml`, `.yml` and `.json` file under `rules/` against the rule pack schema. Only a folder named `rules/` is searched so far: rule packs in another folder that `contents` names for the rules aren't checked yet.
+- the rule packs against the rule pack schema, and then [across files](#across-files). The rule packs are the `.yaml`, `.yml` and `.json` files in the folder `contents` names for the rules. Another file there, such as a `README.md`, is stored and not checked;
+- every other `.yaml`, `.yml` and `.json` file by reading it, as [above](#reading-data-files). The other folders have no schema yet.
 
 jsonschema skips a `format` unless it is given a check, so the loader brings its own for `date-time`: a date, `T` and a time, in ISO 8601. It asks for neither seconds nor an offset, so it is looser than the RFC 3339 date-time that the format name stands for in JSON Schema: a stricter validator of the published schema may refuse a time that 4CE takes, such as `2026-10-12T10:00`. In a `pattern`, `$` is the end of the text, as JSON Schema reads it; Python's own would also match before a last line break.
 
-Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in one `PackInvalid`; only the checks under [What the schema can't say](#what-the-schema-cant-say) wait for a manifest that passes its schema, so that they never meet a wrong type. `<where>` is the keys and positions down to the value, joined by `/`, or `manifest` or `rule pack` for the whole document. A rule is one of six shapes, so its problems are those of the shape its `type` names; a rule whose `type` is missing or names none of them is reported as a whole, at the rule. A rule pack that can't be parsed is `PackUnreadable`, like any data file, and stops the check there.
+Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in one `PackInvalid`. The one exception is that a check beyond a schema waits for its document to pass the schema, so that it never meets a wrong type: the manifest's checks, and those against the manifest's `id` and `kind`, wait for the manifest, and a rule pack's wait for that rule pack. `<where>` is the keys and positions down to the value, joined by `/`, or `manifest` or `rule pack` for the whole document. A rule is one of six shapes, so its problems are those of the shape its `type` names; a rule whose `type` is missing or names none of them is reported as a whole, at the rule. A data file that can't be parsed, a rule pack or not, is `PackUnreadable` and stops the check there.
 
 ### What the schema can't say
 
@@ -99,6 +101,20 @@ Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in
 - No two kinds in `contents` name the same folder.
 
 The [repo check](repository.md#checks) reads each `packs/<kind>/<id>/pack.yaml` with `load_data` and `manifest_problems`, so what a manifest says passes it only if the loader takes it, and holds `id` and `kind` to the folder's names. It reads no other file of the pack as data and doesn't apply the loader's rules for the folder and its files.
+
+### Across files
+
+`load_pack` also checks what no schema sees:
+
+- A folder at `packs/<kind>/<id>` is named by the manifest's `id` and `kind`, as the repo check asks. A folder anywhere else may have any name.
+- Each rule pack's `pack` is `<this pack's id>/<rule pack id>`, so it can't write into another pack's namespace, and its file is `<rule pack id>.yaml`, `.yml` or `.json`. A rule pack id is used once.
+- Inside a rule pack, no parameter id and no rule id is used twice; each rule's `parameter`, and each test's `readings` keys, are declared parameters; a `date` rule's `reference` is `run_date` or a parameter; each test's `expect` keys are rule ids; and `effective_from` is a date in the calendar.
+
+A rule pack needn't have `approved_by` to load: activation will ask for it.
+
+## Namespacing
+
+Outside its pack every id is `<pack id>/<local id>`: subjects and roles such as `example-sector/record`, and rule packs, which already write it that way. So two packs may both declare `record` and `preparer` without meeting. The ids are computed from the manifest; nothing stores a list of them. A pack id isn't tied to its author yet ([Known limits](#known-limits-of-the-design)).
 
 ## Versions and ranges
 
@@ -115,7 +131,7 @@ The repository is LF everywhere (`.gitattributes`), so a checkout on Windows has
 
 ## Not built yet
 
-- WP-PK-02: what the schemas can't check in the rule packs and the other data files; namespacing; the tables, install, the registry, activation and retirement.
+- WP-PK-02: the tables, install, the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design

@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and checks its manifest for what the specs can't say; the rest of the validator, namespacing and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, and namespaces its ids; install and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -17,8 +17,9 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `Caps` | The most a folder may hold, with the defaults |
 | `pack_sha256(manifest, files)` | [The pack hash](../../docs/architecture/packs.md#the-pack-hash), which signatures don't change |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |
-| `load_pack(root, caps)` | A folder read and [checked against the specs](../../docs/architecture/packs.md#checking-a-pack) |
-| `LoadedPack` | What `load_pack` gives: `manifest`, `rule_packs`, `files` and `sha256` |
+| `load_pack(root, caps)` | A folder read and [checked](../../docs/architecture/packs.md#checking-a-pack) |
+| `LoadedPack` | What `load_pack` gives: `manifest`, `rule_packs`, `files`, `sha256`, and `subjects` and `roles` with namespaced ids |
+| `qualified(pack_id, local_id)` | [A namespaced id](../../docs/architecture/packs.md#namespacing), `<pack id>/<local id>` |
 | `manifest_problems(manifest)` | What is wrong with what a `pack.yaml` says, by the schema and [by what it can't say](../../docs/architecture/packs.md#what-the-schema-cant-say); the repo check uses it too |
 | `Version` | A version's three numbers, ordered; `Version.parse(text)` reads one |
 | `parse_range(text)`, `Range` | [A version range](../../docs/architecture/packs.md#versions-and-ranges) such as `>=0.2 <1.0`; `Range.accepts(version)` |
