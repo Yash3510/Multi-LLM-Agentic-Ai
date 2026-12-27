@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely and computes the pack's hash; the rest of the loader, the validator, namespacing and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash and checks a pack against the specs; the rest of the validator, namespacing and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -17,12 +17,17 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `Caps` | The most a folder may hold, with the defaults |
 | `pack_sha256(manifest, files)` | [The pack hash](../../docs/architecture/packs.md#the-pack-hash), which signatures don't change |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |
+| `load_pack(root, caps)` | A folder read and [checked against the specs](../../docs/architecture/packs.md#checking-a-pack) |
+| `LoadedPack` | What `load_pack` gives: `manifest`, `rule_packs`, `files` and `sha256` |
+| `manifest_problems(manifest)` | What is wrong with what a `pack.yaml` says |
+| `FORMATS` | The `date-time` check for the schemas |
+| `PackInvalid` | A pack that breaks the specs (`pack_invalid`), with each problem in `problems` |
 
 ```python
-from jsonschema import Draft202012Validator
-from fource.packs import schema
+from pathlib import Path
+from fource.packs import load_pack
 
-Draft202012Validator(schema("rule-pack")).validate(rule_pack)
+pack = load_pack(Path("path/to/a-pack"))
 ```
 
 ## The specs (draft 1)
