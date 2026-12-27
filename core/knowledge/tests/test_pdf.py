@@ -26,6 +26,7 @@ from fource.knowledge import (
     pdf_backends,
     run_child,
 )
+from fource.knowledge.parsers.pdf_pdfium import read_pdf
 
 pytestmark = pytest.mark.anyio
 
@@ -81,6 +82,13 @@ async def test_a_turned_page_is_boxed_as_it_is_shown(tmp_path: Path) -> None:
 async def test_more_pages_than_the_cap_is_page_limit(tmp_path: Path) -> None:
     outcome = await read(tmp_path, [None] * 5)
     assert isinstance(outcome, Failed) and outcome.code == ReasonCode.PAGE_LIMIT
+
+
+def test_no_page_is_read_past_one_over_the_cap(tmp_path: Path) -> None:
+    # What bounds a file of very many pages: the parent only counts what it is sent.
+    path = tmp_path / "notes.pdf"
+    make_pdf(path, [None] * 5)
+    assert [page.number for page in read_pdf(path, 2)] == [1, 2, 3]
 
 
 async def test_bytes_that_are_not_a_pdf_are_unreadable(tmp_path: Path) -> None:
