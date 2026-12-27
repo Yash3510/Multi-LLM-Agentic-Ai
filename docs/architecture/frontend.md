@@ -2306,6 +2306,8 @@ The stand-in data checks the gate's role only when an authority rule asks for a 
 
 Archiving, deleting, exporting and importing chats stay on stand-in data until they come up here.
 
+**The web's part before the first real answer shows** (R3): an answer must load nothing from another host. Its markdown can hold an image today, and showing one tells that host who is reading ([found on the skill page's branch](../log/2026/12/2026-12-26-wp-wp-sk-05-skill-page.md#known-limits-and-follow-ups)).
+
 **The web's part, once these exist** (R3): `serverRuns()` in `server.ts`, and a call that starts a chat; the home page's Send; showing a refused question, Stop or decision, which no screen handles yet; starting the text again at a `replan`; Try again keeping the stopped answer; the sign-off panel showing Approve only to someone with the gate's role; and `/ws` in the dev server's proxy, sent on with the server's own `Origin`.
 
 ### People and groups, next

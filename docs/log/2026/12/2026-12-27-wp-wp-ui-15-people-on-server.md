@@ -71,12 +71,13 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 
 ## Known limits and follow-ups
 
-- **This branch carries the project lead's unmerged work** (accounts, base models, uploads and the web branches on them), so it merges after them.
+- **This branch carries the project lead's unmerged work:** 44 branches (accounts, the model gateway, collections and uploads, and the web branches on them). It merges after them, or brings them all in with it, if he agrees. No server code differs from his. It merges into `4ce-core` (`5c7b6c59`) with no conflict, and with his newest ingest branch (`wp/WP-KN-01-pdf`, `799c58f2`) only the log's index conflicts, by a row each.
 - **Groups are still stand-in:** a skill approved for a group isn't offered to its real members, and a group's list of people is real while the group is not.
 - **Stand-in screens still name the stand-in person:** a skill anyone approves reads "Approved by Asha Rao", so "someone else must approve" can't be tried with two real people.
 - **A person's Chats and Preview Access** show stand-in answers.
 - **A session that ends** while a stand-in screen is open: its next action says a role is needed, until the page changes and the app asks the session again.
 - **The console warns** "Loading /api/auth/session using `window.fetch`" when Skills, Approvals or Pack Studio load in a dev build, because the stand-in data's calls take no `fetch`. It goes when those screens move to the server.
 - **On stand-in data anyone may release an ordinary run:** only a higher role is checked. It was so before this branch, and the server must check it.
+- **Before the first real answer shows,** an answer's markdown must stop loading images from another host. It is on the web's part of [the list](../../../architecture/frontend.md#to-settle).
 - **Found, not changed here:** the ledger page is 94 px wider than a tablet, and a CSV import that ends in an empty line counts it as a bad row.
 - The [open questions on the routes](../../../architecture/frontend.md#to-settle), who may ask first among them, are for R1 and the owner.
