@@ -195,10 +195,11 @@ async def test_the_view_says_who_may_upload(settings: Settings, client: httpx.As
         view = (await client.get(f"{COLLECTIONS}/{made['id']}")).json()
         may_upload[name] = view.pop("may_upload")
         cap = settings.knowledge_max_file_mb * 1024 * 1024
+        kinds = [".txt", ".md", ".csv", ".pdf", ".docx", ".xlsx", ".pptx"]
         assert view == {
             "collection": made,
             "documents": [],
-            "limits": {"kinds": [".txt", ".md", ".csv", ".pdf"], "max_bytes": cap},
+            "limits": {"kinds": kinds, "max_bytes": cap},
         }
     assert may_upload == {"ada": True, "zoe": True, "cy": False}
 
