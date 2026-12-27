@@ -42,7 +42,7 @@ def load_data(path: str, data: bytes) -> object:
         if path.endswith(".json"):
             # surrogatepass lets raw surrogate bytes through, to be refused by name.
             result = json.loads(
-                data.decode("utf-8", "surrogatepass"),
+                data.decode("utf-8-sig", "surrogatepass"),  # -sig: YAML skips a BOM too
                 object_pairs_hook=_object,
                 parse_float=_finite,
                 parse_constant=_finite,

@@ -26,6 +26,8 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 
 A pack comes from outside, so its reader refuses what a parser would guess at, expand or fail on. What it gives back holds only text, whole numbers, floats, booleans, nulls, lists and mappings keyed by text.
 
+A byte order mark at the start of a file is ignored in both formats.
+
 **In both formats** a file is refused when it:
 
 - is over 1 MiB, or isn't UTF-8
