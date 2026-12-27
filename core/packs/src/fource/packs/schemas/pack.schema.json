@@ -58,7 +58,7 @@
           "id": { "$ref": "#/$defs/local_id" },
           "label": { "$ref": "#/$defs/label" },
           "core_role": {
-            "description": "The core role this pack role maps to. The list of core roles is set by ADR-0017.",
+            "description": "The core role this pack role maps to: a value of fource.identity.Role (master plan §7.3).",
             "type": "string",
             "minLength": 1
           }
