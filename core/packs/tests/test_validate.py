@@ -64,3 +64,13 @@ def test_a_name_ending_in_a_line_break_is_refused(tmp_path: Path) -> None:
     assert problems(root) == (
         r"pack.yaml: id: 'example-sector\n' does not match '^[a-z0-9]+(-[a-z0-9]+)*$'",
     )
+
+
+def test_a_rule_pack_is_checked_whatever_its_ending(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    for name in ("other.json", "other.yml"):
+        (root / "rules" / name).write_text("[]\n", encoding="utf-8")
+    assert problems(root) == (
+        "rules/other.json: rule pack: [] is not of type 'object'",
+        "rules/other.yml: rule pack: [] is not of type 'object'",
+    )
