@@ -164,7 +164,7 @@ There is no OCR, no PyMuPDF program, and no retry or removal. Chunking, embeddin
 
 ## Decisions
 
-[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; accepted), [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and their licences; proposed) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
+[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; accepted), [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and their licences; proposed), [ADR-0050](../adr/0050-licences-inside-lxml-and-pillow.md) (the licences inside the Office readers' wheels; accepted) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
 
 ## Acceptance
 

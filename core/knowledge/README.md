@@ -29,7 +29,7 @@ Collections of documents and what reading them leaves behind (master plan §7.5,
 
 ## Notices
 
-`stubs/pypdfium2.pyi` types the little of pypdfium2 that is called; `NOTICE` holds the credits its licences ask for ([ADR-0024](../../docs/adr/0024-pdf-readers.md)).
+`stubs/pypdfium2.pyi` types the little of pypdfium2 that is called; `NOTICE` holds the credits asked for by the licences inside pypdfium2 ([ADR-0024](../../docs/adr/0024-pdf-readers.md)), lxml and Pillow ([ADR-0050](../../docs/adr/0050-licences-inside-lxml-and-pillow.md)).
 
 ## Tests
 
