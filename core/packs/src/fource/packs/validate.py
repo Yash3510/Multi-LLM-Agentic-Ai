@@ -88,5 +88,21 @@ def _validator(name: str) -> Validator:
 def _schema_problems(name: str, document: Any, top: str) -> list[str]:
     return [
         f"{'/'.join(map(str, error.absolute_path)) or top}: {error.message}"
-        for error in _validator(name).iter_errors(document)
+        for found in _validator(name).iter_errors(document)
+        for error in _of_the_named_type(found)
     ]
+
+
+def _of_the_named_type(error: ValidationError) -> list[ValidationError]:
+    """For a rule, `oneOf` says only that it matches none of the types, with the whole rule
+    printed out. Where one of them accepts the `type` the rule gives, that one's problems are
+    the ones to report. Any other error is reported as it is."""
+    inside = error.context or []
+    others = {
+        e.relative_schema_path[0]
+        for e in inside
+        if list(e.relative_path) == ["type"] and e.validator in ("const", "enum")
+    }
+    named = [e for e in inside if e.relative_schema_path[0] not in others]
+    one_type = bool(others) and len({e.relative_schema_path[0] for e in named}) == 1
+    return named if one_type else [error]

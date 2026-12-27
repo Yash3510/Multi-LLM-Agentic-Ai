@@ -90,3 +90,11 @@ def test_a_rule_of_no_known_type_is_reported_as_a_whole(tmp_path: Path) -> None:
     change(root / "rules" / "example-rules.yaml", "type: band", "type: guess")
     (problem,) = problems(root)
     assert problem.startswith("rules/example-rules.yaml: rules/0: {'id': 'R1'")
+
+
+def test_a_label_with_a_type_key_is_not_taken_for_a_rule(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "pack.yaml", "label: Record", "label: { type: 5 }")
+    assert problems(root) == (
+        "pack.yaml: subjects/0/label: {'type': 5} is not valid under any of the given schemas",
+    )
