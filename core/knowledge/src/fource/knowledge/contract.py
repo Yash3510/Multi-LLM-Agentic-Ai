@@ -43,6 +43,12 @@ class Page(_Strict):
     textless: bool  # nothing readable on the page: a picture of it has to be read instead
     image: _FileName | None  # that picture, when rendering
 
+    @field_validator("number", mode="before")
+    @classmethod
+    def _whole(cls, number: object) -> object:
+        # To the schema 1.0 is an integer too, and a reader written to it may send that.
+        return int(number) if isinstance(number, float) and number.is_integer() else number
+
     @field_validator("image")
     @classmethod
     def _only_when_rendering(cls, image: str | None, info: ValidationInfo) -> str | None:
