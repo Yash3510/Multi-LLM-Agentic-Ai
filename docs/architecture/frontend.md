@@ -3,7 +3,7 @@ title: Frontend
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-26
+updated: 2026-12-27
 covers:
   - apps/web/
 tags: [4ce, architecture, frontend]
@@ -1781,6 +1781,36 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** the install dialog (part 8); updating an installed skill, which comes with permission diffs in the Phase 3 package; running a skill's tests, installing its packages and everything else only the server can do.
 
 **Depends on:** part 6. **Reviewer:** R3. **Size:** one branch, about 1,250 changed lines, over half of them tests, docs and log.
+
+### WP-SK-05, part 8: installing a skill from the Skills page
+
+**Built** on `wp/WP-SK-05-install`, with no pull request ([log](../log/2026/12/2026-12-27-wp-wp-sk-05-install.md)), stacked on [part 7](#wp-sk-05-part-7-installing-a-skill-on-the-fake).
+
+**Goal:** an Admin or a Skill Approver installs a skill from its folder or a zip of it and sees each step's result as it comes (§7.27, steps 1 to 5; web-screens.md, `/admin/skills`).
+
+**Interface:**
+
+- **Install a skill** on the Skills page opens a dialog with **Choose a folder** and **Choose a zip**. Choosing starts at once.
+- The steps show in order, one at work at a time: Validate (name, version and how many files), Scan (how many findings its approver should weigh), Permissions (what it may do, in words), Dependencies, then Draft, which names its ledger entry and opens the skill's page. The findings themselves are on that page.
+- A refusal shows at its step, with why and "Nothing was installed."; another choice starts again, the same folder included.
+- A press outside doesn't close the dialog while it works. Closing it before the last step stops the install, and nothing is kept.
+- The table reads itself again once the draft is in and stays in place while it does.
+- `Dialog` tells its owner whenever it closes, by its own close button too. Before, only Esc and a press outside did, so on a skill's page Approve did nothing after its dialog had been closed by the button.
+
+**Acceptance tests:**
+
+- Vitest: `install.test.ts`, four: each step with its result, the draft's entry and the skill in the table; a refusal at its step, then the same folder put right; a zip through its own button; and an install left before its last step. `surfaces.test.ts`, one more: a dialog tells its owner once when it closes, by its button as by Esc.
+- Playwright (`e2e/skills.spec.ts`, desktop and tablet): a folder with no `SKILL.md` is refused at Validate; with one it goes step by step to a draft that's in the table.
+
+**Ledger:** `skill.install`, from part 7. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/admin/skills/` (`InstallDialog.svelte`, `+page.svelte`, `install.test.ts`), `apps/web/src/lib/ui/components/` (`Dialog.svelte`, `surfaces.test.ts`), `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, web-screens.md, the web data contract, the design system and a work-log entry.
+
+**Out of scope:** updating an installed skill (the Phase 3 package); trying a draft in a run (WP-SK-03); the real installer (WP-SK-02).
+
+**Depends on:** part 7. **Reviewer:** R3. **Size:** one branch, about 550 changed lines, over half of them tests, docs and log.
 
 ## When `apps/web` lands on `4ce-core`
 

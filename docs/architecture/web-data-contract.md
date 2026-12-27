@@ -3,7 +3,7 @@ title: Web data contract
 type: architecture
 status: planned
 owner: R3
-updated: 2026-12-26
+updated: 2026-12-27
 covers:
   - apps/web/src/lib/data/
 tags: [4ce, architecture, frontend]
@@ -138,7 +138,7 @@ What the Skills pages read ([WP-SK-05](frontend.md#wp-sk-05-part-1-installed-ski
 | --- | --- | --- |
 | `listInstalledSkills()` | each `InstalledSkill` (name, description, source: built-in, pack, organisation or third-party; version, the SHA-256 of its files, status: draft, approved or disabled; whom it's approved for, the organisation or groups by name; its `SkillPermissions`: whether it reads the documents its user can open, the tools it calls, the packs it needs with their risk tier, its scripts and the hosts it may reach; how many approvers it needs and who has approved it; who installed it and when), built-in first, then the rest newest first | the Skills page (`/admin/skills`) |
 | `getInstalledSkill(id)` | a `SkillDetail`: the `InstalledSkill`, its `SKILL.md` as installed (untrusted, shown only once sanitised), its files with their sizes and their text (as untrusted), the scan's findings (a flag for the approver to weigh, a note for information), its tests, each with its result once it has run, its versions with hashes, its ledger entries, and whether the signed-in person may approve it (Skill Approver); or `undefined` | the skill's page (`/admin/skills/[skillId]`) |
-| `installSkill(files, signal?)` | each `SkillInstallStep` as it ends, from a chosen folder's files or one zip: `validate` (name, version and how many files), `scan` (the findings), `permissions`, `dependencies`, then `draft` (the `InstalledSkill` and the `skill.install` entry). An error is the reason the step under way was refused; nothing is kept then, nor when `signal` aborts before the last step. For an Admin or a Skill Approver | the Skills page, Install a skill (part 8) |
+| `installSkill(files, signal?)` | each `SkillInstallStep` as it ends, from a chosen folder's files or one zip: `validate` (name, version and how many files), `scan` (the findings), `permissions`, `dependencies`, then `draft` (the `InstalledSkill` and the `skill.install` entry). An error is the reason the step under way was refused; nothing is kept then, nor when `signal` aborts before the last step. For an Admin or a Skill Approver | the Skills page, Install a skill |
 | `approveSkill(id, scope)` | the `InstalledSkill` and the `skill.approve` entry, once a Skill Approver approves a draft or disabled skill for the organisation or chosen groups (by id). A skill that needs a tier-3 pack, runs scripts or reaches the network needs two approvers: after the first it waits, and the second must be someone else and cover what the first did. A disabled skill starts its approvals again. Refused without Skill Approver, for an approved skill, with no group chosen, or for a group that doesn't exist | the skill's page, Approve |
 | `disableSkill(id)` | the `InstalledSkill`, disabled at once, and the `skill.disable` entry; a skill that isn't approved is refused | the skill's page, Disable |
 | `uninstallSkill(id)` | the `skill.uninstall` entry, the skill gone; a built-in skill or a pack's is refused, saying to disable it instead | the skill's page, Uninstall |
