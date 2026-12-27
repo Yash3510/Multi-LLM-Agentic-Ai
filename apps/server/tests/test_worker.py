@@ -5,6 +5,7 @@ import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import (
@@ -15,8 +16,10 @@ from cryptography.hazmat.primitives.serialization import (
 
 from fource.common import Settings
 from fource.db import Database
+from fource.identity import Role, create_user
 from fource.jobs import Worker
 from fource.server import cli
+from fource.server.main import create_app
 from fource.server.migrate import upgrade
 from fource.server.worker import run_worker, stop_handler
 from fource.storage import open_storage
@@ -86,11 +89,12 @@ def test_the_worker_on_a_database_that_is_not_set_up_says_so(
     assert "just migrate" in capsys.readouterr().out
 
 
-def test_the_worker_on_a_database_migrated_only_to_slice_3_says_so(
-    env: Path, capsys: pytest.CaptureFixture[str]
+# Erasing files needs stored_files (migration 0006), and reading documents needs documents (0011).
+@pytest.mark.parametrize("revision", ["0005", "0010"])
+def test_the_worker_on_a_database_without_a_table_it_needs_says_so(
+    env: Path, capsys: pytest.CaptureFixture[str], revision: str
 ) -> None:
-    # Before migration 0006 there is no stored_files table, which erasing files needs.
-    upgrade(f"sqlite+aiosqlite:///{env.as_posix()}", "0005")
+    upgrade(f"sqlite+aiosqlite:///{env.as_posix()}", revision)
     assert cli.main(["worker", "--once"]) == 1
     assert "just migrate" in capsys.readouterr().out
 
@@ -140,6 +144,30 @@ def test_the_worker_on_a_database_migrated_only_to_slice_2_says_so(
     capsys.readouterr()
     assert cli.main(["worker", "--once"]) == 1
     assert "just migrate" in capsys.readouterr().out
+
+
+async def test_the_worker_reads_an_uploaded_document(settings: Settings) -> None:
+    app = create_app(settings)
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    login = {"email": "ada@example.com", "password": "correct horse battery"}
+    async with database.org_session(org_id) as session:
+        await create_user(session, roles=[Role.VIEWER], **login)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        await client.post("/api/auth/signin", json=login)
+        csrf = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+        made = await client.post("/api/collections", json={"name": "Handbooks"}, headers=csrf)
+        collection = f"/api/collections/{made.json()['id']}"
+        path = f"{collection}/documents?name=notes.txt"
+        sent = await client.post(path, content=b"Restarted at 04:25.\n", headers=csrf)
+        assert sent.status_code == 201
+
+        assert await run_worker(settings, once=True) == 0
+        [document] = (await client.get(collection)).json()["documents"]
+    await database.dispose()
+    assert (document["state"], document["scan"]) == ("parsed", "not_scanned")
 
 
 async def test_the_first_signal_lets_the_job_finish_and_the_second_stops_at_once(
