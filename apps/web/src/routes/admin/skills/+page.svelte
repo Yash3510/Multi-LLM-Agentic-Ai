@@ -1,24 +1,43 @@
 <script lang="ts">
   // The installed skills (web-screens.md, /admin/skills; WP-SK-05): where each came from, its
-  // version, whether it's approved and for whom, and what it may do. An Admin or a Skill Approver
-  // opens it; the backend decides who may change anything.
+  // version, whether it's approved and for whom, and what it may do; and installing one more
+  // (part 8). An Admin or a Skill Approver opens it; the backend decides who may change anything.
+  import { data as source } from '$lib/data';
+  import Button from '$lib/ui/components/Button.svelte';
   import EmptyState from '$lib/ui/components/EmptyState.svelte';
   import Link from '$lib/ui/components/Link.svelte';
   import Skeleton from '$lib/ui/components/Skeleton.svelte';
   import Icon from '$lib/ui/icons/Icon.svelte';
   import type { PageProps } from './$types';
+  import InstallDialog from './InstallDialog.svelte';
   import { approvedFor, mayDo, SOURCES, statusOf } from './words';
 
   let { data }: PageProps = $props();
+
+  let installing = $state(false);
+  // The list as loaded, then as read again after an install: read first, so the table stays put.
+  let skills = $derived(data.skills);
+  const reread = () =>
+    source.listInstalledSkills().then(
+      (list) => (skills = Promise.resolve(list)),
+      () => {},
+    );
 </script>
 
 <div class="skills">
-  <h1 class="text-title font-medium">Skills</h1>
-  <p class="intro">
-    The skills installed for the organisation: where each came from, whether it's approved and for
-    whom, and what it may do.
-  </p>
-  {#await data.skills}
+  <header>
+    <div>
+      <h1 class="text-title font-medium">Skills</h1>
+      <p class="intro">
+        The skills installed for the organisation: where each came from, whether it's approved and
+        for whom, and what it may do.
+      </p>
+    </div>
+    <Button variant="primary" size="small" onclick={() => (installing = true)}
+      >Install a skill</Button
+    >
+  </header>
+  {#await skills}
     <div class="loading" aria-busy="true">
       <span class="sr-only">Loading the skills…</span>
       {#each { length: 4 }, index (index)}
@@ -69,6 +88,9 @@
     <p class="refused" role="alert">{error instanceof Error ? error.message : String(error)}</p>
   {/await}
 </div>
+{#if installing}
+  <InstallDialog oninstalled={reread} onclose={() => (installing = false)} />
+{/if}
 
 <style>
   .skills {
@@ -81,12 +103,25 @@
     padding: var(--spacing-6) var(--spacing-4) var(--spacing-12);
   }
 
+  /* The button drops under the words where there's no room beside them. */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--spacing-3) var(--spacing-6);
+  }
+
+  header div {
+    flex: 1 1 320px;
+  }
+
   h1,
   .intro {
     margin: 0;
   }
 
   .intro {
+    margin-block-start: var(--spacing-1);
     color: var(--color-ink-3);
   }
 
@@ -129,8 +164,10 @@
     font-size: var(--text-small);
   }
 
-  /* What a skill may do can name several hosts: it wraps rather than widen the table. */
+  /* What a skill may do can name several hosts: it wraps rather than widen the table, in a column
+     wide enough that no row grows tall on a narrow page. */
   .wraps {
+    min-inline-size: 280px;
     white-space: normal;
   }
 
