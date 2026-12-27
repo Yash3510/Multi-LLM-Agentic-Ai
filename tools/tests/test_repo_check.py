@@ -183,17 +183,19 @@ locales: [en-IN]
 
 
 def test_every_pack_manifest_validates() -> None:
-    good = {"packs/sector/example-sector/pack.yaml": MANIFEST}
+    good = {"packs/sector/example-sector/pack.yaml": MANIFEST.encode()}
     assert repo_check.check_packs(good) == []
     bad = {
-        "packs/sector/example-sector/pack.yaml": MANIFEST.replace("risk_tier: 3", "risk_tier: 9")
+        "packs/sector/example-sector/pack.yaml": MANIFEST.replace(
+            "risk_tier: 3", "risk_tier: 9"
+        ).encode()
     }
     problems = repo_check.check_packs(bad)
     assert problems and problems[0].startswith("packs/sector/example-sector/pack.yaml:")
 
 
 def test_a_pack_lives_under_its_own_id_and_kind() -> None:
-    misplaced = {"packs/cross/other-name/pack.yaml": MANIFEST}
+    misplaced = {"packs/cross/other-name/pack.yaml": MANIFEST.encode()}
     problems = repo_check.check_packs(misplaced)
     assert any("other-name" in p for p in problems)
     assert any("cross" in p for p in problems)
@@ -241,10 +243,11 @@ def test_database_migrations_keep_their_numbered_names() -> None:
 
 def test_pack_signature_times_must_be_real_timestamps() -> None:
     signed = MANIFEST + 'signatures:\n  author: { key: "k", signed_at: "last tuesday" }\n'
-    problems = repo_check.check_packs({"packs/sector/example-sector/pack.yaml": signed})
+    path = "packs/sector/example-sector/pack.yaml"
+    problems = repo_check.check_packs({path: signed.encode()})
     assert problems and "signed_at" in problems[0]
     valid = MANIFEST + 'signatures:\n  author: { key: "k", signed_at: "2026-10-12T10:00:00Z" }\n'
-    assert repo_check.check_packs({"packs/sector/example-sector/pack.yaml": valid}) == []
+    assert repo_check.check_packs({path: valid.encode()}) == []
 
 
 def test_an_unquoted_time_is_text_as_the_pack_loader_reads_it() -> None:

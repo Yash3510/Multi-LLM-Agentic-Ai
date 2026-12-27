@@ -12,10 +12,7 @@ import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
-import yaml
-from jsonschema import Draft202012Validator
-
-from fource.packs import FORMATS, schema
+from fource.packs import PackUnreadable, load_data, manifest_problems
 
 ROOT_ENTRIES = {
     ".github",
@@ -208,20 +205,18 @@ def _package_problems(paths: list[str]) -> list[str]:
     return problems
 
 
-def check_packs(manifests: dict[str, str]) -> list[str]:
-    """Every pack.yaml validates against the published spec and sits under its id and kind."""
-    validator = Draft202012Validator(schema("pack"), format_checker=FORMATS)
+def check_packs(manifests: dict[str, bytes]) -> list[str]:
+    """Every pack.yaml is read and checked as the pack loader does it, and sits under its id
+    and kind."""
     problems: list[str] = []
-    for path, text in sorted(manifests.items()):
+    for path, data in sorted(manifests.items()):
         _, kind, folder, _ = PurePosixPath(path).parts
         try:
-            manifest = yaml.safe_load(text)
-        except yaml.YAMLError as error:
-            problems.append(f"{path}: not valid YAML ({error})")
+            manifest = load_data(path, data)
+        except PackUnreadable as error:
+            problems += error.problems
             continue
-        for error in validator.iter_errors(manifest):
-            where = "/".join(str(p) for p in error.absolute_path) or "manifest"
-            problems.append(f"{path}: {where}: {error.message}")
+        problems += [f"{path}: {problem}" for problem in manifest_problems(manifest)]
         if isinstance(manifest, dict):
             if manifest.get("id") != folder:
                 problems.append(f"{path}: id '{manifest.get('id')}' must match its folder {folder}")
@@ -328,7 +323,12 @@ def main(argv: list[str]) -> int:
         sizes = tracked_sizes(repo)
         paths = sorted(sizes)
         texts = _texts(repo, paths)
-        manifests = {p: t for p, t in texts.items() if PACK_MANIFEST.fullmatch(p)}
+        # As bytes: a manifest that isn't UTF-8 has no text, and the loader refuses it.
+        manifests = {
+            p: (repo / p).read_bytes()
+            for p in paths
+            if PACK_MANIFEST.fullmatch(p) and (repo / p).is_file()
+        }
         problems = check_paths(paths) + check_contents(texts) + check_sizes(sizes)
         problems += check_packs(manifests)
     else:

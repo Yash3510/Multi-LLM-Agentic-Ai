@@ -68,7 +68,8 @@ def test_new_pack_is_valid_and_starts_at_the_strictest_tier(repo: Path) -> None:
         "packs/cross/example-department/pack.yaml",
     ]
     manifest = (repo / "packs/cross/example-department/pack.yaml").read_text(encoding="utf-8")
-    problems = repo_check.check_packs({"packs/cross/example-department/pack.yaml": manifest})
+    path = "packs/cross/example-department/pack.yaml"
+    problems = repo_check.check_packs({path: manifest.encode()})
     assert problems == []
     assert "risk_tier: 3" in manifest
 
