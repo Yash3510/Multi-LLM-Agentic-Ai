@@ -16,6 +16,7 @@ from fource.ledger import Entry, read_entries, user_actor
 from fource.packs import (
     Installed,
     LoadedPack,
+    PackSignatureConflict,
     PackVersion,
     PackVersionConflict,
     PackVersionFile,
@@ -40,6 +41,14 @@ def load(
 
 def unsigned(manifest: str) -> str:
     return manifest.split("signatures:")[0]
+
+
+def author_only(manifest: str) -> str:
+    return "".join(line for line in manifest.splitlines(True) if "approver:" not in line)
+
+
+def another_approver(manifest: str) -> str:
+    return manifest.replace("example-approver", "other-approver")
 
 
 async def install(
@@ -147,3 +156,46 @@ async def test_another_organisation_sees_nothing(orgs: Orgs, tmp_path: Path) -> 
     assert await rows(database, second, PackVersion) == []
     assert (await install(database, second, load(tmp_path))).change == "new"
     assert len(await entries(database, second)) == 1
+
+
+async def test_an_added_signature_is_stored_with_a_second_entry(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    old, new = load(tmp_path, edit=author_only), load(tmp_path)
+    installed = await install(database, first, old)
+    added = await install(database, first, new)
+    assert (added.change, added.added) == ("signatures", ("approver",))
+    [row] = await rows(database, first, PackVersion)
+    assert row.signatures == new.manifest["signatures"]
+    assert row.install_seq == installed.version.install_seq
+    [_, second] = await entries(database, first)
+    assert (second.type, second.refs["pack_sha256"]) == ("pack.install", old.sha256)
+    assert second.refs["approver_key"] == "ed25519:example-approver"
+    files = await rows(database, first, PackVersionFile)
+    # The files stay as first installed: only the column gains the block.
+    assert {f.path: f.content for f in files} == {file.path: file.data for file in old.files}
+
+
+async def test_a_signature_is_never_replaced_or_taken_away(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    signed = load(tmp_path)
+    await install(database, first, signed)
+    with pytest.raises(PackSignatureConflict, match="another approver's signature"):
+        await install(database, first, load(tmp_path, edit=another_approver))
+    assert (await install(database, first, load(tmp_path, edit=author_only))).change == "none"
+    [row] = await rows(database, first, PackVersion)
+    assert row.signatures == signed.manifest["signatures"]
+    assert len(await entries(database, first)) == 1
+
+
+async def test_two_approvers_at_once_do_not_overwrite_each_other(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path, edit=author_only))
+    outcomes = await asyncio.gather(
+        install(database, first, load(tmp_path)),
+        install(database, first, load(tmp_path, edit=another_approver)),
+        return_exceptions=True,
+    )
+    assert sorted(type(o).__name__ for o in outcomes) == ["Installed", "PackSignatureConflict"]
+    assert len(await entries(database, first)) == 2
