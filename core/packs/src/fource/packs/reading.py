@@ -3,6 +3,7 @@ and type in it is checked before a file is taken."""
 
 import hashlib
 import os
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +14,8 @@ from fource.packs.errors import PackUnreadable
 
 _MANIFEST = "pack.yaml"
 _TOP_FILES = (_MANIFEST, "README.md", "CHANGELOG.md", "AGENTS.md")
+# No hidden file, no space, no `..`, and one ending at most, in lower case.
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*(\.[a-z0-9]+)?")
 # No script: these are data, documents and pictures.
 _TYPES = frozenset(".yaml .yml .json .md .txt .csv .pdf .png .jpg .jpeg .docx .xlsx .pptx".split())
 
@@ -85,6 +88,14 @@ def _walk(top: Path, folders: set[str], rules: str | None) -> Iterator[tuple[str
         for entry in entries:
             disk = Path(entry.path)
             path = disk.relative_to(top).as_posix()
+            if entry.is_symlink() or entry.is_junction():
+                raise _refused(path, "is a link")
+            if not _NAME.fullmatch(entry.name):
+                raise _refused(
+                    path, "is not a plain name: letters, digits, - and _, one ending in lower case"
+                )
+            if not disk.resolve().is_relative_to(top):
+                raise _refused(path, "leads outside the pack")
             if entry.is_dir(follow_symlinks=False):
                 if folder == top and entry.name not in folders:
                     raise _refused(path, "is a folder that `contents` in pack.yaml does not name")
