@@ -5,10 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from fource.packs import PackInvalid, load_pack, pack_sha256
+from fource.packs import PackInvalid, PackUnreadable, load_pack, pack_sha256
 from fource.packs.validate import rule_pack_paths
 
 PACKS = Path(__file__).parent / "fixtures" / "packs"
+RULES = "rules/example-rules.yaml"
+# One line each, added after the one rule of example-rules.
+DATE_RULE = (
+    "  - {{ id: {}, parameter: length, type: date, compare: before, reference: {}, "
+    'pass: {{ verdict: PASS, clause: "2" }}, fail: {{ verdict: FAIL, clause: "2" }} }}\n'
+)
 
 
 def copied(tmp_path: Path) -> Path:
@@ -118,3 +124,96 @@ def test_the_rules_folder_is_the_one_contents_names(tmp_path: Path) -> None:
 def test_rule_packs_are_picked_in_path_order() -> None:
     paths = ["rules/b.yaml", "rules/README.md", "vocabulary/c.yaml", "rules/a.yaml"]
     assert rule_pack_paths(paths, {"rules": "rules/"}) == ["rules/a.yaml", "rules/b.yaml"]
+
+
+def date_rules(*rules: tuple[str, str]) -> str:
+    """The text that adds these date rules, each an id and a reference."""
+    return "".join(DATE_RULE.format(*rule) for rule in rules) + "missing_reading:"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "problem"),
+    [
+        (
+            "pack: example-sector/",
+            "pack: example-department/",
+            "pack: 'example-department/example-rules' is in another pack's namespace: "
+            "it must start with example-sector/",
+        ),
+        (
+            "parameters:\n",
+            "parameters:\n  - { id: length, label: Length }\n",
+            "parameters/1/id: 'length' is used twice",
+        ),
+        ("missing_reading:", date_rules(("R1", "run_date")), "rules/1/id: 'R1' is used twice"),
+        (
+            "parameter: length",
+            "parameter: width",
+            "rules/0/parameter: 'width' is not a declared parameter",
+        ),
+        (
+            "missing_reading:",
+            date_rules(("R2", "run_date"), ("R3", "length"), ("R4", "issued")),
+            "rules/3/reference: 'issued' is not run_date or a declared parameter",
+        ),
+        (
+            "{ length: 18 }",
+            "{ width: 18 }",
+            "tests/0/readings: 'width' is not a declared parameter",
+        ),
+        ("{ R1: PASS }", "{ R9: PASS }", "tests/0/expect: 'R9' is not a rule of this rule pack"),
+        ("2026-10-01", "2026-02-30", "effective_from: '2026-02-30' is not a date"),
+    ],
+)
+def test_what_the_rule_pack_schema_cannot_say_is_a_problem(
+    tmp_path: Path, old: str, new: str, problem: str
+) -> None:
+    root = copied(tmp_path)
+    change(root / RULES, old, new)
+    assert problems(root) == (f"{RULES}: {problem}",)
+
+
+def test_a_rule_pack_is_in_a_file_named_by_its_id(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    (root / RULES).rename(root / "rules" / "other.yaml")
+    assert problems(root) == (
+        "rules/other.yaml: pack: the file of rule pack 'example-rules' must be named "
+        "example-rules.yaml, .yml or .json",
+    )
+
+
+def test_a_rule_pack_id_is_used_once(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    shutil.copy(root / RULES, root / "rules" / "example-rules.yml")
+    assert problems(root) == (
+        "rules/example-rules.yml: pack: the rule pack id 'example-rules' is also in "
+        "rules/example-rules.yaml",
+    )
+
+
+def test_a_pack_under_packs_sits_in_its_kind_and_id_folders(tmp_path: Path) -> None:
+    source = PACKS / "example-sector"
+    # Anywhere else the folder's name is the author's business.
+    load_pack(Path(shutil.copytree(source, tmp_path / "anywhere")))
+    load_pack(Path(shutil.copytree(source, tmp_path / "packs" / "sector" / "example-sector")))
+    wrong = Path(shutil.copytree(source, tmp_path / "packs" / "cross" / "other"))
+    assert problems(wrong) == (
+        "pack.yaml: id: 'example-sector' must match its folder other",
+        "pack.yaml: kind: 'sector' must match its folder cross",
+    )
+
+
+def test_every_data_file_is_parsed(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / "pack.yaml", "rules: rules/", "rules: rules/\n  vocabulary: vocabulary/")
+    (root / "vocabulary").mkdir()
+    (root / "vocabulary" / "words.yaml").write_text("a: 1\na: 2\n", encoding="utf-8")
+    with pytest.raises(PackUnreadable) as caught:
+        load_pack(root)
+    assert caught.value.problems == ("vocabulary/words.yaml: line 2: duplicate key 'a'",)
+
+
+def test_a_rule_pack_without_an_approver_still_loads(tmp_path: Path) -> None:
+    root = copied(tmp_path)
+    change(root / RULES, "approved_by: approver@site\n", "")
+    assert "approved_by" not in load_pack(root).rule_packs[0]
