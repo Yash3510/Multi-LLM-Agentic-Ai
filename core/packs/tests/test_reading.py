@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from fource.packs import PackUnreadable, read_folder
+from fource.packs.reading import case_twin
 
 MANIFEST = "id: example-sector\ncontents:\n  rules: rules/\n  demo: demo/\n"
 Write = Callable[[Path, Mapping[str, str | bytes]], Path]
@@ -80,3 +81,54 @@ def test_a_name_that_ends_in_a_dot_is_refused(tmp_path: Path, write_pack: Write)
         assert "demo/notes.: is not a plain name" in refused(root)
     finally:
         os.remove(disk)
+
+
+def test_names_that_differ_only_in_case_are_refused(
+    tmp_path: Path, write_pack: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST, "demo/a.md": ""})
+    assert case_twin(["a.md", "b.md", "A.md"]) == "A.md"
+    assert case_twin(["a.md", "b.md"]) is None
+    if (root / "demo" / "A.md").exists():  # this file system can't hold both
+        monkeypatch.setattr("fource.packs.reading.case_twin", lambda names: "a.md")
+    else:
+        (root / "demo" / "A.md").write_bytes(b"")
+    assert "differs only in case" in refused(root)
+
+
+def test_a_link_is_refused(tmp_path: Path, write_pack: Write) -> None:
+    outside = write_pack(tmp_path / "outside", {"secret.md": "not the pack's"})
+    inner = write_pack(tmp_path / "inner", {"pack.yaml": MANIFEST, "demo/a.md": ""})
+    top = write_pack(tmp_path / "top", {"README.md": ""})
+    if sys.platform == "win32":  # a junction needs no privilege, a symlink may
+        import _winapi
+
+        _winapi.CreateJunction(str(outside), str(inner / "demo" / "linked"))
+        _winapi.CreateJunction(str(outside), str(top / "pack.yaml"))
+    else:
+        (inner / "demo" / "linked").symlink_to(outside / "secret.md")
+        (top / "pack.yaml").symlink_to(outside / "secret.md")
+    assert "demo/linked: is a link" in refused(inner)
+    assert "pack.yaml: is not a plain file" in refused(top)
+
+
+def test_a_folder_without_pack_yaml_and_a_file_as_the_root_are_refused(
+    tmp_path: Path, write_pack: Write
+) -> None:
+    root = write_pack(tmp_path, {"README.md": ""})
+    assert "pack.yaml: is missing" in refused(root)
+    assert "is not a folder" in refused(root / "README.md")
+
+
+@pytest.mark.parametrize(
+    ("manifest", "says"),
+    [
+        ("[a]", "pack.yaml: is not a mapping"),
+        ("contents: [rules/]", "pack.yaml: `contents` must name a folder"),
+        ("contents: {rules: 1}", "pack.yaml: `contents` must name a folder"),
+    ],
+)
+def test_contents_must_name_folders(
+    tmp_path: Path, write_pack: Write, manifest: str, says: str
+) -> None:
+    assert says in refused(write_pack(tmp_path, {"pack.yaml": manifest}))
