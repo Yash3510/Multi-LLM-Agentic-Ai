@@ -98,7 +98,7 @@ Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in
 - `id` is at most 64 characters and `version` at most 32, the lengths planned for the columns that will hold them.
 - No two kinds in `contents` name the same folder.
 
-The [repo check](repository.md#ci) reads each `packs/<kind>/<id>/pack.yaml` with `load_data` and `manifest_problems`, so it passes no manifest the loader refuses, and holds `id` and `kind` to the folder's names. It reads no other file of the pack as data.
+The [repo check](repository.md#ci) reads each `packs/<kind>/<id>/pack.yaml` with `load_data` and `manifest_problems`, so what a manifest says passes it only if the loader takes it, and holds `id` and `kind` to the folder's names. It reads no other file of the pack as data and doesn't apply the loader's rules for the folder and its files.
 
 ## Versions and ranges
 
