@@ -10,13 +10,12 @@ Each problem is printed as "<path or commit>: <what is wrong>". Exit code 1 if a
 import re
 import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 import yaml
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator
 
-from fource.packs import schema
+from fource.packs import FORMATS, schema
 
 ROOT_ENTRIES = {
     ".github",
@@ -122,18 +121,6 @@ COMMIT_SUBJECT = re.compile(
     r"(\([a-z0-9][a-z0-9-]*\))?!?: \S.*"
     r'|Revert ".+"'  # what git revert writes
 )
-
-FORMATS = FormatChecker()
-
-
-@FORMATS.checks("date-time", raises=ValueError)
-def _is_date_time(value: object) -> bool:
-    """jsonschema only checks date-time with an extra package; Python parses ISO 8601 itself."""
-    if isinstance(value, str):
-        if "T" not in value:
-            raise ValueError(f"{value!r} has no time")
-        datetime.fromisoformat(value)
-    return True
 
 
 def check_paths(paths: list[str]) -> list[str]:
