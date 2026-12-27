@@ -34,6 +34,7 @@ from fource.knowledge import (
     create_collection,
     ingest_handler,
     knowledge_jobs,
+    retry_document,
 )
 from fource.ledger import Entry, read_entries
 from fource.models import Gateway, open_gateway
@@ -196,6 +197,25 @@ async def test_without_a_model_a_scan_fails_before_any_call(
     assert entry.refs["reason_code"] == "no_ocr_model"
     assert fake.requests == []
     assert [job.kind for job in await rows(orgs, Job)] == ["knowledge.ingest"]
+
+
+@pytest.mark.parametrize(("cap", "code"), [(200, "no_ocr_model"), (1, "ocr_limit")])
+async def test_a_retry_after_the_setup_is_mended_ends_parsed(
+    orgs: Orgs, storage: Storage, cap: int, code: str
+) -> None:
+    added = await upload(orgs, storage, [None, None])
+    ocr = OcrSetup(gateway(FakeModel(answer("one"), answer("two"))), MODEL)
+    await ingest(orgs, storage, None if code == "no_ocr_model" else ocr, cap)
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code) == ("failed", code)
+
+    async with orgs[0].org_session(orgs[1]) as session:
+        await retry_document(session, added.id, actor=added.added_by)
+    await work(orgs, storage, ocr)  # the worker restarted: a model, and the cap at 200
+
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code, document.ocr_pages) == ("parsed", None, 2)
+    assert await pages_of(orgs) == [(1, "ocr", "one"), (2, "ocr", "two")]
 
 
 @pytest.mark.parametrize(("cap", "code"), [(2, None), (1, "ocr_limit"), (0, None)])
