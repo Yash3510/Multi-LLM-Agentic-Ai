@@ -13,6 +13,7 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `load_data(path, data)` | What a `.yaml`, `.yml` or `.json` file of a pack says, [read strictly](../../docs/architecture/packs.md#reading-data-files) |
 | `MAX_DATA_BYTES` | 1 MiB, the largest data file read |
 | `read_folder(root, caps)` | The manifest and every `PackFile` of a pack folder, [read safely](../../docs/architecture/packs.md#reading-a-pack-folder) |
+| `PackFile` | One file of a pack: `path` inside the pack with `/`, `data` (its bytes) and `sha256` |
 | `Caps` | The most a folder may hold, with the defaults |
 | `pack_sha256(manifest, files)` | [The pack hash](../../docs/architecture/packs.md#the-pack-hash), which signatures don't change |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |
