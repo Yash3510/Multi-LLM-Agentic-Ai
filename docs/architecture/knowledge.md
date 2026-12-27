@@ -97,7 +97,7 @@ A page of a PDF with no readable text is read by a vision model through the [mod
 
 | What happens at a page | The document | The job |
 | --- | --- | --- |
-| the gateway is off (`ModelUnavailable`, `off`) | `failed`, `no_ocr_model` | done |
+| the gateway is off (asked before any call) | `failed`, `no_ocr_model` | done |
 | the server is unreachable, busy or loading, or refuses the key | stays `parsing` | tried again |
 | the model takes too long (`ModelTimeout`, or past the page's time) | stays `parsing` | tried again |
 | the model isn't served or can't read images (`ModelUnsupported`) | `failed`, `ocr_refused` | done |

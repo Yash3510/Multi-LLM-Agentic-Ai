@@ -354,7 +354,7 @@ async def test_a_fault_that_may_pass_is_tried_again(
     assert await entries(orgs, "model.call") == []
 
 
-@pytest.mark.parametrize("change", ["removed", "no-model"])
+@pytest.mark.parametrize("change", ["removed", "no-model", "server-off"])
 async def test_a_queued_job_asks_nothing_for_a_removed_document_or_without_a_model(
     orgs: Orgs, storage: Storage, change: str
 ) -> None:
@@ -365,7 +365,8 @@ async def test_a_queued_job_asks_nothing_for_a_removed_document_or_without_a_mod
     if change == "removed":
         async with orgs[0].org_session(orgs[1]) as session:
             await session.execute(update(Document).values(removed_at=now()))
-    await work(orgs, storage, ocr if change == "removed" else None)
+    off = OcrSetup(gateway(fake, model_server_url=None), MODEL)
+    await work(orgs, storage, {"removed": ocr, "no-model": None, "server-off": off}[change])
 
     assert fake.posts == []
     [document] = await rows(orgs, Document)

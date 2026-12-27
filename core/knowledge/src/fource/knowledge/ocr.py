@@ -31,7 +31,6 @@ from fource.models import (
     Message,
     ModelContextExceeded,
     ModelFailed,
-    ModelUnavailable,
     ModelUnsupported,
 )
 from fource.storage import Storage
@@ -185,10 +184,6 @@ def ocr_handler(
             # out and an unavailable server fail the attempt, and the job is tried again.
             try:
                 problem = await read_page(job, ocr, page, picture)
-            except ModelUnavailable as error:
-                if error.reason != "off":
-                    raise
-                return barred(None, len(pages), 0)
             except (ModelUnsupported, ModelFailed, ModelContextExceeded) as error:
                 return _model_error(error, page.number)
             if problem is not None:
