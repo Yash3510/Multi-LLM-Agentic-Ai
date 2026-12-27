@@ -554,6 +554,16 @@ requires-dist = [
 name = "fource-packs"
 version = "0.1.0"
 source = { editable = "core/packs" }
+dependencies = [
+    { name = "fource-common" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fource-common", editable = "core/common" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+]
 
 [[package]]
 name = "fource-server"
