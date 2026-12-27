@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Request, Response
 from pydantic import AfterValidator, BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.knowledge import (
     KINDS,
@@ -29,12 +30,15 @@ from fource.knowledge import (
     file_too_large,
     first_bytes_match,
     get_collection,
+    get_document,
     kind_of,
     list_collections,
     list_documents,
     may_manage,
+    remove_document,
+    retry_document,
 )
-from fource.server.deps import Approved, database_of, settings_of, storage_of
+from fource.server.deps import Approved, Auth, database_of, settings_of, storage_of
 from fource.server.errors import declared
 from fource.server.routes.auth import migrated
 
@@ -266,3 +270,44 @@ async def upload_document_route(
     if added.duplicate:
         response.status_code = 200
     return UploadOut(document=document_out(summary), duplicate=added.duplicate)
+
+
+async def _managed_document(
+    session: AsyncSession, collection_id: uuid.UUID, document_id: uuid.UUID, auth: Auth
+) -> None:
+    """Refuses unless the person may manage the collection and the document is in it."""
+    collection = await get_collection(session, collection_id)
+    if not may_manage(collection, auth.user.id, auth.user.roles):
+        raise NotCollectionOwner("Only the collection's owner or an Admin may change it.")
+    await get_document(session, collection_id, document_id)
+
+
+@router.post(
+    "/{collection_id}/documents/{document_id}/retry",
+    status_code=202,
+    response_class=Response,
+    responses=declared(401, 403, 404, 409, 422, 503),
+)
+async def retry_document_route(
+    collection_id: uuid.UUID, document_id: uuid.UUID, auth: Approved, request: Request
+) -> None:
+    """Sends a failed document through ingest again: the collection's owner or an Admin."""
+    with migrated():
+        async with database_of(request).org_session(auth.payload.org_id) as session:
+            await _managed_document(session, collection_id, document_id, auth)
+            await retry_document(session, document_id, actor=auth.user.id)
+
+
+@router.delete(
+    "/{collection_id}/documents/{document_id}",
+    status_code=204,
+    responses=declared(401, 403, 404, 422, 503),
+)
+async def remove_document_route(
+    collection_id: uuid.UUID, document_id: uuid.UUID, auth: Approved, request: Request
+) -> None:
+    """Removes a document, its pages and its file: the collection's owner or an Admin."""
+    with migrated():
+        async with database_of(request).org_session(auth.payload.org_id) as session:
+            await _managed_document(session, collection_id, document_id, auth)
+            await remove_document(session, storage_of(request), document_id, actor=auth.user.id)
