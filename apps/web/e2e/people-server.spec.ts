@@ -5,7 +5,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { ACCOUNTS } from './account';
 
-const [ada, , alan, katherine] = ACCOUNTS;
+const [ada, , alan, margaret] = ACCOUNTS;
 
 // As in sign-in.spec.ts: the dev server compiles the app's modules on the first page it serves,
 // which on the Windows CI runner takes longer than an assertion's 5 s. The tab is asked for too.
@@ -45,8 +45,8 @@ test('a Skill Approver who is not an Admin opens Skills, and no other admin page
   page,
 }) => {
   await page.goto('/auth');
-  await signIn(page, katherine);
-  await page.getByRole('button', { name: `User menu: ${katherine.name}` }).click();
+  await signIn(page, margaret);
+  await page.getByRole('button', { name: `User menu: ${margaret.name}` }).click();
   await expect(page.getByRole('menuitem', { name: 'Admin Panel' })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Skills' }).click();
   await page.getByRole('link', { name: 'reference-lookup' }).click();
@@ -64,8 +64,8 @@ test('a long email stays in its column, and the lists keep the page to a tablet'
   await page.setViewportSize({ width, height: 1180 });
   await page.goto('/admin/users/overview');
   await signIn(page, ada);
-  const cells = page.getByRole('row', { name: new RegExp(`^${katherine.name}`) }).getByRole('cell');
-  const email = (await cells.nth(2).getByText(katherine.email).boundingBox())!;
+  const cells = page.getByRole('row', { name: new RegExp(`^${margaret.name}`) }).getByRole('cell');
+  const email = (await cells.nth(2).getByText(margaret.email).boundingBox())!;
   const lastActive = (await cells.nth(3).boundingBox())!;
   expect(email.x + email.width).toBeLessThanOrEqual(lastActive.x);
 
@@ -74,7 +74,7 @@ test('a long email stays in its column, and the lists keep the page to a tablet'
   expect(await pageWidth()).toBe(width);
   await page.getByRole('link', { name: 'Access roles' }).click();
   await expect(
-    page.getByRole('button', { name: `Edit roles for ${katherine.name}` }),
+    page.getByRole('button', { name: `Edit roles for ${margaret.name}` }),
   ).toBeAttached();
   expect(await pageWidth()).toBe(width);
 });
