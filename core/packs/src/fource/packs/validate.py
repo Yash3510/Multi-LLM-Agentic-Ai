@@ -1,5 +1,5 @@
-"""Checks a pack against the published schemas, then what they can't say. Every problem is
-listed, not only the first, so an author can fix them in one pass."""
+"""Checks a pack against the published schemas, then what they can't say. Every problem a step
+finds is listed, not only the first, so an author can fix them together."""
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -72,7 +72,7 @@ def manifest_problems(manifest: object) -> list[str]:
 
 def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
     """Reads and checks a pack folder. A file that can't be read safely is `PackUnreadable`;
-    everything the schemas refuse is one `PackInvalid`."""
+    everything the checks refuse is one `PackInvalid`."""
     manifest, files = read_folder(root, caps)
     problems = [f"pack.yaml: {problem}" for problem in manifest_problems(manifest)]
     rule_packs: list[dict[str, object]] = []
