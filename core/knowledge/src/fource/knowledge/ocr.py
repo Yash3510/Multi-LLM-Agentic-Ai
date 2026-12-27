@@ -59,6 +59,16 @@ class OcrSetup:
     model: str  # the vision model's id on the model server
 
 
+def ocr_model_problem(model: str) -> str | None:
+    """Why `model` can't be a model's id, by the gateway's own rule, which also refuses what
+    looks like a file path, or None. A worker asks at start, before any page needs it."""
+    try:
+        ChatRequest(model, (Message("user", OCR_PROMPT),), max_tokens=OCR_MAX_TOKENS)
+    except ValueError as error:
+        return str(error)
+    return None
+
+
 def barred(ocr: OcrSetup | None, pages: int, cap: int) -> dict[str, object] | None:
     """Why `pages` pages with no text can't go to a model, as a failed document's columns, or
     None when they can. It is asked before any call is made."""

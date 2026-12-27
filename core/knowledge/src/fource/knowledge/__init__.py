@@ -41,7 +41,7 @@ from fource.knowledge.kinds import (
     kind_of,
 )
 from fource.knowledge.models import Collection, Document, DocumentPage
-from fource.knowledge.ocr import OCR, OcrSetup
+from fource.knowledge.ocr import OCR, OcrSetup, ocr_model_problem
 from fource.knowledge.runner import (
     PDFIUM,
     ChildOutcome,
@@ -129,6 +129,7 @@ __all__ = [
     "list_collections",
     "list_documents",
     "may_manage",
+    "ocr_model_problem",
     "open_scanner",
     "pdf_backends",
     "run_child",
