@@ -1,8 +1,9 @@
 """The worker process: `fource-server worker` (master plan §6.2, ADR-0040).
 
 The same code as the server, a different role: it runs queued jobs, reading uploaded
-documents (knowledge.ingest), erasing the bytes of deleted files (storage.erase), and the
-scheduled ledger checkpoint when FOURCE_LEDGER_CHECKPOINT_MINUTES is set.
+documents (knowledge.ingest, and knowledge.ocr for pages with no text), erasing the bytes of
+deleted files (storage.erase), and the scheduled ledger checkpoint when
+FOURCE_LEDGER_CHECKPOINT_MINUTES is set.
 """
 
 import asyncio
@@ -17,8 +18,18 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 from fource.common import Settings
 from fource.db import Database, table_missing
 from fource.jobs import Handler, Job, Recurring, Worker
-from fource.knowledge import Document, Limits, Reader, knowledge_jobs, open_scanner, pdf_backends
+from fource.knowledge import (
+    Document,
+    Limits,
+    OcrSetup,
+    Reader,
+    knowledge_jobs,
+    ocr_model_problem,
+    open_scanner,
+    pdf_backends,
+)
 from fource.ledger import UnusableKey, load_private_key
+from fource.models import Gateway, open_gateway
 from fource.server.ledger_commands import key_file
 from fource.server.main import UnsafeDatabaseRole, check_database_role
 from fource.server.scheduled import CHECKPOINT, checkpoint_job
@@ -29,6 +40,9 @@ _NOT_SET_UP = "The database isn't set up yet: run `just migrate` first."
 
 def _jobs(settings: Settings) -> tuple[dict[str, Handler], list[Recurring]] | str:
     """The jobs this worker runs, or why it can't start."""
+    model = settings.knowledge_ocr_model
+    if model is not None and (problem := ocr_model_problem(model)) is not None:
+        return f"FOURCE_KNOWLEDGE_OCR_MODEL can't be used: {problem}."
     handlers: dict[str, Handler] = {}
     recurring: list[Recurring] = []
     if settings.ledger_checkpoint_minutes is not None:
@@ -75,13 +89,17 @@ async def run_worker(settings: Settings, *, once: bool) -> int:
     handlers, recurring = jobs
     database = Database(settings.database_url.get_secret_value())
     storage: Storage | None = None
+    gateway: Gateway | None = None
     try:
         storage = open_storage(settings)
         handlers[ERASE] = erase_handler(storage)
         limits = Limits.from_settings(settings)
         scanner = open_scanner(settings)
         reader = Reader(limits, pdf_backends(settings))
-        handlers.update(knowledge_jobs(database, storage, scanner, reader, limits))
+        gateway = open_gateway(settings)  # sends nothing until a page is read
+        model = settings.knowledge_ocr_model
+        ocr = None if model is None else OcrSetup(gateway, model)
+        handlers.update(knowledge_jobs(database, storage, scanner, reader, limits, ocr))
         await check_database_role(database)
         worker = Worker(database, handlers, recurring=recurring)
         # A pass swallows its errors (the worker logs them and carries on), so look at what it
@@ -120,7 +138,11 @@ async def run_worker(settings: Settings, *, once: bool) -> int:
         return 1
     finally:
         try:
-            if storage is not None:
-                await storage.close()
+            if gateway is not None:
+                await gateway.close()
         finally:
-            await database.dispose()
+            try:
+                if storage is not None:
+                    await storage.close()
+            finally:
+                await database.dispose()
