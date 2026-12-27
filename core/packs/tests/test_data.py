@@ -48,6 +48,10 @@ def test_hostile_yaml_is_refused(text: str, says: str) -> None:
     assert says in refused("pack.yaml", text.encode())
 
 
+def test_yaml_that_is_not_utf_8_is_refused() -> None:
+    assert "is not UTF-8" in refused("pack.yaml", b"a: \xff")
+
+
 @pytest.mark.parametrize(
     ("data", "says"),
     [
