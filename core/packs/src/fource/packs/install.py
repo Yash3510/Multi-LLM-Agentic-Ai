@@ -103,14 +103,15 @@ async def _insert(session: AsyncSession, pack: LoadedPack, by: uuid.UUID | None)
 
 async def _record(session: AsyncSession, row: PackVersion, by: uuid.UUID | None) -> Entry:
     """The `pack.install` entry: ids, the hash and key ids, never a title or a summary."""
+    signed = cast("dict[str, dict[str, str]]", row.signatures)
     refs = {
         "pack": row.pack_id,
         "pack_version": row.version,
         "pack_sha256": row.sha256,
         "files": str(row.file_count),
+        # A ref holds text, so an absent signature's key is "", which no signature's key can be.
+        "author_key": signed.get("author", {}).get("key", ""),
+        "approver_key": signed.get("approver", {}).get("key", ""),
     }
-    # A ref holds text only, so a signature that isn't there has no ref.
-    for role, block in cast("dict[str, dict[str, str]]", row.signatures).items():
-        refs[f"{role}_key"] = block["key"]
     actor = SYSTEM if by is None else user_actor(by)
     return await append(session, EntryType.PACK_INSTALL, actor=actor, refs=refs)
