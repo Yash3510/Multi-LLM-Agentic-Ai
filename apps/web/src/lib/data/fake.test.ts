@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FieldError } from './errors';
 import { createFakeSource } from './fake';
 import { deriveRun } from './stages';
-import type { CollectionView, DataSource, Notice, RunEvent, SkillInstallStep } from './types';
+import type {
+  AccessRole,
+  CollectionView,
+  DataSource,
+  Notice,
+  RunEvent,
+  SkillInstallStep,
+} from './types';
 
 const collect = async <T>(events: AsyncIterable<T>) => {
   const seen: T[] = [];
@@ -1788,6 +1795,32 @@ describe('fake access roles', () => {
     expect(await source.myAccessRoles()).toEqual(['admin', 'skill-approver']);
     await source.signOut();
     expect(await source.myAccessRoles()).toEqual([]);
+  });
+
+  it('goes by the roles it is given instead, when a server knows the person', async () => {
+    let roles: AccessRole[] = [];
+    const source = createFakeSource({ pace: 0, roles: async () => roles });
+    // Its own person is an Admin; the person it is told of holds nothing yet.
+    expect(await source.myAccessRoles()).toEqual([]);
+    expect(await source.listStudio()).toMatchObject({ author: false, approver: false });
+    expect((await source.listApprovals()).roles).toEqual([]);
+    expect((await source.listCollections()).mayCreate).toBe(false);
+    const refused = 'Installing a skill needs the Admin or Skill Approver role.';
+    await expect(source.installSkill([])[Symbol.asyncIterator]().next()).rejects.toThrow(refused);
+    await expect(source.startDraft('core')).rejects.toThrow('needs the Pack Author role');
+    await expect(source.approveVersion('core', '9.9.9')).rejects.toThrow('Pack Approver role');
+    await expect(source.approveSkill('reference-lookup', 'organisation')).rejects.toThrow(
+      'Approving a skill needs the Skill Approver role.',
+    );
+
+    // Given roles on the server, they count from the next call.
+    roles = ['reviewer', 'pack-author', 'pack-approver', 'skill-approver'];
+    expect(await source.listStudio()).toMatchObject({ author: true, approver: true });
+    expect((await source.listApprovals()).roles).toEqual(roles);
+    expect((await source.listCollections()).mayCreate).toBe(true);
+    expect((await source.getInstalledSkill('reference-lookup'))?.mayApprove).toBe(true);
+    expect(await source.startDraft('core')).toMatchObject({ packId: 'core' });
+    await expect(source.approveVersion('core', '9.9.9')).rejects.toThrow("isn't waiting");
   });
 
   it("lists each person's access, their roles starting from their account's role", async () => {

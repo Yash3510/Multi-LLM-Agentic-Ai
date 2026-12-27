@@ -134,6 +134,22 @@ describe('the session on the server', () => {
     expect(load.mock.calls[0][0]).toBe('/api/auth/session');
     expect(global).not.toHaveBeenCalled();
   });
+
+  it("gives the person's own access roles, and none to anyone who isn't signed in", async () => {
+    const load = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(answer(200, { ...ADA, roles: ['Skill Approver', 'Author', 'New'] }))
+      .mockResolvedValueOnce(answer(200, { ...ADA, roles: [] }))
+      .mockResolvedValueOnce(refusal(401, 'not_authenticated', 'Sign in again.'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(refusal(503, 'setup_incomplete', 'Run just migrate.'));
+    const session = serverSession();
+    expect(await session.myAccessRoles(load)).toEqual(['author', 'skill-approver']);
+    expect(load.mock.calls[0][0]).toBe('/api/auth/session');
+    // Waiting for approval, signed out, and no server to ask.
+    for (let time = 0; time < 3; time += 1) expect(await session.myAccessRoles(load)).toEqual([]);
+    await expect(session.myAccessRoles(load)).rejects.toThrow('Run just migrate.');
+  });
 });
 
 describe('signing out on the server', () => {
@@ -520,8 +536,9 @@ describe('a session that changed under the app', () => {
 
   it('is never announced by the session calls, whose answer the reload asks for', async () => {
     const ended = () => refusal(401, 'not_authenticated', 'Sign in again.');
-    serve(ended(), ended());
+    serve(ended(), ended(), ended());
     await serverSession().currentUser();
+    await serverSession().myAccessRoles();
     await serverSession().signOut();
     expect(changed).not.toHaveBeenCalled();
   });

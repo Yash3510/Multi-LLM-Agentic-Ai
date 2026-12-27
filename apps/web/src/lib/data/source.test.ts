@@ -32,6 +32,26 @@ describe('chooseSource', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/admin/users');
   });
 
+  it("goes by the person's own access roles in a dev build, the stand-in data's checks too", async () => {
+    let roles = ['Skill Approver'];
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      const user = { id: 'u-1', email: 'ada@example.com', display_name: 'Ada', roles, org: 'x' };
+      return new Response(JSON.stringify(user));
+    });
+    vi.stubGlobal('fetch', fetch);
+    const source = chooseSource({ production: false, demo: false });
+    expect(await source.myAccessRoles()).toEqual(['skill-approver']);
+    const draft = (await source.listInstalledSkills()).find((one) => one.status === 'draft');
+    expect((await source.getInstalledSkill(draft?.id ?? ''))?.mayApprove).toBe(true);
+    // Taken away on the server, gone from the next check.
+    roles = ['Viewer'];
+    expect((await source.getInstalledSkill(draft?.id ?? ''))?.mayApprove).toBe(false);
+    expect((await source.listInstalledSkills()).every((one) => one.status === 'approved')).toBe(
+      true,
+    );
+    for (const [url] of fetch.mock.calls) expect(url).toBe('/api/auth/session');
+  });
+
   it("reads the sign-up switch from the server in a dev build, over the stand-in's panel", async () => {
     const body = JSON.stringify({ signup: 'off', server_signup: 'approval' });
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(body));
