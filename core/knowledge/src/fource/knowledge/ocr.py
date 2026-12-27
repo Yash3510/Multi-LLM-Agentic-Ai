@@ -24,7 +24,16 @@ from fource.knowledge.records import (
 from fource.knowledge.runner import Failed, Limits, Reader
 from fource.knowledge.values import DocumentState, PageSource, ReasonCode
 from fource.ledger import user_actor
-from fource.models import ChatRequest, Gateway, Image, Message
+from fource.models import (
+    ChatRequest,
+    Gateway,
+    Image,
+    Message,
+    ModelContextExceeded,
+    ModelFailed,
+    ModelUnavailable,
+    ModelUnsupported,
+)
 from fource.storage import Storage
 
 OCR = "knowledge.ocr"
@@ -74,6 +83,26 @@ async def queue_ocr(
     document.job_id = await enqueue(session, OCR, payload, key=key)
 
 
+def _model_error(
+    error: ModelUnsupported | ModelFailed | ModelContextExceeded, page: int
+) -> dict[str, object]:
+    """The failed document's columns for an error that another try wouldn't mend. The
+    gateway's messages are fixed for each cause and quote neither the server nor the page."""
+    match error:
+        case ModelUnsupported():
+            reason = f"The model can't read page {page}. {error.message}"
+            return failed(ReasonCode.OCR_REFUSED, reason)
+        case ModelFailed():
+            reason = f"Reading page {page} with the model failed. {error.message}"
+            return failed(ReasonCode.OCR_FAILED, reason)
+        case ModelContextExceeded():
+            reason = (
+                f"Page {page} doesn't fit the model's context. Set a smaller "
+                "FOURCE_KNOWLEDGE_OCR_IMAGE_PX, or use a model with a longer context."
+            )
+            return failed(ReasonCode.OCR_TOO_LARGE, reason)
+
+
 @dataclass(frozen=True)
 class _Page:
     """A page waiting to be read."""
@@ -105,6 +134,9 @@ def ocr_handler(
             with anyio.fail_after(limits.ocr_page_seconds):
                 actor = user_actor(job.payload["actor"])
                 result = await model.gateway.complete(session, request, actor=actor)
+            if result.finish_reason == "length":  # the call is recorded, the text is not
+                reason = f"The model's answer for page {page.number} was cut off, so it "
+                return failed(ReasonCode.OCR_CUT, reason + "wasn't kept.")
             text = result.text.replace("\0", "").strip()  # PostgreSQL takes no NUL
             block: dict[str, object] = {
                 "kind": "ocr",
@@ -138,7 +170,17 @@ def ocr_handler(
         if isinstance(rendered, Failed):
             return failed(rendered.code, rendered.reason)
         for page in pages:
-            problem = await read_page(job, ocr, page, rendered.images[page.number].read_bytes())
+            picture = rendered.images[page.number].read_bytes()
+            # A fault that may pass is not caught: ModelTimeout, the page's own time running
+            # out and an unavailable server fail the attempt, and the job is tried again.
+            try:
+                problem = await read_page(job, ocr, page, picture)
+            except ModelUnavailable as error:
+                if error.reason != "off":
+                    raise
+                return barred(None, len(pages), 0)
+            except (ModelUnsupported, ModelFailed, ModelContextExceeded) as error:
+                return _model_error(error, page.number)
             if problem is not None:
                 return problem
         return None
