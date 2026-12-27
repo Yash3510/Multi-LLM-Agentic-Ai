@@ -248,6 +248,6 @@ async def test_a_removed_or_finished_document_is_left_alone(
     assert await parse_entries(database, org_id) == []
 
 
-def test_the_lease_outlasts_the_scan_and_the_read(orgs: Orgs, storage: Storage) -> None:
+async def test_the_lease_outlasts_the_scan_and_the_read(orgs: Orgs, storage: Storage) -> None:
     handler = ingest_handler(orgs[0], storage, NoScanner(), Reader(LIMITS), LIMITS)
     assert handler.lease == timedelta(seconds=90 + 60 + 120)

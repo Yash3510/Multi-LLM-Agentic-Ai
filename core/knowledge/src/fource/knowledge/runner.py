@@ -120,12 +120,14 @@ def _kill(process: subprocess.Popen[bytes]) -> None:
 class Limits:
     max_pages: int
     parse_seconds: int
+    scan_seconds: int  # the scanner's whole time for one file, which ingest's lease allows for
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
         return cls(
             max_pages=settings.knowledge_max_pages,
             parse_seconds=settings.knowledge_parse_seconds,
+            scan_seconds=settings.clamav_timeout_seconds,
         )
 
 

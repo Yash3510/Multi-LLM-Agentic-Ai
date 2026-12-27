@@ -49,7 +49,9 @@ FILES: dict[Kind, tuple[str, list[tuple[str, str]]]] = {
 async def read(folder: Path, kind: Kind, content: bytes) -> Read | Failed:
     path = folder / f"notes.{kind}"
     path.write_bytes(content)
-    return await Reader(Limits(max_pages=2000, parse_seconds=600)).read(path, kind, folder)
+    return await Reader(Limits(max_pages=2000, parse_seconds=600, scan_seconds=120)).read(
+        path, kind, folder
+    )
 
 
 @pytest.mark.parametrize("kind", list(FILES))
@@ -97,9 +99,17 @@ async def test_a_result_over_the_cap_is_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("name", "limits", "code"),
     [
-        ("missing.txt", Limits(max_pages=1, parse_seconds=60), ReasonCode.UNREADABLE),  # a crash
-        ("notes.txt", Limits(max_pages=0, parse_seconds=60), ReasonCode.PAGE_LIMIT),
-        ("notes.txt", Limits(max_pages=1, parse_seconds=0), ReasonCode.TIMEOUT),
+        (
+            "missing.txt",
+            Limits(max_pages=1, parse_seconds=60, scan_seconds=90),
+            ReasonCode.UNREADABLE,
+        ),  # a crash
+        (
+            "notes.txt",
+            Limits(max_pages=0, parse_seconds=60, scan_seconds=90),
+            ReasonCode.PAGE_LIMIT,
+        ),
+        ("notes.txt", Limits(max_pages=1, parse_seconds=0, scan_seconds=90), ReasonCode.TIMEOUT),
     ],
 )
 async def test_what_stops_a_read_is_a_reason_code(
