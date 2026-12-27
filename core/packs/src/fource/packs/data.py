@@ -55,7 +55,8 @@ def load_data(path: str, data: bytes) -> object:
         mark = error.problem_mark
         where = f"line {mark.line + 1}: " if mark else ""
         raise _refused(path, f"{where}{error.problem}") from None
-    except (yaml.YAMLError, ValueError) as error:
+    # OverflowError: an escape past the last character, such as "\\UFFFFFFFF".
+    except (yaml.YAMLError, ValueError, OverflowError) as error:
         raise _refused(path, " ".join(str(error).split())) from None
     _check(path, result)
     return result
@@ -150,8 +151,10 @@ class _StrictLoader(yaml.SafeLoader):
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
         seen: set[str] = set()
-        for key, _ in node.value:
-            if key.tag != _YAML + "str":
+        # `!!map` can put this on any node; what isn't a mapping is left for PyYAML to refuse.
+        pairs: list[tuple[yaml.Node, yaml.Node]] = node.value if node.id == "mapping" else []
+        for key, _ in pairs:
+            if not isinstance(key, yaml.ScalarNode) or key.tag != _YAML + "str":
                 raise _at(key.start_mark, "a key must be text")
             if key.value in seen:
                 raise _at(key.start_mark, f"duplicate key {key.value!r}")
