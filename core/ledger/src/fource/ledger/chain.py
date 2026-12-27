@@ -29,7 +29,8 @@ MAX_REF_LENGTH = 1000
 class EntryType(StrEnum):
     """Every type of entry 4CE writes (master plan Appendix B; identity.* by ADR-0039 and,
     for identity.signin.throttled, ADR-0026, and for the accounts types, ADR-0048; file.write
-    and file.delete by ADR-0044; model.call by ADR-0045; knowledge.* by ADR-0049).
+    and file.delete by ADR-0044; model.call by ADR-0045; knowledge.* by ADR-0049; pack.* by
+    ADR-0019).
 
     Each work package that adds an action adds its type here.
     """
@@ -53,6 +54,7 @@ class EntryType(StrEnum):
     KNOWLEDGE_DOCUMENT_PARSE = "knowledge.document.parse"
     KNOWLEDGE_DOCUMENT_RETRY = "knowledge.document.retry"
     KNOWLEDGE_DOCUMENT_REMOVE = "knowledge.document.remove"
+    PACK_INSTALL = "pack.install"
 
 
 @dataclass(frozen=True)
