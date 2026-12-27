@@ -67,7 +67,7 @@ apps/web/
 
 ## Running the backend locally
 
-First-run setup, sign-up, sign-in, the session, sign-out, access roles and the base models come from the server in a dev build, so `npm run dev` needs it running:
+First-run setup, sign-up, sign-in, the session, sign-out, the people list, access roles, the sign-up switch, the base models and collections come from the server in a dev build, so `npm run dev` needs it running:
 
 ```
 just setup                                     # once: Python, packages, git hooks, a .env with fresh secrets
@@ -80,7 +80,7 @@ just web-dev                                   # the web app on http://localhost
 
 ### The browser tests' servers
 
-`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page, approval, ended-session, model-list and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. The sign-up switch is tested there too, after setup, because turning sign-up off on the other server would close it under that project's tests. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Each server reads its model list from a stand-in model server that `server.ts` serves. Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
+`npm run e2e` starts two throwaway 4CE servers with `e2e/server.ts`, each on a fresh SQLite database with a dev server in front of it. The `server` project runs the sign-in, sign-up, waiting-page, approval, people, ended-session, model-list, collections and signed-out verification tests against the one on port 4312 (dev server 4311), which starts with its accounts. The `first-run` project runs `e2e/first-run.spec.ts` against the one on port 4315 (dev server 4314), which starts with none, so first-run setup can be tested from the beginning. The sign-up switch is tested there too, after setup, because turning sign-up off on the other server would close it under that project's tests. For that one `server.ts` also writes the setup code, from `fource-server setup-code`, to `test-results/setup-code`, which Playwright empties before each run; the code is never shown (`serve` prints its own line about it on stdout, which Playwright drops). Each server reads its model list from a stand-in model server that `server.ts` serves. Both servers allow one address 600 attempts a minute (`FOURCE_SIGNIN_ATTEMPTS_PER_MINUTE`), because every test comes from the same address.
 
 The second server is test set-up only, with no app code, added on `wp/WP-UI-06-first-run-e2e` for Pranay (R3) to review.
 
@@ -2137,6 +2137,45 @@ The second server is test set-up only, with no app code, added on `wp/WP-UI-06-f
 
 **Depends on:** part 8. **Reviewer:** R3. **Size:** one branch, about 1,300 changed lines, nearly all of them removed code.
 
+### WP-UI-15, part 5: people and each person's own roles from the server
+
+**Built** on `wp/WP-UI-15-people-on-server`, with no pull request ([log](../log/2026/12/2026-12-27-wp-wp-ui-15-people-on-server.md)). The branch joins `wp/WP-UI-09-collections-on-server`, the top of the backend stream's web branches, to the finished Knowledge and Skills work now on `4ce-core`, so it merges after that branch. The frontend owner approved the plan on 2026-12-27.
+
+**Goal:** People lists the accounts that are really on the server, and each person gets the screens their own access roles allow.
+
+**Interface:**
+
+- `serverPeople()` in `server.ts` gives `listUsers`, `addUser`, `updateUser`, `deleteUser` and `restoreUser`, and `serverSession()` gains `myAccessRoles`; a dev build takes all six from them.
+- `createFakeSource({ roles })`: the stand-in data asks for the signed-in person's access roles where a server knows them. So the screens still on it (Skills, approvals, Pack Studio, the sign-off of a run with a higher role) go by the real person's roles in a dev build.
+- `myAccessRoles(fetch?)` takes a load function's `fetch`, as `currentUser` does; the admin pages' guard ([WP-SK-05, part 2](#wp-sk-05-part-2-who-may-open-the-admin-pages)) passes its own.
+- `AdminUser.lastSignIn` is new and `lastActive` optional, since the server keeps when someone last signed in and not when they last did anything. `lastSeen(person)` in `lib/ui/ago.ts` says which one a row shows.
+
+**Inputs and outputs:**
+
+- `listUsers` sends `GET /api/admin/users`: each account's name (its email, when it has none), email, role as the session gives it, when it was made and its last sign-in. Overview's Last Active column reads "Signed in 2 hours ago" or "Never signed in", sorts by it, and shows nobody as online.
+- Adding, editing, deleting and restoring a person send nothing and say why, and what to do instead: the server has no route for the first two, and never deletes anyone ([ADR-0048](../adr/0048-managing-accounts.md), point 12). A refused delete keeps the person listed; an import says it on each row.
+- A refused list shows the server's message in place of the rows, on Overview and in a group's Users tab, and the People tabs go without their counts.
+- `myAccessRoles` reads `GET /api/auth/session`: none for someone signed out or when no server answers. Like the other session calls, it never dispatches `change`.
+- Both lists keep a long email in its column, and scroll sideways in their own box instead of widening the page.
+- A demo build keeps the stand-in people and their roles.
+
+**Still stand-in:** the groups, so a skill approved for a group isn't offered to its real members; a person's Chats and Preview Access; and the name on what is done on stand-in screens, which is the stand-in person's (a skill approved by anyone reads "Approved by Asha Rao").
+
+**Acceptance tests:**
+
+- Vitest: `server.test.ts` (the person's own roles, none signed out; the list mapped, with no last activity; no request to add, edit or delete); `source.test.ts` (a dev build and its stand-in checks go by the server's roles); `fake.test.ts` (given roles replace its own); `ago.test.ts` (activity, else sign-in, else never); `people-view.test.ts` and `groups-view.test.ts` (the times, the order, a refused list, a refused delete); `people-page.test.ts` (the counts, and none when the list is refused).
+- Playwright (`e2e/people-server.spec.ts`, against a real server): Overview lists the server's accounts, none of the stand-in people, and says why one can't be deleted; someone who is only a Skill Approver opens Skills, may approve there, and is sent home from People; a long email stays in its column and neither list widens the page at 820 px.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/lib/data/` (`server.ts`, `source.ts`, `fake.ts`, `types.ts` and tests), `apps/web/src/lib/ui/` (`ago.ts`, `components/PeopleList.svelte`, `GroupEditor.svelte`, `AccessList.svelte` and tests), `apps/web/src/routes/admin/` (`+layout.ts`, `users/[tab]/`), `apps/web/e2e/` (`account.ts`, `server.ts`, `people-server.spec.ts`) and `apps/web/playwright.config.ts`.
+
+**Docs:** this page, with [the routes the next screens need](#routes-the-next-screens-need); the web data contract, web-screens.md, api.md, ADR-0046, `state.md` and a work-log entry.
+
+**Out of scope:** adding, editing and stopping people, and groups, on the server ([proposed](#people-and-groups-next)).
+
+**Depends on:** part 4, [WP-UI-09, part 7](#wp-ui-09-part-7-collections-and-uploads-from-the-server) and [WP-SK-05, part 9](#wp-sk-05-part-9-the-workspace-loses-its-skills). **Reviewer:** R3. **Size:** one branch: the merge, then about 670 changed lines with their tests.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
@@ -2271,7 +2310,7 @@ Archiving, deleting, exporting and importing chats stay on stand-in data until t
 
 ### People and groups, next
 
-People's Overview and Access roles read `GET /api/admin/users`, and a dev build refuses every change but roles. What is missing is what [ADR-0048](../adr/0048-managing-accounts.md) lists as next, and groups:
+People's Overview and Access roles read `GET /api/admin/users`, and a dev build refuses every change but roles ([WP-UI-15, part 5](#wp-ui-15-part-5-people-and-each-persons-own-roles-from-the-server)). What is missing is what [ADR-0048](../adr/0048-managing-accounts.md) lists as next, and groups:
 
 | Method and path | Body or answer | The web's call |
 | --- | --- | --- |
