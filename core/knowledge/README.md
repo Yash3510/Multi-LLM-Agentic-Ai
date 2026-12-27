@@ -1,6 +1,6 @@
 # fource-knowledge
 
-Collections of documents and what reading them leaves behind (master plan §7.5, §7.7): collections, their documents and the documents' pages. Collections can be made, listed and viewed, text files and PDFs uploaded to them, and the worker scans and reads those; Office files, OCR, retry and removal are built into this package one step at a time.
+Collections of documents and what reading them leaves behind (master plan §7.5, §7.7): collections, their documents and the documents' pages. Collections can be made, listed and viewed, text files, PDFs and Office files uploaded to them, and the worker scans and reads those; OCR, retry and removal are built into this package one step at a time.
 
 **Owner:** R1 · **Page:** [knowledge](../../docs/architecture/knowledge.md)
 
@@ -14,7 +14,7 @@ Collections of documents and what reading them leaves behind (master plan §7.5,
 | `add_document(session, storage, collection, chunks, name=, kind=, max_bytes=, actor=)` | Stores the file, records the document and queues its ingest; content already there answers `Added(document, duplicate=True)`. `InvalidFileName`, `FileTooLarge` |
 | `list_documents(session, collection_id)`, `document_summary(session, id)` | Documents with their file's name and size, who added them and each one's state as shown (`failed`, `retries_exhausted`, when its job has failed for good), newest first, without removed ones |
 | `knowledge_jobs(database, storage, scanner, reader, limits)`, `ingest_handler(…)` | The worker's handlers: [ingest](../../docs/architecture/knowledge.md#ingest) scans and reads an uploaded file and records its pages, or why it failed |
-| `kind_of(name)`, `first_bytes_match(kind, head, complete=)`, `KINDS`, `SNIFF_BYTES` | Which files are taken: `.txt`, `.md`, `.csv`, as UTF-8 text with no NUL, and `.pdf`, starting `%PDF-` |
+| `kind_of(name)`, `first_bytes_match(kind, head, complete=)`, `KINDS`, `SNIFF_BYTES` | Which files are taken: `.txt`, `.md`, `.csv`, as UTF-8 text with no NUL, `.pdf`, starting `%PDF-`, and `.docx`, `.xlsx`, `.pptx`, starting with a zip's header |
 | `file_name`, `file_too_large`, `FILE_NAME_LENGTH`, `INGEST` | A document's name and size refusals, and the ingest job's kind |
 | `open_scanner(settings)`, `Scanner`, `ClamdScanner`, `NoScanner`, `Scan` | The [malware scanner](../../docs/architecture/knowledge.md#malware-scanning): `scan(path)` and `ping()` |
 | `ScanLimit`, `ScannerUnavailable` | A file that can't be scanned whole; no verdict |

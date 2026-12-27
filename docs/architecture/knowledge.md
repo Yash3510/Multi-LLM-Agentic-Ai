@@ -11,7 +11,7 @@ tags: [4ce, architecture, knowledge, storage]
 
 # Knowledge
 
-How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files and PDFs can be uploaded to one, and the worker [scans and reads](#ingest) them.
+How 4CE keeps collections of documents and what reading them leaves behind. The code is [`core/knowledge`](../../core/knowledge/README.md), which sits below the server and above [file storage](storage.md) and the [model gateway](models.md). It is WP-KN-01, built one step at a time; so far collections can be created, listed and viewed, text files, PDFs and Office files can be uploaded to one, and the worker [scans and reads](#ingest) them.
 
 ## Public interface
 
@@ -51,7 +51,7 @@ How 4CE keeps collections of documents and what reading them leaves behind. The 
 
 ## Adding a document
 
-- **Kinds:** `.txt`, `.md`, `.csv` and `.pdf`, told by the name's extension in any case. A PDF must start with `%PDF-`; the others' first 64 KiB must be UTF-8 with no NUL (`first_bytes_match`).
+- **Kinds:** `.txt`, `.md`, `.csv`, `.pdf`, `.docx`, `.xlsx` and `.pptx`, told by the name's extension in any case. A PDF must start with `%PDF-` and an Office file with a zip's header; the text kinds' first 64 KiB must be UTF-8 with no NUL (`first_bytes_match`). An Office file behind a password isn't a zip, so the upload refuses it.
 - **Size:** `FOURCE_KNOWLEDGE_MAX_FILE_MB`, 50 unless set, never above the [file store's cap](storage.md). Unset, it follows a smaller store.
 - **One transaction,** the caller's: the file is [stored](storage.md), then the document is inserted as `scanning`, `knowledge.document.add` is written ([ledger](ledger.md)) and a `knowledge.ingest` [job](jobs.md) queued under `knowledge.ingest:<document>`. The worker takes it from there ([ingest](#ingest)). The bytes go first so that SQLite's write lock isn't held while they arrive.
 - **The same content** (SHA-256) in the same collection is answered with the document already there; the new file is deleted and the entry says `duplicate`. Two uploads at once can both miss the look, so the insert runs in a savepoint: when the index `documents_live_content` refuses it, the winner is read and answered the same way.
@@ -107,7 +107,7 @@ A file that can't be opened is no answer of clamd's: `scan` raises the `OSError`
 
 - **Pages of blocks.** A block is a paragraph, a heading, a row or OCR text, with its box on the page where there are pages. The result names the reader and its version.
 - **Text files** are one page with no size. `.txt` is its paragraphs; `.md` too, with `#` headings as heading blocks outside fenced code; each `.csv` row with something in it is a block, its cells apart by tabs. The whole file must be UTF-8 with no NUL, not only the head the upload looked at.
-- **PDFs** are read [page by page](#pdfs), each line a block.
+- **PDFs** are read [page by page](#pdfs), each line a block, and [Office files](#office-files) by their own libraries.
 - **Limits:** `FOURCE_KNOWLEDGE_PARSE_SECONDS` (600) for the whole read, `FOURCE_KNOWLEDGE_MAX_PAGES` (2000), and 256 MiB for the answer. On Linux the child also limits itself to 2 GiB of address space and that many seconds of CPU before it opens the file.
 - **A child past its time is killed,** on POSIX with every process it started; on Windows only the child itself, which is good enough for development.
 - **The answer is checked** against the contract (`contract.py`): page numbers rising and at most 100,001 (one past the highest page cap, so a reader can say there are more), sizes not negative, no NUL in a block's text or in the reader's name or version, each of those two at most 64 characters, and no image except when rendering, then a bare file name. The child's output is discarded, since it can quote the document.
@@ -129,6 +129,20 @@ pypdfium2 (PDFium) reads them inside the same child ([ADR-0024](../adr/0024-pdf-
 - **A second reader** can stand in. `FOURCE_KNOWLEDGE_PDF_READER` names the one tried first (`pypdfium2` unless set), and `FOURCE_KNOWLEDGE_PDF_HELPER` the file of PyMuPDF's program, which is started in pypdfium2's place or after it. The next reader is tried when one says it can't read the file, crashes or answers outside the contract, within what is left of the one deadline; a timeout or the page cap tries no other. The program itself is not built yet, so by default there is one reader.
 - **The contract** a reading program answers to is [`pdf-pages.schema.json`](../../core/knowledge/src/fource/knowledge/pdf-pages.schema.json): the request on stdin, `result.json` or `unreadable` in `out`, and the exit codes. It already holds the request for rendering pages, which nothing sends yet.
 
+### Office files
+
+python-docx, openpyxl and python-pptx read them inside the same child, and the result names the one used and its version. Their pages have no size and their blocks no box, and no page is `textless`, since pictures are not read.
+
+| File | Pages | Blocks |
+| --- | --- | --- |
+| `.docx` | one | paragraphs, those in a Title or Heading style as headings, and table rows, in the body's order; what content controls and tracked insertions hold is read, tracked deletions are not. Headers, footers, footnotes, comments, text boxes and the numbers Word puts before list items are left out |
+| `.xlsx` | one per sheet, hidden ones too | each row with something in it; a formula gives the value saved with it, so one saved without a value is empty. Chart sheets are left out |
+| `.pptx` | one per slide, hidden ones too | the title as a heading, the other text frames and table rows, those in groups too. Notes, charts and SmartArt are left out |
+
+- **A row** is its cells apart by tabs. A Word table's merged cell is given once across, and a table inside a cell is folded into that cell.
+- **A zip is checked before a library opens it:** one whose directory lists more than 10,000 parts, or more than 512 MiB unpacked, is `unreadable`.
+- **A file that opens badly** is `unreadable`, "couldn't be read as" a Word, an Excel or a PowerPoint file.
+
 ## Tables
 
 All three belong to one organisation and are under its [row-level security](database.md#row-level-security) (migration `0011`). Sessions, [organisation scoping](database.md#organisation-sessions) and commits are the caller's.
@@ -146,7 +160,7 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-There is no Office reader, no OCR, no PyMuPDF program, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
+There is no OCR, no PyMuPDF program, and no retry or removal. Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
@@ -154,4 +168,4 @@ There is no Office reader, no OCR, no PyMuPDF program, and no retry or removal. 
 
 ## Acceptance
 
-`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files and PDFs in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).
+`core/knowledge/tests/` (the tables' rules, the collections, the kinds and adding documents, on SQLite; the clamd client against a fake clamd in the test's own process; `clamd.conf` against the settings; the result contract and the PDF schema against it, and reading text files, PDFs and Office files in real child processes, with a child that runs past its deadline and a stand-in for the second PDF reader; ingest through a real worker and a stand-in scanner), `apps/server/tests/test_api.py` (the scanner in health), `apps/server/tests/test_knowledge.py` (the collection and upload routes and their guards), `apps/server/tests/test_worker.py` (the worker command reading an upload) and `apps/server/tests/test_migrate.py` (the same rules in the migrated database, and SQLite refusing a `DELETE`), all in `just test`; on PostgreSQL, `apps/server/tests/test_postgres.py` (a collection created, refused a second time, listed and viewed as the app role, forced row-level security, no `DELETE` on collections or documents, another organisation's rows out of reach, the duplicate index, a racing upload answered as a duplicate, an upload read by the worker).

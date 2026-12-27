@@ -170,7 +170,7 @@ Other files are lower case. Upper-case names are limited to `README.md`, `CHANGE
 | Check | Tool | State |
 | --- | --- | --- |
 | Python formatting and lint | ruff | built |
-| Python types | pyright (strict for `core/` and `apps/`); a library that ships no types has a stub of the calls made, in [`core/knowledge/stubs`](../../core/knowledge/stubs/pypdfium2.pyi) | built |
+| Python types | pyright (strict for `core/` and `apps/`); a library that ships no types, and that pyright knows none for, has a stub of the calls made, in [`core/knowledge/stubs`](../../core/knowledge/stubs/pypdfium2.pyi) | built |
 | Repo hygiene, and every pack's `pack.yaml` against the spec | [`tools/repo_check.py`](../../tools/repo_check.py) | built |
 | Sector neutrality | [`tools/neutrality_check.py`](../../tools/neutrality_check.py) | built |
 | Commit message words | [`tools/commit_words.py`](../../tools/commit_words.py), a commit-msg hook | built |
