@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-28 | [Knowledge: reading pages with no text](2026/12/2026-12-28-wp-wp-kn-01-ocr.md) | WP-KN-01 |
 | 2026-12-27 | [Knowledge: reading Office files](2026/12/2026-12-27-wp-wp-kn-01-office.md) | WP-KN-01 |
 | 2026-12-27 | [Knowledge: reading PDFs](2026/12/2026-12-27-wp-wp-kn-01-pdf.md) | WP-KN-01 |
 | 2026-12-27 | [Knowledge: scanning and reading an upload](2026/12/2026-12-27-wp-wp-kn-01-ingest.md) | WP-KN-01 |
