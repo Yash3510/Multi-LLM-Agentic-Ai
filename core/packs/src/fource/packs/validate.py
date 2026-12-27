@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker, ValidationError, val
 from jsonschema.protocols import Validator
 
 from fource.identity import Role
+from fource.ledger import MAX_REF_LENGTH
 from fource.packs.data import DATA_ENDINGS, load_data
 from fource.packs.errors import PackInvalid
 from fource.packs.hashing import pack_sha256
@@ -151,6 +152,13 @@ def _beyond_the_schema(manifest: dict[str, Any]) -> list[str]:
             )
     for key in ("subjects", "roles"):
         problems += _used_twice(key, manifest.get(key, []))
+    # An install's ledger entry names each signature's key, so a key must fit in a ref.
+    for role, block in manifest.get("signatures", {}).items():
+        if not block["key"].isprintable() or len(block["key"]) > MAX_REF_LENGTH:
+            problems.append(
+                f"signatures/{role}/key: must be printable text of at most "
+                f"{MAX_REF_LENGTH} characters"
+            )
     for index, needed in enumerate(manifest.get("depends", [])):
         if needed["id"] == manifest["id"]:
             problems.append(f"depends/{index}/id: a pack can't depend on itself")

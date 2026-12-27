@@ -4,6 +4,7 @@ the verifier (master plan §7.16, ADR-0014)."""
 from fource.ledger.chain import (
     ANONYMOUS,
     GENESIS,
+    MAX_REF_LENGTH,
     SYSTEM,
     Entry,
     EntryType,
@@ -34,6 +35,7 @@ from fource.ledger.verify import ChainVerifier, Problem, Verification, verify_ch
 __all__ = [
     "ANONYMOUS",
     "GENESIS",
+    "MAX_REF_LENGTH",
     "SYSTEM",
     "ChainVerifier",
     "Checkpoint",
