@@ -85,6 +85,10 @@ def validator() -> Validator:
     [
         ({"blocks": [BLOCK, BLOCK | {"kind": "ocr", "bbox": None}]}, True),
         ({"number": 100_001, "width": 0, "textless": True, "image": "page-1.png"}, True),
+        ({"number": 1.0}, True),  # an integer to a schema, however it is written
+        ({"number": 1.5}, False),
+        ({"number": "1"}, False),
+        ({"number": True}, False),
         ({"number": 0}, False),
         ({"number": 100_002}, False),
         ({"width": -1}, False),
