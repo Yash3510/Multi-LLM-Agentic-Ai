@@ -19,7 +19,7 @@ from sqlalchemy import select, update
 from fource.common import Settings, new_id, now
 from fource.db import Database
 from fource.identity import User
-from fource.jobs import Job, Worker
+from fource.jobs import Job, Worker, enqueue
 from fource.knowledge import (
     INGEST,
     OCR,
@@ -372,6 +372,26 @@ async def test_a_queued_job_asks_nothing_for_a_removed_document_or_without_a_mod
     expected = ("parsing", None) if change == "removed" else ("failed", "no_ocr_model")
     assert (document.state, document.reason_code) == expected
     assert {job.state for job in await rows(orgs, Job)} == {"done"}
+
+
+async def test_only_the_job_the_document_points_at_reads_it(orgs: Orgs, storage: Storage) -> None:
+    added = await upload(orgs, storage, [None])
+    fake = FakeModel(answer("one"))
+    ocr = OcrSetup(gateway(fake), MODEL)
+    await ingest(orgs, storage, ocr)
+    async with orgs[0].org_session(orgs[1]) as session:
+        # The document's own job waits, so only the other one is due.
+        later = now() + timedelta(hours=1)
+        await session.execute(update(Job).where(Job.kind == OCR).values(run_at=later))
+        payload = {"document": str(added.id), "actor": str(added.added_by)}
+        other = await enqueue(session, OCR, payload, key="other")
+    await work(orgs, storage, ocr)
+
+    [job] = [job for job in await rows(orgs, Job) if job.id == other]
+    assert job.state == "done"
+    assert fake.posts == []
+    assert await pages_of(orgs) == [(1, "pending", "")]
+    assert await entries(orgs, "knowledge.document.parse") == []
 
 
 async def test_the_lease_outlasts_a_batch(orgs: Orgs, storage: Storage) -> None:
