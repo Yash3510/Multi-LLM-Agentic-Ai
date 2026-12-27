@@ -1,7 +1,10 @@
 """OCR: pages with no text, handed by ingest to a vision model behind the gateway. The model
 server is a stand-in in the test's own process, and the PDFs are read in real child processes."""
 
+import base64
+import hashlib
 import importlib.util
+import json
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -27,6 +30,7 @@ from fource.knowledge import (
     add_document,
     create_collection,
     ingest_handler,
+    knowledge_jobs,
 )
 from fource.ledger import Entry, read_entries
 from fource.models import Gateway, open_gateway
@@ -43,10 +47,22 @@ _SPEC.loader.exec_module(_MODULE)
 make_pdf = _MODULE.make_pdf
 
 
-class FakeModel:
-    """A llama.cpp server that serves one model and keeps every request."""
+def answer(text: str, finish: str = "stop") -> httpx.Response:
+    """A whole answer as llama.cpp's server streams it."""
+    choices: list[dict[str, object]] = [
+        {"delta": {"content": text}},
+        {"delta": {}, "finish_reason": finish},
+    ]
+    events = [json.dumps({"choices": [choice]}) for choice in choices]
+    return httpx.Response(200, text="".join(f"data: {each}\n\n" for each in [*events, "[DONE]"]))
 
-    def __init__(self, *, vision: bool = True) -> None:
+
+class FakeModel:
+    """A llama.cpp server that serves one model, keeps every request and gives each POST the
+    next scripted answer."""
+
+    def __init__(self, *answers: httpx.Response, vision: bool = True) -> None:
+        self.answers = list(answers)
         self.requests: list[httpx.Request] = []
         self.lists: dict[str, object] = {
             "/v1/models": {"models": [], "data": [{"id": MODEL, "meta": {"n_ctx": 4096}}]},
@@ -55,7 +71,13 @@ class FakeModel:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if request.method == "POST":
+            return self.answers.pop(0)
         return httpx.Response(200, json=self.lists[request.url.path])
+
+    @property
+    def posts(self) -> list[httpx.Request]:
+        return [request for request in self.requests if request.method == "POST"]
 
 
 def gateway(fake: FakeModel, **more: Any) -> Gateway:
@@ -111,6 +133,12 @@ async def ingest(orgs: Orgs, storage: Storage, ocr: OcrSetup | None, cap: int = 
     database = orgs[0]
     handler = ingest_handler(database, storage, NoScanner(), Reader(limits(cap)), limits(cap), ocr)
     await Worker(database, {INGEST: handler}).run_once()
+
+
+async def work(orgs: Orgs, storage: Storage, ocr: OcrSetup | None) -> None:
+    """Every job that is due, as the worker runs them."""
+    jobs = knowledge_jobs(orgs[0], storage, NoScanner(), Reader(limits()), limits(), ocr)
+    await Worker(orgs[0], jobs).run_once()
 
 
 async def rows[Row](orgs: Orgs, model: type[Row]) -> list[Row]:
@@ -176,3 +204,61 @@ async def test_more_textless_pages_than_the_cap_are_not_read(
         assert "FOURCE_KNOWLEDGE_OCR_MAX_PAGES" in document.reason
         assert len(await entries(orgs, "knowledge.document.parse")) == 1
     assert fake.requests == []
+
+
+async def test_a_page_with_no_text_gets_it_from_the_model(orgs: Orgs, storage: Storage) -> None:
+    await upload(orgs, storage, [[(72, 700, "Typed")], None])
+    fake = FakeModel(answer("  Read from\nthe picture.\x00  "))
+    await work(orgs, storage, OcrSetup(gateway(fake), MODEL))
+
+    assert await pages_of(orgs) == [(1, "text", "Typed"), (2, "ocr", "Read from\nthe picture.")]
+    [page] = [page for page in await rows(orgs, DocumentPage) if page.number == 2]
+    assert page.blocks == [
+        {
+            "kind": "ocr",
+            "text": page.text,
+            "bbox": [0, 0, 612, 792],
+            "model": MODEL,
+            "prompt_version": 1,
+        }
+    ]
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.ocr_pages, document.ocr_model) == ("parsed", 1, MODEL)
+    text_sha256 = hashlib.sha256(b"Typed\n\nRead from\nthe picture.").hexdigest()
+    assert document.text_sha256 == text_sha256 and document.parsed_at
+    [entry] = await entries(orgs, "knowledge.document.parse")
+    assert (entry.refs["ocr_pages"], entry.refs["ocr_model"]) == ("1", MODEL)
+    assert entry.refs["ocr_prompt"] == "1" and entry.outputs_sha256 == text_sha256
+    [call] = await entries(orgs, "model.call")
+    assert call.actor == f"user:{document.added_by}"
+
+    [sent] = fake.posts
+    body = json.loads(sent.content)
+    assert (body["model"], body["max_tokens"]) == (MODEL, 4096)
+    [message] = body["messages"]
+    [_, picture] = message["content"]
+    png = base64.b64decode(picture["image_url"]["url"].removeprefix("data:image/png;base64,"))
+    assert max(int.from_bytes(png[16:20]), int.from_bytes(png[20:24])) == 300
+
+
+async def test_twelve_pages_take_three_jobs(orgs: Orgs, storage: Storage) -> None:
+    added = await upload(orgs, storage, [None] * 12)
+    fake = FakeModel(*[answer(f"Page {number}") for number in range(1, 13)])
+    await work(orgs, storage, OcrSetup(gateway(fake), MODEL))
+
+    jobs = sorted(job.key or "" for job in await rows(orgs, Job) if job.kind == "knowledge.ocr")
+    assert jobs == sorted(f"knowledge.ocr:{added.id}:{first}" for first in (1, 6, 11))
+    assert [text for _, _, text in await pages_of(orgs)] == [f"Page {n}" for n in range(1, 13)]
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.ocr_pages) == ("parsed", 12)
+    assert len(await entries(orgs, "model.call")) == 12
+    assert len(await entries(orgs, "knowledge.document.parse")) == 1
+
+
+async def test_pages_with_nothing_on_them_leave_no_text(orgs: Orgs, storage: Storage) -> None:
+    await upload(orgs, storage, [None, None])
+    await work(orgs, storage, OcrSetup(gateway(FakeModel(answer(""), answer("  "))), MODEL))
+
+    assert await pages_of(orgs) == [(1, "ocr", ""), (2, "ocr", "")]
+    [document] = await rows(orgs, Document)
+    assert (document.state, document.reason_code, document.ocr_pages) == ("failed", "no_text", 2)
