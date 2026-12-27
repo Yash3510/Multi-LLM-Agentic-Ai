@@ -3,7 +3,7 @@ finds is listed, not only the first, so an author can fix them together."""
 
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
@@ -85,7 +85,9 @@ def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
     for path in paths:
         rules = load_data(path, by_path[path])
         found = _schema_problems("rule-pack", rules, "rule pack")
-        problems += [f"{path}: {problem}" for problem in found]
+        # What a rule pack says of itself is checked only once it has the schema's shape.
+        inside = found or _inside_problems(cast("dict[str, Any]", rules))
+        problems += [f"{path}: {problem}" for problem in inside]
         if not found:
             rule_packs.append((path, cast("dict[str, Any]", rules)))
     for path, data in by_path.items():
@@ -132,11 +134,7 @@ def _beyond_the_schema(manifest: dict[str, Any]) -> list[str]:
                 f"{', '.join(Role)}"
             )
     for key in ("subjects", "roles"):
-        seen: set[str] = set()
-        for index, item in enumerate(manifest.get(key, [])):
-            if item["id"] in seen:
-                problems.append(f"{key}/{index}/id: {item['id']!r} is used twice")
-            seen.add(item["id"])
+        problems += _used_twice(key, manifest.get(key, []))
     for index, needed in enumerate(manifest.get("depends", [])):
         if needed["id"] == manifest["id"]:
             problems.append(f"depends/{index}/id: a pack can't depend on itself")
@@ -152,6 +150,50 @@ def _beyond_the_schema(manifest: dict[str, Any]) -> list[str]:
         first = folders.setdefault(folder, kind)
         if first != kind:
             problems.append(f"contents/{kind}: names the same folder as {first}")
+    return problems
+
+
+def _used_twice(key: str, items: list[dict[str, Any]]) -> list[str]:
+    seen: set[str] = set()
+    problems: list[str] = []
+    for index, item in enumerate(items):
+        if item["id"] in seen:
+            problems.append(f"{key}/{index}/id: {item['id']!r} is used twice")
+        seen.add(item["id"])
+    return problems
+
+
+def _inside_problems(rules: dict[str, Any]) -> list[str]:
+    """Ids declared once and used as declared, and a date the calendar has."""
+    declared = {parameter["id"] for parameter in rules["parameters"]}
+    named = {rule["id"] for rule in rules["rules"]}
+    problems = _used_twice("parameters", rules["parameters"])
+    problems += _used_twice("rules", rules["rules"])
+    for index, rule in enumerate(rules["rules"]):
+        if rule["parameter"] not in declared:
+            problems.append(
+                f"rules/{index}/parameter: {rule['parameter']!r} is not a declared parameter"
+            )
+        if rule["type"] == "date" and rule["reference"] not in declared | {"run_date"}:
+            problems.append(
+                f"rules/{index}/reference: {rule['reference']!r} is not run_date "
+                "or a declared parameter"
+            )
+    for index, test in enumerate(rules["tests"]):
+        problems += [
+            f"tests/{index}/readings: {name!r} is not a declared parameter"
+            for name in test["readings"]
+            if name not in declared
+        ]
+        problems += [
+            f"tests/{index}/expect: {name!r} is not a rule of this rule pack"
+            for name in test["expect"]
+            if name not in named
+        ]
+    try:
+        date.fromisoformat(rules["effective_from"])
+    except ValueError:
+        problems.append(f"effective_from: {rules['effective_from']!r} is not a date")
     return problems
 
 
