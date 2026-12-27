@@ -102,7 +102,7 @@ The [repo check](repository.md#ci) reads each `packs/<kind>/<id>/pack.yaml` with
 
 ## Versions and ranges
 
-A version is compared number by number, so `0.10.0` comes after `0.9.0`. A range is comparators with spaces between, all of which must hold, such as `>=0.2 <1.0`. A comparator is `>=`, `>`, `<=`, `<` or `==` with a version of one to three numbers, a missing number being 0; a version alone means `==`. PEP 440 writes its ranges with commas, so these are not its ranges: `>=1.0,<2`, `~1.0` and a space after a sign are refused.
+A version is compared number by number, so `0.10.0` comes after `0.9.0`. A range is comparators with spaces between, all of which must hold, such as `>=0.2 <1.0`. A comparator is `>=`, `>`, `<=`, `<` or `==` with a version of one to three numbers, a missing number being 0; a version alone means `==`. PEP 440 writes its ranges with commas, so these are not its ranges: `>=1.0,<2`, `~1.0` and a space after a sign are refused. So is a tab, a line break or a no-break space: only a space separates comparators.
 
 ## The pack hash
 

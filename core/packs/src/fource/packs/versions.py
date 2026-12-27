@@ -49,7 +49,8 @@ class Range:
 def parse_range(text: str) -> Range:
     """A range as written, comparators with spaces between; `ValueError` if it isn't one."""
     comparators: list[tuple[str, Version]] = []
-    for part in text.split():
+    # Split on the space alone: a tab or a line break stays in its part, which then is refused.
+    for part in filter(None, text.split(" ")):
         bound = part.lstrip("<>=")
         sign = part.removesuffix(bound)
         if sign not in _OPERATORS:
