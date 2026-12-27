@@ -25,6 +25,7 @@ One canonical page per subsystem. Start with the [overview](overview.md).
 | [Live state](live.md) | active |
 | [File storage](storage.md) | active |
 | [Knowledge](knowledge.md) | active |
+| [Pack system](packs.md) | active |
 | [Model gateway](models.md) | active |
 | [API](api.md) | active |
 | [Frontend](frontend.md) | planned |

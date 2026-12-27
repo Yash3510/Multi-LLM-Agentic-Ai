@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01); the loader, validator, namespacing, signing and activation follow in WP-PK-02 and WP-PK-03.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01) and reads a pack's data files strictly; the rest of the loader, the validator, namespacing and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -10,6 +10,9 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | --- | --- |
 | `SCHEMAS` | The schema names: `pack` and `rule-pack` |
 | `schema(name)` | The JSON Schema (draft 2020-12) for a pack manifest (`pack.yaml`) or a rule pack |
+| `load_data(path, data)` | What a `.yaml`, `.yml` or `.json` file of a pack says, [read strictly](../../docs/architecture/packs.md#reading-data-files) |
+| `MAX_DATA_BYTES` | 1 MiB, the largest data file read |
+| `PackUnreadable` | A file that was refused (`pack_unreadable`), with each problem in `problems` |
 
 ```python
 from jsonschema import Draft202012Validator
@@ -23,7 +26,7 @@ Draft202012Validator(schema("rule-pack")).validate(rule_pack)
 - **Pack manifest** ([`pack.schema.json`](src/fource/packs/schemas/pack.schema.json)): id, title, semantic version, kind (`sector` or `cross`), risk tier, summary, locales, dependencies with version ranges, minimum profile, subjects and roles with per-locale labels, the content folders it ships, signed code, and signatures. Signatures may be absent while authoring; activation will require them.
 - **Rule Pack** ([`rule-pack.schema.json`](src/fource/packs/schemas/rule-pack.schema.json)): the rulebook it cites (clause references and limits, never its text), author, approver, effective date, parameters with units, rules, the verdict for a missing reading (never `PASS`), and tests (at least one). Rule types: `band`, `enum`, `presence` / `absence`, `expression`, `date` and `authority`, each with an exact shape; every outcome names its clause.
 
-Decided in ADR-0012 and ADR-0019 (both to be written with WP-PK-02). Open points are listed in [the work log](../../docs/log/README.md).
+Decided in ADR-0019 (to be written with WP-PK-02) and ADR-0012 (to be written with WP-PK-03, the signing work). Open points are listed in [the work log](../../docs/log/README.md).
 
 ## Tests
 
