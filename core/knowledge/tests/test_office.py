@@ -69,9 +69,9 @@ def powerpoint(path: Path) -> None:
 MAKE: dict[Kind, Callable[[Path], None]] = {"docx": word, "xlsx": excel, "pptx": powerpoint}
 
 
-async def read(folder: Path, kind: Kind) -> Read | Failed:
+async def read(folder: Path, kind: Kind, max_pages: int = 20) -> Read | Failed:
     """The file is named as ingest names its copy, with no extension."""
-    limits = Limits(max_pages=20, parse_seconds=60, scan_seconds=90)
+    limits = Limits(max_pages=max_pages, parse_seconds=60, scan_seconds=90)
     return await Reader(limits).read(folder / "file", kind, folder)
 
 
@@ -154,3 +154,25 @@ async def test_a_zip_that_is_not_that_office_file_is_unreadable(
         package.writestr("notes.txt", "Nothing of an Office file.")
     reason = f"The file couldn't be read as {what}."
     assert await read(tmp_path, kind) == Failed(ReasonCode.UNREADABLE, reason)
+
+
+@pytest.mark.parametrize("kind", ["xlsx", "pptx"])
+async def test_sheets_and_slides_count_against_the_page_cap(tmp_path: Path, kind: Kind) -> None:
+    MAKE[kind](tmp_path / "file")
+    reason = "The file has more than 1 pages."
+    assert await read(tmp_path, kind, max_pages=1) == Failed(ReasonCode.PAGE_LIMIT, reason)
+
+
+async def test_a_sheet_that_records_too_small_a_size_is_read_whole(tmp_path: Path) -> None:
+    excel(tmp_path / "book")
+    with zipfile.ZipFile(tmp_path / "book") as book:
+        parts = {name: book.read(name) for name in book.namelist()}
+    sheet = "xl/worksheets/sheet1.xml"
+    assert b'<dimension ref="A1:C3"' in parts[sheet]
+    parts[sheet] = parts[sheet].replace(b'<dimension ref="A1:C3"', b'<dimension ref="A1"')
+    with zipfile.ZipFile(tmp_path / "file", "w") as book:
+        for name, part in parts.items():
+            book.writestr(name, part)
+    outcome = await read(tmp_path, "xlsx")
+    assert isinstance(outcome, Read), outcome
+    assert [block.text for block in outcome.result.pages[0].blocks] == ["name\tcount", "bolt\t4"]
