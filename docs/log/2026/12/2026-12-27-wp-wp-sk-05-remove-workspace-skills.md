@@ -42,7 +42,7 @@ The owner's decision of 2026-12-18, plan (b) for Skills: remove `/workspace/skil
 | `apps/web/src/lib/ui/` (`skills.ts`, `skills.test.ts`) | removed |
 | `apps/web/src/app.d.ts` | no skill draft in the page's state |
 | `apps/web/e2e/skills.spec.ts` | the browser tests |
-| `docs/architecture/` (`frontend.md`, `web-data-contract.md`, `web-screens.md`), `docs/log/README.md` | the docs |
+| `docs/architecture/` (`frontend.md`, `web-data-contract.md`, `web-screens.md`, `design-system.md`), `docs/log/README.md` | the docs |
 
 ## How it was verified
 
@@ -70,7 +70,7 @@ The full `just check` of this branch's tip is recorded in the entry that ends th
 
 ## Docs updated
 
-[Frontend](../../../architecture/frontend.md#wp-sk-05-part-9-the-workspace-loses-its-skills) (part 9), the [web data contract](../../../architecture/web-data-contract.md) (the old calls removed; who the installed skills are listed to), [web screens](../../../architecture/web-screens.md) (built so far) and the [work log](../../README.md).
+[Frontend](../../../architecture/frontend.md#wp-sk-05-part-9-the-workspace-loses-its-skills) (part 9), the [web data contract](../../../architecture/web-data-contract.md) (the old calls removed; who the installed skills are listed to), [web screens](../../../architecture/web-screens.md) (built so far), the [design system](../../../architecture/design-system.md) (the help under a picker) and the [work log](../../README.md).
 
 ## Known limits and follow-ups
 

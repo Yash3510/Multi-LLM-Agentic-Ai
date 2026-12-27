@@ -1837,7 +1837,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Files:** `apps/web/src/routes/workspace/` (`+layout.svelte`, `[tab]/`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/src/lib/ui/components/` (`ModelEditor.svelte`, `WorkspaceTabs.svelte`, `workspace.test.ts`, and the removed components and test), `apps/web/src/lib/ui/` (`skills.ts` and its test, removed), `apps/web/src/app.d.ts`, `apps/web/e2e/skills.spec.ts`.
 
-**Docs:** this page, the web data contract, web-screens.md (built so far) and a work-log entry.
+**Docs:** this page, the web data contract, web-screens.md (built so far), the design system (the help under a picker) and a work-log entry.
 
 **Out of scope:** Skill Studio, permission diffs and usage signals (the Phase 3 package, planned); a chat using a skill (WP-SK-03).
 
