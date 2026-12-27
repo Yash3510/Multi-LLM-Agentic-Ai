@@ -1,4 +1,5 @@
 """Ingest (ADR-0049): the job that scans an uploaded file, reads it and records what it held.
+Pages with no text are left for OCR jobs, which then record the document.
 
 Its reading and its interim writes are short organisation sessions of its own. The job's session
 is written only at the end, so SQLite's write lock isn't held through the scan and the read, and
@@ -21,6 +22,7 @@ from fource.knowledge.documents import INGEST
 from fource.knowledge.errors import ScanLimit
 from fource.knowledge.kinds import Kind
 from fource.knowledge.models import Document, DocumentPage
+from fource.knowledge.ocr import OcrSetup, barred, queue_ocr
 from fource.knowledge.records import all_read, append_parse_entry, copy_file, failed
 from fource.knowledge.runner import Failed, Limits, Reader
 from fource.knowledge.scanner import Scanner
@@ -35,7 +37,12 @@ _Outcome = tuple[dict[str, object], Sequence[Page]]
 
 
 def ingest_handler(
-    database: Database, storage: Storage, scanner: Scanner, reader: Reader, limits: Limits
+    database: Database,
+    storage: Storage,
+    scanner: Scanner,
+    reader: Reader,
+    limits: Limits,
+    ocr: OcrSetup | None = None,
 ) -> Handler:
     """The worker's handler for `knowledge.ingest` jobs (payload: the document and the actor).
     A scanner or file store that can't answer raises, so the job is tried again."""
@@ -73,7 +80,7 @@ def ingest_handler(
         read = await reader.read(copy, cast("Kind", document.kind), out)
         if isinstance(read, Failed):
             return failed(read.code, read.reason), ()
-        return _parsed(read.result), read.result.pages
+        return _parsed(read.result, ocr, limits.ocr_max_pages), read.result.pages
 
     async def run(session: AsyncSession, job: HeldJob) -> None:
         with TemporaryDirectory() as folder:
@@ -97,13 +104,16 @@ def _page_text(page: Page) -> str:
     return "\n\n".join(block.text for block in page.blocks)
 
 
-def _parsed(result: ReaderResult) -> dict[str, object]:
-    """A read's columns."""
+def _parsed(result: ReaderResult, ocr: OcrSetup | None, cap: int) -> dict[str, object]:
+    """A read's columns. With pages left for OCR the document stays `parsing`, unless they
+    can't go to a model."""
     values: dict[str, object] = {
         "reader": result.reader,
         "reader_version": result.version,
         "page_count": len(result.pages),
     }
+    if textless := sum(page.textless for page in result.pages):
+        return values | (barred(ocr, textless, cap) or {})
     text = "\n\n".join(_page_text(page) for page in result.pages)
     return values | {"ocr_pages": 0} | all_read(text)
 
@@ -142,12 +152,18 @@ async def _record(
             number=page.number,
             width=page.width,
             height=page.height,
-            source=PageSource.TEXT,
-            text=_page_text(page),
-            blocks=[block.model_dump(mode="json") for block in page.blocks],
+            source=PageSource.PENDING if page.textless else PageSource.TEXT,
+            text="" if page.textless else _page_text(page),
+            blocks=[]
+            if page.textless
+            else [block.model_dump(mode="json") for block in page.blocks],
         )
         for page in pages
     )
+    if document.state == DocumentState.PARSING:  # pages wait for OCR, which records it
+        first = min(page.number for page in pages if page.textless)
+        await queue_ocr(session, document, first, job.payload)
+        return
     if document.reason_code == ReasonCode.REFUSED:
         await storage.delete(session, document.file_id, actor=actor)
     await append_parse_entry(session, document, actor=actor)

@@ -41,6 +41,7 @@ from fource.knowledge.kinds import (
     kind_of,
 )
 from fource.knowledge.models import Collection, Document, DocumentPage
+from fource.knowledge.ocr import OCR, OcrSetup
 from fource.knowledge.runner import (
     PDFIUM,
     ChildOutcome,
@@ -70,6 +71,7 @@ __all__ = [
     "FILE_NAME_LENGTH",
     "INGEST",
     "KINDS",
+    "OCR",
     "PDFIUM",
     "SNIFF_BYTES",
     "Added",
@@ -95,6 +97,7 @@ __all__ = [
     "Limits",
     "NoScanner",
     "NotCollectionOwner",
+    "OcrSetup",
     "Page",
     "PageSource",
     "PdfBackend",
