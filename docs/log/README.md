@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-28 | [Pack system: rule packs checked across files, and namespaced ids](2026/12/2026-12-28-wp-wp-pk-02-rule-checks.md) | WP-PK-02 |
 | 2026-12-28 | [Pack system: the manifest checks and version ranges](2026/12/2026-12-28-wp-wp-pk-02-manifest-checks.md) | WP-PK-02 |
 | 2026-12-28 | [Pack system: checking a pack against the published schemas](2026/12/2026-12-28-wp-wp-pk-02-schemas.md) | WP-PK-02 |
 | 2026-12-28 | [Pack system: reading a pack folder safely, and the pack hash](2026/12/2026-12-28-wp-wp-pk-02-reader.md) | WP-PK-02 |
