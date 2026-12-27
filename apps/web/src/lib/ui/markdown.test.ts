@@ -46,6 +46,72 @@ describe('renderMarkdown', () => {
     const box = dom('[click](javascript:alert(3))');
     expect(box.querySelector('a')?.hasAttribute('href') ?? false).toBe(false);
   });
+
+  it('leaves nothing for the browser to fetch or send to another host, only links', () => {
+    const outside = 'https://outside.example';
+    const box = dom(
+      [
+        `![chart](${outside}/a.png)`,
+        `<img src="${outside}/b.png" srcset="${outside}/c.png 2x" alt="plan">`,
+        `<picture><source srcset="${outside}/d.png"><img src="${outside}/e.png"></picture>`,
+        `<video src="${outside}/f.mp4" poster="${outside}/g.png"></video>`,
+        `<audio><source src="${outside}/h.mp3"></audio>`,
+        `<input type="image" src="${outside}/i.png">`,
+        `<table background="${outside}/j.png"><tr><td>a cell</td></tr></table>`,
+        `<p style="background:url(${outside}/k.png)">a styled line</p>`,
+        `<style>@import "${outside}/l.css";</style>`,
+        `<form action="${outside}/m"><button formaction="${outside}/n">Send</button></form>`,
+        `<iframe src="${outside}/o"></iframe>`,
+        `<svg><image href="${outside}/p.png"/></svg>`,
+        `<link rel="stylesheet" href="${outside}/q.css">`,
+      ].join('\n\n'),
+    );
+    expect(box.textContent).toContain('a cell');
+    expect(box.textContent).toContain('a styled line');
+    expect(box.querySelector('form')).toBeNull();
+    for (const link of box.querySelectorAll('a')) link.remove();
+    expect(box.innerHTML).not.toContain('outside.example');
+  });
+
+  it('puts a link where an image was, named by its text', () => {
+    const links = dom(
+      '![Trend of approvals](https://a.example/t.png)\n\n<img src="https://a.example/u.png">\n\n' +
+        '![](https://a.example/v.png "Q3")',
+    ).querySelectorAll('a');
+    expect([...links].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Image: Trend of approvals', 'https://a.example/t.png'],
+      ['Image', 'https://a.example/u.png'],
+      ['Image: Q3', 'https://a.example/v.png'],
+    ]);
+    // The same as any other link: a new tab, and no address that would run.
+    expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
+    expect(renderMarkdown('![x](javascript:alert(1))')).not.toContain('javascript:');
+    // One with no address leads nowhere, so it is only its words.
+    expect(dom('![Plan]()').innerHTML).toBe('<p>Image: Plan</p>\n');
+  });
+
+  it("keeps a linked image's own link", () => {
+    const links = dom('[![Build](https://a.example/b.svg)](https://b.example)').querySelectorAll(
+      'a',
+    );
+    expect([...links].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Image: Build', 'https://b.example'],
+    ]);
+  });
+
+  it('keeps what changes how a line reads: powers, struck-out text, line breaks and tasks', () => {
+    const box = dom(
+      '10<sup>6</sup> of H<sub>2</sub>O, <s>20</s> ~~30~~\n\n- [x] done\n\n| a |\n| - |\n| 1<br>2 |',
+    );
+    expect(box.querySelector('p')?.innerHTML).toBe(
+      '10<sup>6</sup> of H<sub>2</sub>O, <s>20</s> <del>30</del>',
+    );
+    expect(box.querySelector('li input[type="checkbox"]')?.matches('[checked][disabled]')).toBe(
+      true,
+    );
+    expect(box.querySelector('td')?.innerHTML).toBe('1<br>2');
+    expect(dom('<div>10</div><div>20</div>').querySelectorAll('div')).toHaveLength(2);
+  });
 });
 
 describe('renderUntrusted', () => {

@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-27 | [apps/web: outside images in answers, and people who share a name](2026/12/2026-12-27-fix-wp-ui-15-outside-images-and-namesakes.md) | WP-UI-15 (fix) |
 | 2026-12-27 | [apps/web: people and each person's own roles from the server](2026/12/2026-12-27-wp-wp-ui-15-people-on-server.md) | WP-UI-15 (part 5) |
 | 2026-12-27 | [docs: the state after knowledge and skills](2026/12/2026-12-27-docs-wp-sk-05-state.md) | WP-SK-05 |
 | 2026-12-27 | [apps/web: the workspace loses its skills](2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md) | WP-SK-05 (part 9) |
