@@ -90,7 +90,11 @@ def test_names_that_differ_only_in_case_are_refused(
     assert case_twin(["a.md", "b.md", "A.md"]) == "A.md"
     assert case_twin(["a.md", "b.md"]) is None
     if (root / "demo" / "A.md").exists():  # this file system can't hold both
-        monkeypatch.setattr("fource.packs.reading.case_twin", lambda names: "a.md")
+
+        def found(names: object) -> str:
+            return "a.md"
+
+        monkeypatch.setattr("fource.packs.reading.case_twin", found)
     else:
         (root / "demo" / "A.md").write_bytes(b"")
     assert "differs only in case" in refused(root)
