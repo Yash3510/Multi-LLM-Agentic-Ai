@@ -1,8 +1,21 @@
-"""Checks a pack against the published schemas."""
+"""Checks a pack against the published schemas. Every problem is listed, not only the first,
+so an author can fix them in one pass."""
 
+from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
+from typing import Any, cast
 
-from jsonschema import FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema.protocols import Validator
+
+from fource.packs.data import load_data
+from fource.packs.errors import PackInvalid
+from fource.packs.hashing import pack_sha256
+from fource.packs.reading import Caps, PackFile, read_folder
+from fource.packs.schemas import schema
+
+_CAPS = Caps()
 
 FORMATS = FormatChecker()
 
@@ -15,3 +28,46 @@ def _is_date_time(value: object) -> bool:
             raise ValueError(f"{value!r} has no time")
         datetime.fromisoformat(value)
     return True
+
+
+@dataclass(frozen=True)
+class LoadedPack:
+    """A pack read from its folder that passed the checks."""
+
+    manifest: dict[str, object]
+    rule_packs: tuple[dict[str, object], ...]
+    files: tuple[PackFile, ...]
+    sha256: str
+
+
+def manifest_problems(manifest: object) -> list[str]:
+    """What is wrong with what a `pack.yaml` says, each as `<where>: <problem>`."""
+    return _schema_problems("pack", manifest, "manifest")
+
+
+def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
+    """Reads and checks a pack folder. A file that can't be read safely is `PackUnreadable`;
+    everything the schemas refuse is one `PackInvalid`."""
+    manifest, files = read_folder(root, caps)
+    problems = [f"pack.yaml: {problem}" for problem in manifest_problems(manifest)]
+    rule_packs: list[dict[str, object]] = []
+    for file in files:
+        if file.path.startswith("rules/") and file.path.endswith((".yaml", ".yml", ".json")):
+            rules = load_data(file.path, file.data)
+            found = _schema_problems("rule-pack", rules, "rule pack")
+            problems += [f"{file.path}: {problem}" for problem in found]
+            rule_packs.append(cast("dict[str, object]", rules))  # or the pack is refused below
+    if problems:
+        raise PackInvalid(problems)
+    return LoadedPack(manifest, tuple(rule_packs), files, pack_sha256(manifest, files))
+
+
+def _validator(name: str) -> Validator:
+    return Draft202012Validator(schema(name), format_checker=FORMATS)
+
+
+def _schema_problems(name: str, document: Any, top: str) -> list[str]:
+    return [
+        f"{'/'.join(map(str, error.absolute_path)) or top}: {error.message}"
+        for error in _validator(name).iter_errors(document)
+    ]
