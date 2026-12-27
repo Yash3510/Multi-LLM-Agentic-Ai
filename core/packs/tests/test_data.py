@@ -2,7 +2,7 @@
 
 import pytest
 
-from fource.packs import PackUnreadable, load_data
+from fource.packs import MAX_DATA_BYTES, PackUnreadable, load_data
 
 DEEP = "nested too deeply"
 
@@ -40,7 +40,6 @@ def refused(path: str, data: bytes) -> str:
         ("[" * 33 + "]" * 33, DEEP),
         ("[" * 200_000, DEEP),
         ("a: 1\n---\nb: 2", "found another document"),
-        ("a: " + "x" * 1024 * 1024, "larger than 1 MiB"),
     ],
     ids=short,
 )
@@ -68,6 +67,13 @@ def test_yaml_that_is_not_utf_8_is_refused() -> None:
 )
 def test_hostile_json_is_refused(data: bytes, says: str) -> None:
     assert says in refused("rules.json", data)
+
+
+def test_a_file_of_1_mib_loads_and_one_byte_more_is_refused() -> None:
+    largest = b"a: " + b"x" * (MAX_DATA_BYTES - 3)
+    assert MAX_DATA_BYTES == 1024 * 1024 == len(largest)
+    assert load_data("pack.yaml", largest)
+    assert "larger than 1 MiB" in refused("pack.yaml", largest + b"x")
 
 
 @pytest.mark.parametrize("path", ["pack.yaml", "rules.json"])
