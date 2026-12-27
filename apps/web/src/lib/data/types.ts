@@ -1365,7 +1365,10 @@ export interface DataSource {
    * collection already holds isn't added again: the document holding it comes back as a duplicate.
    */
   uploadDocument(collection: string, file: File): Promise<Upload>;
-  /** The installed skills (WP-SK-05), built-in first, for an Admin or a Skill Approver. */
+  /**
+   * The installed skills (WP-SK-05), built-in first: every one for an Admin or a Skill Approver, and
+   * for anyone else the approved ones that reach them, which the model editor offers.
+   */
   listInstalledSkills(): Promise<InstalledSkill[]>;
   /** One installed skill in full, or undefined. */
   getInstalledSkill(id: string): Promise<SkillDetail | undefined>;

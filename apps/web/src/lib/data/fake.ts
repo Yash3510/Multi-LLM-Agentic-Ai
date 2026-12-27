@@ -3112,13 +3112,21 @@ export function createFakeSource({
       return { document: structuredClone(added.doc), duplicate: false };
     },
     // Built-in skills first, then the rest newest first.
+    // Whoever manages skills sees every one; anyone else, the approved ones that reach them.
     async listInstalledSkills() {
+      const manages = holds('admin') || holds('skill-approver');
+      const mine = groups.filter((one) => one.members.includes(user?.id ?? ''));
+      const reaches = ({ status, scope }: KeptSkill) =>
+        status === 'approved' &&
+        (scope === 'organisation' || mine.some((group) => scope?.includes(group.name)));
       const builtIn = (one: KeptSkill) => Number(one.source === 'built-in');
-      const shown = [...installedSkills].sort(
-        (a, b) =>
-          builtIn(b) - builtIn(a) ||
-          (builtIn(a) ? 0 : b.installed.getTime() - a.installed.getTime()),
-      );
+      const shown = installedSkills
+        .filter((one) => manages || reaches(one))
+        .sort(
+          (a, b) =>
+            builtIn(b) - builtIn(a) ||
+            (builtIn(a) ? 0 : b.installed.getTime() - a.installed.getTime()),
+        );
       return Promise.all(shown.map(skillOf));
     },
     async getInstalledSkill(id) {
