@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from fource.common import Settings
 from fource.knowledge import Collection, Document, DocumentPage
+from fource.packs import PackVersion, PackVersionFile
 from fource.server.migrate import alembic_config, downgrade, migration_url, upgrade
 
 
@@ -22,6 +23,7 @@ def test_migrations_go_up_down_and_up_again(tmp_path: Path) -> None:
     upgrade(url)
     expected = {"users", "revoked_tokens", "ledger_entries", "ledger_heads", "jobs", "stored_files"}
     expected |= {"collections", "documents", "document_pages"}
+    expected |= {"pack_versions", "pack_files"}
     assert expected | {"orgs"} <= tables(path)
     slugs = sqlite3.connect(path).execute("SELECT slug FROM orgs").fetchall()
     assert slugs == [("default",)]
@@ -300,3 +302,85 @@ def test_collections_and_documents_are_never_deleted_on_sqlite(tmp_path: Path) -
         with pytest.raises(sqlite3.IntegrityError, match="never deleted"):
             connection.execute(f"DELETE FROM {table}")
     connection.close()
+
+
+def add_pack_version(connection: sqlite3.Connection, **values: object) -> str:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    version_id = uuid.uuid4().hex
+    row = {
+        "id": version_id,
+        "org_id": org_id,
+        "created_at": "2026-12-28 10:22:31",
+        "pack_id": "example-department",
+        "version": "0.1.0",
+        "sha256": "0" * 64,
+        "kind": "cross",
+        "risk_tier": 1,
+        "manifest": "{}",
+        "signatures": "{}",
+        "rule_packs": "[]",
+        "file_count": 1,
+        "size_bytes": 1,
+        "active": 0,
+    } | values
+    marks = ", ".join("?" * len(row))
+    connection.execute(
+        f"INSERT INTO pack_versions ({', '.join(row)}) VALUES ({marks})", tuple(row.values())
+    )
+    return version_id
+
+
+def add_pack_file(connection: sqlite3.Connection, version_id: str) -> None:
+    (org_id,) = connection.execute("SELECT id FROM orgs").fetchone()
+    connection.execute(
+        "INSERT INTO pack_files (id, org_id, created_at, version_id, path, size, sha256, content)"
+        " VALUES (?, ?, '2026-12-28 10:22:31', ?, 'pack.yaml', 1, ?, x'00')",
+        (uuid.uuid4().hex, org_id, version_id, "0" * 64),
+    )
+
+
+def test_0012_makes_the_columns_the_models_name(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    upgrade(f"sqlite+aiosqlite:///{path.as_posix()}")
+    for model in (PackVersion, PackVersionFile):
+        named = {column.name for column in model.__table__.columns}
+        assert columns(path, model.__tablename__) == named
+
+
+def test_0012_refuses_what_the_models_refuse(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    upgrade(f"sqlite+aiosqlite:///{path.as_posix()}")
+    connection = sqlite3.connect(path)
+    for column, value in (("kind", "other"), ("risk_tier", 4)):
+        with pytest.raises(sqlite3.IntegrityError, match=f"pack_versions_{column}"):
+            add_pack_version(connection, **{column: value})
+    version_id = add_pack_version(connection, active=1)
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_pack_version(connection)
+    add_pack_version(connection, version="0.2.0")
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_pack_version(connection, version="0.3.0", active=1)
+    add_pack_file(connection, version_id)
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        add_pack_file(connection, version_id)
+    connection.close()
+
+
+def test_pack_versions_and_files_are_never_deleted_on_sqlite(tmp_path: Path) -> None:
+    path = tmp_path / "fource.db"
+    url = f"sqlite+aiosqlite:///{path.as_posix()}"
+    upgrade(url)
+    connection = sqlite3.connect(path)
+    add_pack_file(connection, add_pack_version(connection))
+    connection.commit()
+    connection.execute("UPDATE pack_versions SET active = 1")  # activation flips it
+    for table in ("pack_files", "pack_versions"):
+        with pytest.raises(sqlite3.IntegrityError, match=f"{table} rows are never deleted"):
+            connection.execute(f"DELETE FROM {table}")
+    with pytest.raises(sqlite3.IntegrityError, match="pack_files rows are never changed"):
+        connection.execute("UPDATE pack_files SET content = x'01'")
+    connection.close()
+    downgrade(url, "0011")
+    assert not {"pack_versions", "pack_files"} & tables(path)
+    upgrade(url)
+    assert {"pack_versions", "pack_files"} <= tables(path)
