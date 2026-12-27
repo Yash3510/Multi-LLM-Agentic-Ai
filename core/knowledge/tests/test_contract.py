@@ -29,6 +29,7 @@ def test_a_good_result_validates() -> None:
     assert [page.number for page in result.pages] == [1, 3]
     assert result.pages[0].blocks[0].bbox == (72, 72, 540, 90.5)
     ReaderResult.model_validate_json(a_result({"image": "page-1.png"}), context=RENDER)
+    ReaderResult.model_validate_json(a_result({"number": 100_000}))
 
 
 @pytest.mark.parametrize(
@@ -42,11 +43,22 @@ def test_a_good_result_validates() -> None:
         [{"width": float("nan")}],
         [{"blocks": [BLOCK | {"bbox": [0, 0, 1]}]}],
         [{"image": "page-1.png"}],  # nothing is rendered when reading
+        [{"blocks": [BLOCK | {"text": "a\x00b"}]}],  # PostgreSQL takes no NUL in text
+        [{"number": 100_001}],  # past the highest page cap
     ],
 )
 def test_a_result_outside_the_contract_is_refused(pages: list[dict[str, object]]) -> None:
     with pytest.raises(ValidationError):
         ReaderResult.model_validate_json(a_result(*pages))
+
+
+@pytest.mark.parametrize("field", ["reader", "version"])
+def test_a_reader_name_the_tables_cannot_hold_is_refused(field: str) -> None:
+    result: dict[str, object] = {"reader": "r" * 64, "version": "1" * 64, "pages": []}
+    ReaderResult.model_validate_json(json.dumps(result))
+    for value in ("x" * 65, "a\x00b"):
+        with pytest.raises(ValidationError):
+            ReaderResult.model_validate_json(json.dumps(result | {field: value}))
 
 
 @pytest.mark.parametrize("name", ["a/p.png", "a\\p.png", "..", "p..png", "../p.png", "C:p.png", ""])

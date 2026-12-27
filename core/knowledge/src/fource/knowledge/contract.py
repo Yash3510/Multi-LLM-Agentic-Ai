@@ -18,6 +18,11 @@ UNREADABLE_EXIT = 3
 # A bare name inside `out`: no separator, no drive letter and no "..".
 _FileName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$")]
 _Size = Annotated[float, Field(ge=0)]
+# What the tables can hold: PostgreSQL takes no NUL in text.
+_NO_NUL = r"^[^\x00]*$"
+_Text = Annotated[str, Field(pattern=_NO_NUL)]
+_ReaderName = Annotated[str, Field(max_length=64, pattern=_NO_NUL)]
+_LAST_PAGE = 100_000  # FOURCE_KNOWLEDGE_MAX_PAGES at its highest
 
 
 class _Strict(BaseModel):
@@ -26,12 +31,12 @@ class _Strict(BaseModel):
 
 class Block(_Strict):
     kind: Literal["text", "heading", "row", "ocr"]
-    text: str
+    text: _Text
     bbox: tuple[float, float, float, float] | None  # where on the page; None without pages
 
 
 class Page(_Strict):
-    number: int = Field(ge=1)
+    number: int = Field(ge=1, le=_LAST_PAGE)
     width: _Size
     height: _Size
     blocks: list[Block]
@@ -47,8 +52,8 @@ class Page(_Strict):
 
 
 class ReaderResult(_Strict):
-    reader: str
-    version: str
+    reader: _ReaderName
+    version: _ReaderName
     pages: list[Page]
 
     @field_validator("pages")
