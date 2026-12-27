@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 import repo_check
 
 
@@ -245,6 +247,24 @@ def test_pack_signature_times_must_be_real_timestamps() -> None:
     assert repo_check.check_packs({"packs/sector/example-sector/pack.yaml": valid}) == []
 
 
+def test_an_unquoted_time_is_text_as_the_pack_loader_reads_it() -> None:
+    signed = MANIFEST + "signatures:\n  author: { key: k, signed_at: 2026-10-12T10:00:00Z }\n"
+    assert repo_check.check_packs({"packs/sector/example-sector/pack.yaml": signed.encode()}) == []
+
+
+@pytest.mark.parametrize(
+    ("added", "problem"),
+    [
+        ("subjects:\n  - &one { id: record, label: Record }\n", "anchors and aliases"),
+        ("roles:\n  - { id: lead, label: Lead, core_role: Wizard }\n", "not a core role"),
+    ],
+)
+def test_the_repo_check_refuses_what_the_pack_loader_refuses(added: str, problem: str) -> None:
+    path = "packs/sector/example-sector/pack.yaml"
+    (found,) = repo_check.check_packs({path: (MANIFEST + added).encode()})
+    assert found.startswith(f"{path}: ") and problem in found
+
+
 def git(repo: Path, *args: str) -> str:
     # Signing is switched off so a developer's global commit.gpgsign can't prompt or fail.
     command = ["git", "-c", "commit.gpgsign=false", "-C", str(repo), *args]
@@ -366,3 +386,16 @@ def test_colocated_and_browser_tests_count_for_the_web_app() -> None:
         "has no tests" in p
         for p in repo_check.check_paths([f"{WEB}/README.md", f"{WEB}/src/app.html"])
     )
+
+
+def test_a_manifest_that_is_not_utf_8_is_a_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(tmp_path, "init", "-q")
+    pack = tmp_path / "packs" / "sector" / "example-sector"
+    pack.mkdir(parents=True)
+    (pack / "pack.yaml").write_bytes(MANIFEST.replace("An ex", "An \xe9x").encode("latin-1"))
+    git(tmp_path, "add", "packs")
+    monkeypatch.chdir(tmp_path)
+    assert repo_check.main([]) == 1
+    assert "packs/sector/example-sector/pack.yaml: is not UTF-8" in capsys.readouterr().out
