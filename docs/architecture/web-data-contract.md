@@ -155,6 +155,8 @@ What the Skills pages read ([WP-SK-05](frontend.md#wp-sk-05-part-1-installed-ski
 
 A `Message` is a user message or a response. A response carries its `runId`, its run's numbered `events` and `finished`. Everything the answer shows (the stage rail, the status line, tools, sources, sign-off and receipt) is derived from the events, so a reloaded chat looks the same as a live one. A direct reply (no agent chain) carries `direct`: its status line, the model and the time.
 
+The web draws an answer's markdown, like a channel message's, without anything that would run or be fetched: a picture in it shows as a link to its address.
+
 ## Runs
 
 A run has an id and keeps every event in order, each numbered by `seq` from 1 (a `RunEvent`, ADR-0035 §3), so the chat and every run screen read the same run.

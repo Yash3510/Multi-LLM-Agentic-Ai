@@ -1722,7 +1722,7 @@ just web-dev                                   # the web app on http://localhost
 
 **Docs:** this page, the web data contract, web-screens.md (built so far) and a work-log entry.
 
-**Out of scope:** approving, disabling and uninstalling (part 6); a skill's tests running live; `renderMarkdown`, which answers still use and which lets a remote image through (see the log's follow-ups).
+**Out of scope:** approving, disabling and uninstalling (part 6); a skill's tests running live; `renderMarkdown`, which answers use and which let a remote image through until [the fix](#fix-outside-images-in-answers-and-people-who-share-a-name).
 
 **Depends on:** part 4. **Reviewer:** R3. **Size:** one branch, about 760 changed lines with its tests, docs and log.
 
@@ -1842,6 +1842,28 @@ just web-dev                                   # the web app on http://localhost
 **Out of scope:** Skill Studio, permission diffs and usage signals (the Phase 3 package, planned); a chat using a skill (WP-SK-03).
 
 **Depends on:** part 8. **Reviewer:** R3. **Size:** one branch, about 1,300 changed lines, nearly all of them removed code.
+
+### Fix: outside images in answers, and people who share a name
+
+**Built** on `fix/WP-UI-15-outside-images-and-namesakes`, with no pull request ([log](../log/2026/12/2026-12-27-fix-wp-ui-15-outside-images-and-namesakes.md)), from `4ce-core` at `5c7b6c59`. The owner asked for both (2026-12-27), as neither waits on the backend and the first had to be closed before real answers show.
+
+**Problem:**
+
+- **An answer could load a picture from any website.** Opening the answer then told that website someone was reading it, while the page said no external connection was made. A table's background, a styled line and a video's poster did the same. A model can write such an address itself, or repeat one from a document it read.
+- **The Access roles tab's dialogs gave only a person's name.** With two people of one name, an Admin could change the wrong one's roles, or lock the wrong one out.
+
+**Fix:**
+
+- **A link where the picture was.** `renderMarkdown` puts "Image: " and the picture's text in its place, or "Image" when it has none. It opens in a new tab, like any other link. With no address, or inside a link already, only the words show.
+- **An answer keeps only what it needs:** markdown's own tags, those that change how a line reads (`sup`, `sub`, `s`, `div`) and our chips. The only address left is a link's, and nothing is fetched until a person presses it. Any other tag goes and its text stays.
+- **It holds wherever an answer is drawn,** as one function draws them all: the chat, the run view, the audit sheet, the sign-off panel, the details panel and channel messages.
+- **The dialogs name the person by their email.** Edit roles gives it under the title, where a screen reader says it as the dialog opens. Lock and Unlock say it in the line under their question, as "asha@example.org won't be able to sign in until unlocked."
+
+**Tests:** `markdown.test.ts`, four more: nothing left to fetch or send to another host but links; a link where a picture was, named by its text or its title, and none that would run; a linked picture keeping its own link; powers, struck-out text, line breaks, tasks and separate blocks kept. `access-list.test.ts`, one more: the three dialogs, with two people of one name. `e2e/outside-images.spec.ts`: a message with three outside pictures asks no other host for anything. Each failed before its fix, except the last of the four, which guards what must stay.
+
+**Not changed:** the app sets no content security policy, a second lock the server could add when it serves the UI. A picture written into the answer itself isn't drawn either. An answer can still write a button that looks like a citation chip, with words of its own, for a source the run doesn't have.
+
+**Reviewer:** R3.
 
 ## When `apps/web` lands on `4ce-core`
 
