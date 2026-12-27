@@ -217,3 +217,12 @@ def test_a_rule_pack_without_an_approver_still_loads(tmp_path: Path) -> None:
     root = copied(tmp_path)
     change(root / RULES, "approved_by: approver@site\n", "")
     assert "approved_by" not in load_pack(root).rule_packs[0]
+
+
+def test_ids_are_namespaced_by_their_pack() -> None:
+    for pack_id in ("example-department", "example-sector"):
+        pack = load_pack(PACKS / pack_id)
+        # The two packs declare the same local ids, and come out apart (the acceptance's clash).
+        assert [subject["id"] for subject in pack.subjects] == [f"{pack_id}/record"]
+        (role,) = pack.roles
+        assert role == {"id": f"{pack_id}/preparer", "label": "Preparer", "core_role": "Author"}
