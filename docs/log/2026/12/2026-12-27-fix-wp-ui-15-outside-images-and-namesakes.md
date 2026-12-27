@@ -43,6 +43,7 @@ On macOS (arm64), Node 24.21.0, on this branch. Tests first, each failing before
 - **The dialogs** (`ca6e15c5`). `npx vitest run src/lib/ui/components/access-list.test.ts`: the new test failed, with no dialog described by the email; then 5 passed.
 - **Answers people already see look the same.** All 737 texts in the demo data came out byte for byte as before.
 - **By hand in Chromium,** with a local server standing in for the other website. On the old code, opening one answer fetched 6 files from it in the chat and 6 more on the audit sheet. On the new code, nothing. The links open in a new tab and don't hand over the opener. The dialogs name the person by their email, with nothing cut off, in light and dark at 1280 px and at 390 px.
+- **Notes never had the gap.** A model's rewrite of a note goes through the notes' own editor. With the same kinds of address in the rewrite, the browser asked for nothing while it streamed in, on the notes list, or when the note was opened again.
 - **A link alone tells its host nothing.** In Chrome 159, started in a throwaway profile on a page with one outside link, the link's host was never looked up, while an address the page did ask for was. Other browsers weren't tested.
 
 **Not run:** `just secrets` (gitleaks isn't installed here); the PostgreSQL, Redis and MinIO test sets, as nothing on the server changed.
