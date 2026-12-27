@@ -142,8 +142,9 @@ async def test_the_same_version_with_other_content_is_refused(orgs: Orgs, tmp_pa
     database, first, _ = orgs
     await install(database, first, load(tmp_path))
     other = load(tmp_path, edit=lambda text: text.replace("Example Department", "Example Office"))
-    with pytest.raises(PackVersionConflict, match="Give the changed pack a new version"):
+    with pytest.raises(PackVersionConflict, match="Give the changed pack a new version") as caught:
         await install(database, first, other)
+    assert (caught.value.code, caught.value.status) == ("pack_version_conflict", 409)
     assert len(await rows(database, first, PackVersion)) == 1
     assert len(await entries(database, first)) == 1
 
@@ -190,8 +191,9 @@ async def test_a_signature_is_never_replaced_or_taken_away(orgs: Orgs, tmp_path:
     database, first, _ = orgs
     signed = load(tmp_path)
     await install(database, first, signed)
-    with pytest.raises(PackSignatureConflict, match="another approver's signature"):
+    with pytest.raises(PackSignatureConflict, match="another approver's signature") as caught:
         await install(database, first, load(tmp_path, edit=another_approver))
+    assert (caught.value.code, caught.value.status) == ("pack_signature_conflict", 409)
     assert (await install(database, first, load(tmp_path, edit=author_only))).change == "none"
     [row] = await rows(database, first, PackVersion)
     assert row.signatures == signed.manifest["signatures"]
