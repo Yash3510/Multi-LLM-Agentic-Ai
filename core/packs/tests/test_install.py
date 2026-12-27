@@ -108,8 +108,15 @@ async def test_an_unsigned_pack_installs(orgs: Orgs, tmp_path: Path) -> None:
     installed = await install(database, first, load(tmp_path, edit=unsigned))
     [entry] = await entries(database, first)
     assert installed.version.signatures == {}
-    # A ref holds text only, so the entry has no key ref for a signature that isn't there.
-    assert sorted(entry.refs) == ["files", "pack", "pack_sha256", "pack_version"]
+    # A ref holds text only, so the key of a signature that isn't there is empty, not null.
+    assert entry.refs == {
+        "pack": "example-department",
+        "pack_version": "0.3.0",
+        "pack_sha256": installed.version.sha256,
+        "files": str(installed.version.file_count),
+        "author_key": "",
+        "approver_key": "",
+    }
 
 
 async def test_a_person_who_installs_is_the_entrys_actor(orgs: Orgs, tmp_path: Path) -> None:
@@ -167,7 +174,11 @@ async def test_an_added_signature_is_stored_with_a_second_entry(orgs: Orgs, tmp_
     [row] = await rows(database, first, PackVersion)
     assert row.signatures == new.manifest["signatures"]
     assert row.install_seq == installed.version.install_seq
-    [_, second] = await entries(database, first)
+    [before, second] = await entries(database, first)
+    assert (before.refs["author_key"], before.refs["approver_key"]) == (
+        "ed25519:example-author",
+        "",
+    )
     assert (second.type, second.refs["pack_sha256"]) == ("pack.install", old.sha256)
     assert second.refs["approver_key"] == "ed25519:example-approver"
     files = await rows(database, first, PackVersionFile)
