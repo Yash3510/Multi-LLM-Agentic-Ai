@@ -21,6 +21,7 @@ MANIFEST: dict[str, object] = {
 }
 RECORD = {"id": "record", "label": "Record"}
 PREPARER = {"id": "preparer", "label": "Preparer", "core_role": "Author"}
+SIGNED = {"key": "ed25519:example-author", "signed_at": "2026-10-12T10:00:00Z"}
 
 
 @pytest.mark.parametrize(
@@ -46,6 +47,14 @@ PREPARER = {"id": "preparer", "label": "Preparer", "core_role": "Author"}
             {"depends": [{"id": "example-sector", "version": ">=0.1"}]},
             "depends/0/id: a pack can't depend on itself",
         ),
+        (
+            {"signatures": {"author": SIGNED | {"key": "ed25519:a\n"}}},
+            "signatures/author/key: must be printable text of at most 1000 characters",
+        ),
+        (
+            {"signatures": {"author": SIGNED, "approver": SIGNED | {"key": "k" * 1001}}},
+            "signatures/approver/key: must be printable text of at most 1000 characters",
+        ),
         ({"id": "a" * 65}, "id: is longer than 64 characters"),
         ({"version": "1.0." + "1" * 29}, "version: is longer than 32 characters"),
         (
@@ -66,6 +75,7 @@ def test_what_the_schema_cannot_say_is_a_problem(
 
 def test_the_longest_names_and_an_empty_code_list_pass() -> None:
     longest: dict[str, object] = {"id": "a" * 64, "version": "1.0." + "1" * 28, "code": []}
+    longest["signatures"] = {"author": SIGNED | {"key": "k" * 1000}}
     assert manifest_problems(MANIFEST | longest) == []
 
 
