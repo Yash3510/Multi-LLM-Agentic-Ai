@@ -20,7 +20,7 @@ from fource.packs.schemas import schema
 from fource.packs.versions import parse_range
 
 _CAPS = Caps()
-# As long as the database columns these are to be stored in; the schema sets no length.
+# As long as the database columns that hold them; the schema sets no length.
 _LONGEST = {"id": 64, "version": 32}
 
 FORMATS = FormatChecker()

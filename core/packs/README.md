@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, and namespaces its ids; install and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, and models the tables of installed versions; install and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -16,6 +16,7 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `PackFile` | One file of a pack: `path` inside the pack with `/`, `data` (its bytes) and `sha256` |
 | `Caps` | The most a folder may hold, with the defaults |
 | `pack_sha256(manifest, files)` | [The pack hash](../../docs/architecture/packs.md#the-pack-hash), which signatures don't change |
+| `PackVersion`, `PackVersionFile` | The rows of [the tables](../../docs/architecture/packs.md#the-tables): an installed version and one of its files |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |
 | `load_pack(root, caps)` | A folder read and [checked](../../docs/architecture/packs.md#checking-a-pack) |
 | `LoadedPack` | What `load_pack` gives: `manifest`, `rule_packs`, `files`, `sha256`, and `subjects` and `roles` with namespaced ids |

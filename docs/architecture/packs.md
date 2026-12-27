@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, and namespaces its ids. Nothing installs a pack yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, and has the models of [the tables](#the-tables) for installed versions. Nothing installs a pack yet.
 
 ## Public interface
 
@@ -30,6 +30,7 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `manifest_problems(manifest)` | What is wrong with what a `pack.yaml` says, by the schema and [by what it can't say](#what-the-schema-cant-say), each as `<where>: <problem>` |
 | `Version` | A version's three numbers, ordered; `Version.parse(text)` reads one |
 | `parse_range(text)`, `Range` | [A version range](#versions-and-ranges); `Range.accepts(version)` says whether a version is inside it |
+| `PackVersion`, `PackVersionFile` | The rows of [the tables](#the-tables): an installed version and one of its files |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 | `PackInvalid` | `pack_invalid` (422). `problems` holds every one as `<path>: <where>: <problem>` |
 
@@ -97,7 +98,7 @@ Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in
 - Each role's `core_role` is a role of [`fource.identity.Role`](../../core/identity/README.md).
 - No subject id is used twice, and no role id.
 - Each dependency's `version` is [a range](#versions-and-ranges), and a pack doesn't depend on itself.
-- `id` is at most 64 characters and `version` at most 32, the lengths planned for the columns that will hold them.
+- `id` is at most 64 characters and `version` at most 32, the lengths of the columns that hold them.
 - No two kinds in `contents` name the same folder.
 
 The [repo check](repository.md#checks) reads each `packs/<kind>/<id>/pack.yaml` with `load_data` and `manifest_problems`, so what a manifest says passes it only if the loader takes it, and holds `id` and `kind` to the folder's names. It reads no other file of the pack as data and doesn't apply the loader's rules for the folder and its files.
@@ -129,9 +130,27 @@ One SHA-256 names a version's content. It is the hash of the sorted lines `<sha2
 
 The repository is LF everywhere (`.gitattributes`), so a checkout on Windows hashes like one on Linux.
 
+## The tables
+
+An organisation's installed packs are kept in the database, their files' bytes included, as the owner decided on 2026-12-27. Both tables hold the organisation's id, like every table of one organisation. Their models are in the package; the migration that makes the tables on a server isn't written yet, and nothing writes to them.
+
+| Table (model) | One row is | It holds |
+| --- | --- | --- |
+| `pack_versions` (`PackVersion`) | An installed version of a pack | `pack_id`, `version`, the pack hash `sha256`, `kind`, `risk_tier`; `manifest` (what `pack.yaml` says, without `signatures`), `signatures` and `rule_packs` (as parsed, in path order); `file_count`, `size_bytes`; `installed_by` (null for the command line), `install_seq` (the number of the ledger entry that installed it); `active`, `activated_at`, `activated_by` |
+| `pack_files` (`PackVersionFile`) | A file of a version | `version_id`, `path` inside the pack, `size`, `sha256` and `content`, its bytes |
+
+The database refuses:
+
+- the same `pack_id` and `version` twice in one organisation
+- a second active version of a pack in one organisation
+- a `kind` other than `sector` or `cross`, and a `risk_tier` outside 1 to 3
+- the same `path` twice in one version
+
+A row is never deleted, because ledger entries name a version by its id and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. Of an installed version only signatures may be added, `install_seq` set once its entry is written, and `active` and its times flipped. The models don't enforce this; the migration's grants and triggers will.
+
 ## Not built yet
 
-- WP-PK-02: the tables, install, the registry, activation and retirement.
+- WP-PK-02: the migration that makes the tables, install, the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
