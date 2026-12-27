@@ -1,0 +1,25 @@
+Credit notices for pypdfium2 5.16.1, which fource-knowledge reads PDFs with (ADR-0024)
+
+pypdfium2 carries PDFium and the libraries built into it. Their full licence texts and
+copyright notices come with the package, in pypdfium2-5.16.1.dist-info/licenses/, and ship
+with every copy of it. These are the credits that have to appear in the documentation too.
+
+This software is based in part on the work of the FreeType Team
+(https://www.freetype.org).
+
+This software is based in part on the work of the Independent JPEG Group.
+
+libtiff: Copyright (c) 1988-1997 Sam Leffler. Copyright (c) 1991-1997 Silicon Graphics, Inc.
+Permission to use, copy, modify, distribute, and sell this software and its documentation for
+any purpose is hereby granted without fee, provided that (i) the above copyright notices and
+this permission notice appear in all copies of the software and related documentation, and
+(ii) the names of Sam Leffler and Silicon Graphics may not be used in any advertising or
+publicity relating to the software without the specific, prior written permission of Sam
+Leffler and Silicon Graphics.
+
+Anti-Grain Geometry 2.3: Copyright (C) 2002-2005 Maxim Shemanarev (http://www.antigrain.com).
+Permission to copy, use, modify, sell and distribute this software is granted provided this
+copyright notice appears in all copies.
+
+HarfBuzz ("Old MIT"): its copyright holders and its two paragraphs are in
+BUILD_LICENSES/harfbuzz.txt in the folder above.
