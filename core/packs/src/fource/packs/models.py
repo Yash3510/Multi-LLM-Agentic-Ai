@@ -1,9 +1,9 @@
 """The pack tables: the versions an organisation has installed and their files.
 
-Rows are never deleted, because ledger entries name a version by id and hash, and past work must
-still find the content it was checked against. A file is never changed either: its bytes are
-what the hash and the signatures cover. A version's content stays as installed: a later copy may
-only add signatures, and activating or retiring flips `active`.
+Rows are never deleted, because ledger entries name a version by its pack id, version and hash,
+and past work must still find the content it was checked against. A file is never changed either:
+its bytes are what the hash and the signatures cover. A version's content stays as installed: a
+later copy may only add signatures, and activating or retiring flips `active`.
 
 The file model is `PackVersionFile`, since `PackFile` is a file as read from a folder.
 """

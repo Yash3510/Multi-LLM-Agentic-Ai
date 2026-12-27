@@ -146,7 +146,7 @@ The database refuses:
 - a `kind` other than `sector` or `cross`, and a `risk_tier` outside 1 to 3
 - the same `path` twice in one version
 
-A row is never deleted, because ledger entries name a version by its id and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. Of an installed version only signatures may be added, `install_seq` set once its entry is written, and `active` and its times flipped. The models don't enforce this; the migration's grants and triggers will.
+A row is never deleted, because ledger entries name a version by its pack id, version and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. Of an installed version only signatures may be added, `install_seq` set once its entry is written, and `active` and its times flipped. The models don't enforce this; the migration's grants and triggers will.
 
 ## Not built yet
 
