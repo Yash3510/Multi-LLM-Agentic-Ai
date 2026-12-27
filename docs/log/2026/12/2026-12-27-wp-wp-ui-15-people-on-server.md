@@ -52,6 +52,7 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 - svelte-check 0 errors, 0 warnings, and ESLint and Prettier clean on the changed files, at each step.
 - **The first full check** (`a0d371c2`): 17 of 18 recipes, with 1 of 138 browser tests failed. `sign-up.spec.ts` signs up a Katherine Johnson on the same server, the seeded Skill Approver had that name too, and the tests find a person by name. `npx playwright test sign-up people-server --project=server --workers=2`: 1 failed, 3 passed; with the account renamed (`bd09ab88`), 4 passed. The long-email test still fails without its fix (631.4 px, the column at 486.8).
 - **The whole branch** (`bd09ab88`; only this entry and one sentence of the frontend page changed after it): all 18 recipes exit 0. pytest 1,420 passed, 125 deselected; 138 files, 976 unit tests; the web tools' 21; 138 browser tests, and the `server` project's 13 again one and two at a time, as the CI machines run them. `gitleaks` isn't installed here, so `just secrets` first runs in CI.
+- **With the fix for the two gaps merged in** (`e7ba345c`; only this entry changed after it). Five docs pages conflicted, each settled by keeping both sides; no code did. All 18 recipes exit 0: pytest 1,420 passed, 125 deselected; 138 files, 981 unit tests; the web tools' 21; 140 browser tests.
 
 **By hand, in Chromium,** on a real server with a new database and seven made-up accounts:
 
@@ -59,6 +60,7 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 - A Skill Approver opens Skills, approves a skill and is sent home from People. An Admin sees no Approve and no Pack Studio until they give themselves the roles, then both. An Author is sent home from the admin pages.
 - Signing out in another tab sends the open page to sign-in, with the address to come back to. With the server stopped, Overview says "Can't reach the 4CE server. Check that it's running, then try again."
 - **The page's width,** before the fix: 31 px too wide at 820 px and 419 at 390 on Overview; 138 at 1280 and 412 at 820 on Access roles. After it, both fit at 1280 (light and dark), 820 and 390.
+- **Two people of one name,** with the fix merged in, on a real server with two accounts called Priya Nair: Edit roles gave the second one's email, the role went to that account and not to the other, and Lock named the same email before the server's refusal.
 
 ## Decisions
 
@@ -81,5 +83,6 @@ On macOS (arm64), Node 24.21.0. `just` isn't installed here, so each recipe of `
 - **A session that ends** while a stand-in screen is open: its next action says a role is needed, until the page changes and the app asks the session again.
 - **The console warns** "Loading /api/auth/session using `window.fetch`" when Skills, Approvals or Pack Studio load in a dev build, because the stand-in data's calls take no `fetch`. It goes when those screens move to the server.
 - **On stand-in data anyone may release an ordinary run:** only a higher role is checked. It was so before this branch, and the server must check it.
+- **After a change, the line above the Access roles table** gives the person's name alone; the dialogs before it give the email.
 - **Found, not changed here:** the ledger page is 94 px wider than a tablet, and a CSV import that ends in an empty line counts it as a bad row.
 - The [open questions on the routes](../../../architecture/frontend.md#to-settle), who may ask first among them, are for R1 and the owner.
