@@ -1,0 +1,29 @@
+# A program of its own, outside the uv workspace: it has its own lock and environment, and
+# 4CE runs it as a child process. It alone imports PyMuPDF (ADR-0024).
+
+[project]
+name = "fource-pdf-helper"
+version = "0.1.0"
+description = "Reads and renders PDFs with PyMuPDF, as a child process of 4CE's ingest."
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "NOTICE", "SOURCE"]
+requires-python = ">=3.12,<3.13"
+dependencies = ["pymupdf==1.28.2"]
+
+[project.scripts]
+fource-pdf-helper = "pdf_helper:main"
+
+[dependency-groups]
+dev = ["jsonschema>=4.26.0", "pytest>=9.1.1"]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "pdf_helper"
+
+[tool.pytest.ini_options]
+addopts = ["--strict-markers"]
+testpaths = ["tests"]

@@ -1,0 +1,8 @@
+fource-pdf-helper is part of 4CE and is licensed under the GNU Affero General Public License,
+version 3 or later (LICENSE).
+
+It reads and renders PDF files with PyMuPDF and MuPDF, Copyright Artifex Software, Inc., used
+unmodified under the GNU Affero General Public License, version 3. No commercial licence is
+held. Their source is named in SOURCE.
+
+MuPDF is built with further libraries under their own licences; its source holds them.

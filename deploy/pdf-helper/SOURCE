@@ -1,0 +1,11 @@
+PyMuPDF 1.28.2
+https://github.com/pymupdf/PyMuPDF/tree/1.28.2
+commit 12786d12b2962a1d77fd13b103162eddf749644c
+archive https://github.com/pymupdf/PyMuPDF/archive/12786d12b2962a1d77fd13b103162eddf749644c.tar.gz
+
+MuPDF 1.28.2, built into the PyMuPDF wheel
+https://github.com/ArtifexSoftware/mupdf/tree/1.28.2
+commit fe374accd98a43174a328fa7980d7675e06d5b0d
+archive https://github.com/ArtifexSoftware/mupdf/archive/fe374accd98a43174a328fa7980d7675e06d5b0d.tar.gz
+
+fource-pdf-helper itself: this folder.
