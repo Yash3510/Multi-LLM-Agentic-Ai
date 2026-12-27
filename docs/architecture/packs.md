@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash and checks a pack against the specs. What the specs can't express isn't checked yet, and nothing installs a pack.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and checks its manifest for what the specs can't say. The rule packs and other data files aren't checked against one another yet, and nothing installs a pack.
 
 ## Public interface
 
@@ -26,8 +26,9 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `pack_sha256(manifest, files)` | [The pack hash](#the-pack-hash) |
 | `load_pack(root, caps)` | A folder read and [checked against the specs](#checking-a-pack), as a `LoadedPack` |
 | `LoadedPack` | `manifest`, `rule_packs` (as parsed, in path order), `files` and `sha256` |
-| `manifest_problems(manifest)` | What is wrong with what a `pack.yaml` says, each as `<where>: <problem>` |
-| `FORMATS` | The `date-time` check for the schemas, for any validator of them |
+| `manifest_problems(manifest)` | What is wrong with what a `pack.yaml` says, by the schema and [by what it can't say](#what-the-schema-cant-say), each as `<where>: <problem>` |
+| `Version` | A version's three numbers, ordered; `Version.parse(text)` reads one |
+| `parse_range(text)`, `Range` | [A version range](#versions-and-ranges); `Range.accepts(version)` says whether a version is inside it |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 | `PackInvalid` | `pack_invalid` (422). `problems` holds every one as `<path>: <where>: <problem>` |
 
@@ -79,12 +80,29 @@ Of `contents`, reading needs only that it maps each kind to text; the rest is [c
 
 `load_pack` reads a folder as above, then checks it against the two published schemas:
 
-- what `pack.yaml` says against the pack schema;
+- what `pack.yaml` says against the pack schema, and then for [what the schema can't say](#what-the-schema-cant-say);
 - each `.yaml`, `.yml` and `.json` file under `rules/` against the rule pack schema. Only a folder named `rules/` is searched so far: rule packs in another folder that `contents` names for the rules aren't checked yet.
 
-jsonschema skips a `format` unless it is given a check, so `FORMATS` checks `date-time`: a date, `T` and a time, in ISO 8601. It asks for neither seconds nor an offset, so it is looser than the RFC 3339 date-time that the format name stands for in JSON Schema: a stricter validator of the published schema may refuse a time that 4CE takes, such as `2026-10-12T10:00`. In a `pattern`, `$` is the end of the text, as JSON Schema reads it; Python's own would also match before a last line break.
+jsonschema skips a `format` unless it is given a check, so the loader brings its own for `date-time`: a date, `T` and a time, in ISO 8601. It asks for neither seconds nor an offset, so it is looser than the RFC 3339 date-time that the format name stands for in JSON Schema: a stricter validator of the published schema may refuse a time that 4CE takes, such as `2026-10-12T10:00`. In a `pattern`, `$` is the end of the text, as JSON Schema reads it; Python's own would also match before a last line break.
 
-Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in one `PackInvalid`. `<where>` is the keys and positions down to the value, joined by `/`, or `manifest` or `rule pack` for the whole document. A rule is one of six shapes, so its problems are those of the shape its `type` names; a rule whose `type` is missing or names none of them is reported as a whole, at the rule. A rule pack that can't be parsed is `PackUnreadable`, like any data file, and stops the check there.
+Every problem is listed, not only the first, as `<path>: <where>: <problem>`, in one `PackInvalid`; only the checks under [What the schema can't say](#what-the-schema-cant-say) wait for a manifest that passes its schema, so that they never meet a wrong type. `<where>` is the keys and positions down to the value, joined by `/`, or `manifest` or `rule pack` for the whole document. A rule is one of six shapes, so its problems are those of the shape its `type` names; a rule whose `type` is missing or names none of them is reported as a whole, at the rule. A rule pack that can't be parsed is `PackUnreadable`, like any data file, and stops the check there.
+
+### What the schema can't say
+
+`manifest_problems` makes these checks of a manifest that passes its schema:
+
+- `code` is empty: nothing can run a pack's code until signing and the sandbox are built (WP-PK-03, WP-SB-01).
+- Each role's `core_role` is a role of [`fource.identity.Role`](../../core/identity/README.md).
+- No subject id is used twice, and no role id.
+- Each dependency's `version` is [a range](#versions-and-ranges), and a pack doesn't depend on itself.
+- `id` is at most 64 characters and `version` at most 32, the lengths planned for the columns that will hold them.
+- No two kinds in `contents` name the same folder.
+
+The [repo check](repository.md#ci) reads each `packs/<kind>/<id>/pack.yaml` with `load_data` and `manifest_problems`, so it passes no manifest the loader refuses, and holds `id` and `kind` to the folder's names. It reads no other file of the pack as data.
+
+## Versions and ranges
+
+A version is compared number by number, so `0.10.0` comes after `0.9.0`. A range is comparators with spaces between, all of which must hold, such as `>=0.2 <1.0`. A comparator is `>=`, `>`, `<=`, `<` or `==` with a version of one to three numbers, a missing number being 0; a version alone means `==`. PEP 440 writes its ranges with commas, so these are not its ranges: `>=1.0,<2`, `~1.0` and a space after a sign are refused.
 
 ## The pack hash
 
@@ -97,9 +115,8 @@ The repository is LF everywhere (`.gitattributes`), so a checkout on Windows has
 
 ## Not built yet
 
-- WP-PK-02: what the schemas can't check, in the manifest, the rule packs and the other data files; namespacing; the tables, install, the registry, activation and retirement.
+- WP-PK-02: what the schemas can't check in the rule packs and the other data files; namespacing; the tables, install, the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
-- The repo check still reads each `pack.yaml` with `yaml.safe_load` and a validator of its own, so it can accept a manifest `load_pack` refuses.
 
 ## Known limits of the design
 

@@ -171,7 +171,7 @@ Other files are lower case. Upper-case names are limited to `README.md`, `CHANGE
 | --- | --- | --- |
 | Python formatting and lint | ruff | built |
 | Python types | pyright (strict for `core/` and `apps/`); a library that ships no types, and that pyright knows none for, has a stub of the calls made, in [`core/knowledge/stubs`](../../core/knowledge/stubs/pypdfium2.pyi) | built |
-| Repo hygiene, and every pack's `pack.yaml` against the spec, with the `date-time` check of [`fource.packs`](packs.md#checking-a-pack) | [`tools/repo_check.py`](../../tools/repo_check.py) | built |
+| Repo hygiene, and every pack's `pack.yaml`, read and checked [as the pack loader does it](packs.md#what-the-schema-cant-say) (`fource.packs`) | [`tools/repo_check.py`](../../tools/repo_check.py) | built |
 | Sector neutrality | [`tools/neutrality_check.py`](../../tools/neutrality_check.py) | built |
 | Commit message words | [`tools/commit_words.py`](../../tools/commit_words.py), a commit-msg hook | built |
 | Tests | pytest; for `apps/web`, vitest (`just web-test`) and Playwright (`just web-e2e`) | built |
