@@ -369,3 +369,19 @@ def test_the_knowledge_cap_is_within_what_clamd_takes(env: pytest.MonkeyPatch) -
         Settings()
     env.setenv("FOURCE_KNOWLEDGE_SCANNER", "none")
     assert Settings().knowledge_max_file_mb == 21  # nothing has to fit a scanner
+
+
+@pytest.mark.parametrize(
+    ("name", "default", "low", "high"),
+    [("knowledge_max_pages", 2000, 1, 100_000), ("knowledge_parse_seconds", 600, 10, 3600)],
+)
+def test_the_reading_limits(
+    env: pytest.MonkeyPatch, name: str, default: int, low: int, high: int
+) -> None:
+    assert getattr(Settings(), name) == default
+    for good, bad in ((low, low - 1), (high, high + 1)):
+        env.setenv(f"FOURCE_{name.upper()}", str(good))
+        assert getattr(Settings(), name) == good
+        env.setenv(f"FOURCE_{name.upper()}", str(bad))
+        with pytest.raises(ValidationError):
+            Settings()
