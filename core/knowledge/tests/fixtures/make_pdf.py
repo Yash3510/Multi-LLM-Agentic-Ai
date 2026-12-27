@@ -28,7 +28,7 @@ def make_pdf(
         head = f"<< /Length {len(stream)} >>\nstream\n".encode()
         bodies += [page.encode(), head + stream + b"\nendstream"]
     out = bytearray(b"%PDF-1.7\n")
-    offsets = []
+    offsets: list[int] = []
     for number, body in enumerate(bodies, start=1):
         offsets.append(len(out))
         out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
