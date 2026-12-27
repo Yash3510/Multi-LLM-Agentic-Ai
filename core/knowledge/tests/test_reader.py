@@ -59,7 +59,9 @@ async def test_a_text_file_becomes_one_page_of_blocks(tmp_path: Path, kind: Kind
 
 
 # A NUL past the head the upload looked at is still refused: the database takes none.
-@pytest.mark.parametrize("content", [b"caf\xe9 au lait", b"x" * 70_000 + b"\0"])
+@pytest.mark.parametrize(
+    "content", [b"caf\xe9 au lait", b"x" * 70_000 + b"\0"], ids=["latin-1", "nul-past-the-head"]
+)
 async def test_what_is_not_utf8_text_is_unreadable(tmp_path: Path, content: bytes) -> None:
     outcome = await read(tmp_path, "txt", content)
     assert outcome == Failed(ReasonCode.UNREADABLE, "The file is not UTF-8 text.")

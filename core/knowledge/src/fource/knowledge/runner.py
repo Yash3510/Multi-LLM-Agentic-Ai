@@ -12,13 +12,24 @@ from contextlib import suppress
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from typing import Self
 
 import anyio
 
-from fource.knowledge.contract import RESULT_FILE, UNREADABLE_EXIT, ReaderResult, UnreadableFile
+from fource.common import Settings
+from fource.knowledge.contract import (
+    RESULT_FILE,
+    UNREADABLE_EXIT,
+    ReaderResult,
+    ReadRequest,
+    UnreadableFile,
+)
+from fource.knowledge.kinds import Kind
+from fource.knowledge.values import ReasonCode
 
 RESULT_BYTES = 256 * 1024 * 1024
 WHY_CHARS = 500  # of a child's reason: documents.reason holds 1,000
+_READER = (sys.executable, "-I", "-m", "fource.knowledge.reader")
 
 
 @dataclass(frozen=True)
@@ -103,3 +114,58 @@ def _kill(process: subprocess.Popen[bytes]) -> None:
             os.killpg(process.pid, signal.SIGKILL)
     process.kill()
     process.wait()
+
+
+@dataclass(frozen=True)
+class Limits:
+    max_pages: int
+    parse_seconds: int
+
+    @classmethod
+    def from_settings(cls, settings: Settings) -> Self:
+        return cls(
+            max_pages=settings.knowledge_max_pages,
+            parse_seconds=settings.knowledge_parse_seconds,
+        )
+
+
+@dataclass(frozen=True)
+class Read:
+    result: ReaderResult
+
+
+@dataclass(frozen=True)
+class Failed:
+    code: ReasonCode
+    reason: str  # in plain words, for whoever added the document
+
+
+class Reader:
+    """Reads one file in a child process."""
+
+    def __init__(self, limits: Limits) -> None:
+        self._limits = limits
+
+    async def read(self, path: Path, kind: Kind, out: Path) -> Read | Failed:
+        """`out` is an empty folder of the caller's, for the child's answer."""
+        seconds, max_pages = self._limits.parse_seconds, self._limits.max_pages
+        request = ReadRequest(
+            mode="read",
+            kind=kind,
+            file=str(path),
+            out=str(out),
+            max_pages=max_pages,
+            seconds=seconds,
+        )
+        match await run_child(_READER, request.model_dump(), out=out, seconds=seconds):
+            case Finished(result) if len(result.pages) > max_pages:
+                return Failed(ReasonCode.PAGE_LIMIT, f"The file has more than {max_pages} pages.")
+            case Finished(result):
+                return Read(result)
+            case TimedOut():
+                reason = f"Reading the file took more than {seconds} seconds."
+                return Failed(ReasonCode.TIMEOUT, reason)
+            case ChildUnreadable(reason):
+                return Failed(ReasonCode.UNREADABLE, reason)
+            case Crashed():
+                return Failed(ReasonCode.UNREADABLE, "The file couldn't be read.")
