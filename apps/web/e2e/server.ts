@@ -26,7 +26,7 @@ async def add():
         org_id = await database.org_id('default')
         async with database.org_session(org_id) as session:
             for one in json.loads(os.environ['E2E_ACCOUNTS']):
-                roles = [] if one.get('waiting') else [Role.ADMIN]
+                roles = [Role(name) for name in one.get('roles', ['Admin'])]
                 await create_user(session, email=one['email'], password=one['password'],
                                   roles=roles, display_name=one['name'])
     finally:
