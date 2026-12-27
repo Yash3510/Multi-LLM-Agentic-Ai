@@ -232,3 +232,15 @@ def test_a_folder_the_system_will_not_list_is_named_as_given(
 
     monkeypatch.setattr(os, "scandir", denied)
     assert refused(root) == f"{root}: could not be read (Permission denied)"
+
+
+def test_a_root_the_system_will_not_resolve_is_refused(
+    tmp_path: Path, write_pack: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = write_pack(tmp_path, {"pack.yaml": MANIFEST})
+
+    def failed(self: Path, strict: bool = False) -> Path:
+        raise OSError(5, "Input/output error", str(self))
+
+    monkeypatch.setattr(Path, "resolve", failed)
+    assert refused(root) == f"{root}: could not be read (Input/output error)"

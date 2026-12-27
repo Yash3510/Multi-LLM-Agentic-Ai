@@ -52,11 +52,13 @@ class PackFile:
 
 def read_folder(root: Path, caps: Caps = _CAPS) -> tuple[dict[str, object], tuple[PackFile, ...]]:
     """What `pack.yaml` says, and every file of the pack in path order."""
+    top = root
     try:
-        return _read_folder(root, caps)
+        top = root.resolve()
+        return _read_folder(root, top, caps)
     except OSError as error:
-        name = Path(error.filename).name if error.filename else str(root)
-        raise _refused(name, f"could not be read ({error.strerror})") from None
+        where = _inside(error.filename, root, top)
+        raise _refused(where, f"could not be read ({error.strerror})") from None
 
 
 def read_file(disk: Path, path: str, walked: os.stat_result, cap: int) -> bytes:
@@ -75,6 +77,13 @@ def read_file(disk: Path, path: str, walked: os.stat_result, cap: int) -> bytes:
     return data
 
 
+def _inside(filename: str | None, root: Path, top: Path) -> str:
+    """The path inside the pack of what the system refused, else the folder as it was given."""
+    if filename and Path(filename) != top and Path(filename).is_relative_to(top):
+        return Path(filename).relative_to(top).as_posix()
+    return str(root)
+
+
 def _take(disk: Path, path: str, walked: os.stat_result, caps: Caps) -> bytes:
     data = read_file(disk, path, walked, caps.file_bytes)
     if data.startswith(_LFS_POINTER):
@@ -82,8 +91,9 @@ def _take(disk: Path, path: str, walked: os.stat_result, caps: Caps) -> bytes:
     return data
 
 
-def _read_folder(root: Path, caps: Caps) -> tuple[dict[str, object], tuple[PackFile, ...]]:
-    top = root.resolve()
+def _read_folder(
+    root: Path, top: Path, caps: Caps
+) -> tuple[dict[str, object], tuple[PackFile, ...]]:
     if not top.is_dir():
         raise _refused(str(root), "is not a folder")
     try:
@@ -146,7 +156,8 @@ def _walk(
             entries = sorted(listing, key=lambda entry: entry.name)
         twin = case_twin(entry.name for entry in entries)
         if twin:
-            raise _refused(twin, "differs only in case from another name in its folder")
+            path = (folder / twin).relative_to(top).as_posix()
+            raise _refused(path, "differs only in case from another name in its folder")
         for entry in entries:
             disk = Path(entry.path)
             path = disk.relative_to(top).as_posix()
