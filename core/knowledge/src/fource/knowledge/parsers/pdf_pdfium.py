@@ -57,11 +57,10 @@ def _line(
     line = line.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace").strip()
     if not line:
         return None
-    corners: list[tuple[float, float]] = []
-    for index, char in marked:
-        if not char.isspace():
-            left, bottom, right, top = text.get_charbox(index)
-            corners += [_shown(page, left, top), _shown(page, right, bottom)]
+    # One box in the page's own space, then turned: a few calls a line, not a few a character.
+    boxes = [text.get_charbox(index) for index, char in marked if not char.isspace()]
+    lefts, bottoms, rights, tops = zip(*boxes, strict=True)
+    corners = _shown(page, min(lefts), max(tops)), _shown(page, max(rights), min(bottoms))
     across, down = zip(*corners, strict=True)
     box = (min(across), min(down), max(across), max(down))
     return Block(kind="text", text=line, bbox=box)
