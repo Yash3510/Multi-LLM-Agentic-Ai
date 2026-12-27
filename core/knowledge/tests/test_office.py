@@ -7,6 +7,8 @@ import docx
 import openpyxl
 import pptx
 import pytest
+from pptx.shapes.autoshape import Shape
+from pptx.util import Emu
 
 from fource.knowledge import Failed, Kind, Limits, Read, Reader
 
@@ -41,12 +43,15 @@ def excel(path: Path) -> None:
 def powerpoint(path: Path) -> None:
     deck = pptx.Presentation()
     first = deck.slides.add_slide(deck.slide_layouts[1])  # a title and a body
-    first.placeholders[0].text_frame.text = "Plan"
-    first.placeholders[1].text_frame.text = "one\vtwo\nthree"
+    for index, text in enumerate(["Plan", "one\vtwo\nthree"]):
+        placeholder = first.placeholders[index]
+        assert isinstance(placeholder, Shape)
+        placeholder.text_frame.text = text
     second = deck.slides.add_slide(deck.slide_layouts[6])  # blank
     group = second.shapes.add_group_shape()
-    group.shapes.add_textbox(0, 0, 100, 100).text_frame.text = "grouped"
-    table = second.shapes.add_table(1, 2, 0, 0, 100, 100).table
+    box = Emu(0), Emu(0), Emu(100), Emu(100)
+    group.shapes.add_textbox(*box).text_frame.text = "grouped"
+    table = second.shapes.add_table(1, 2, *box).table
     table.cell(0, 0).text, table.cell(0, 1).text = "a", "b"
     deck.save(str(path))
 
