@@ -84,7 +84,7 @@ class RenderRequest(_Strict):
     kind: Literal["pdf"]
     file: str
     out: str
-    pages: list[int] = Field(min_length=1, max_length=5)
+    pages: list[Annotated[int, Field(ge=1)]] = Field(min_length=1, max_length=5)
     max_side_px: int = Field(ge=1)  # each picture's longer side
     seconds: int
 
