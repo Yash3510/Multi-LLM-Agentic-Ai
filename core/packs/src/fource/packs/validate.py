@@ -1,12 +1,13 @@
 """Checks a pack against the published schemas. Every problem is listed, not only the first,
 so an author can fix them in one pass."""
 
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 from jsonschema.protocols import Validator
 
 from fource.packs.data import load_data
@@ -28,6 +29,24 @@ def _is_date_time(value: object) -> bool:
             raise ValueError(f"{value!r} has no time")
         datetime.fromisoformat(value)
     return True
+
+
+def _pattern(
+    validator: Validator, pattern: str, instance: Any, schema: Mapping[str, Any]
+) -> Iterator[ValidationError]:
+    """JSON Schema's `$` is the end of the text; Python's also matches before a last line break.
+    Every published pattern ends with `$`, and none lets a line break end what it matches."""
+    if isinstance(instance, str) and instance.endswith("\n"):
+        yield ValidationError(f"{instance!r} does not match {pattern!r}")
+    else:
+        yield from Draft202012Validator.VALIDATORS["pattern"](validator, pattern, instance, schema)
+
+
+# The stubs don't type `extend`.
+_Checked = cast(
+    "type[Draft202012Validator]",
+    cast("Any", validators).extend(Draft202012Validator, {"pattern": _pattern}),
+)
 
 
 @dataclass(frozen=True)
@@ -63,7 +82,7 @@ def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
 
 
 def _validator(name: str) -> Validator:
-    return Draft202012Validator(schema(name), format_checker=FORMATS)
+    return _Checked(schema(name), format_checker=FORMATS)
 
 
 def _schema_problems(name: str, document: Any, top: str) -> list[str]:
