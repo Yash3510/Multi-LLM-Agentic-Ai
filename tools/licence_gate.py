@@ -45,10 +45,6 @@ ALLOWED_ANYWHERE = {
 REVIEW_REQUIRED = re.compile(r"MPL-2\.0|LGPL-.*|EPL-2\.0")
 DENIED = re.compile(r"A?GPL-.*|SSPL-.*|BUSL-.*|RSAL.*|Elastic-.*|Commons-Clause|CC-BY-NC.*")
 
-# Copyleft libraries 4CE holds a commercial licence for (Appendix A). The licence must be
-# signed before the first install outside the team; the import scan limits where it is used.
-COMMERCIAL = {"pymupdf"}
-
 REVIEWED_FILE = Path(__file__).with_name("licence-review.toml")
 
 REPO = Path(__file__).resolve().parent.parent
@@ -121,7 +117,7 @@ def check_components(
     for component in components:
         name, version = component["name"], component.get("version", "")
         key = normalise(name)
-        if key in ours or key in COMMERCIAL:
+        if key in ours:
             continue
         texts = (
             [reviewed[(key, version)]] if (key, version) in reviewed else licence_texts(component)

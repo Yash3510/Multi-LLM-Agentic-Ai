@@ -18,15 +18,15 @@ tags: [4ce, architecture, licences]
 
 ## The policy
 
-Master plan Appendix A, as amended by ADR-0049. Changing it is R4's decision, recorded in an ADR; it is never changed to get a build green.
+Master plan Appendix A, as amended by ADR-0049 and ADR-0024. Changing it is R4's decision, recorded in an ADR; it is never changed to get a build green.
 
 | Class | Licences | Rule |
 | --- | --- | --- |
 | Allowed anywhere | MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, PostgreSQL, PSF-2.0, Zlib, HPND, Unicode, OFL-1.1 (fonts), CC0-1.0, CC-BY-4.0 (data, with attribution) | Use freely, through our interfaces |
 | Allowed as an unmodified separate service | AGPL-3.0, including Redis's AGPL option; GPL-2.0-only for ClamAV ([ADR-0049](../adr/0049-ingest-and-malware-scanning.md)) | Never imported into 4CE code and never modified. Licence, notices and source ship with every image and update. |
-| Allowed as a library only under a commercial licence | AGPL or GPL libraries whose owner sells one | Signed before the first install outside the team. Today: PyMuPDF (Artifex). |
+| Allowed only in a separate program of 4CE's own | AGPL-3.0, for PyMuPDF alone | Only in `deploy/pdf-helper/`, licensed AGPL-3.0-or-later, outside the uv workspace and run as a child process. No commercial licence. Its licence, notices and source ship with it ([ADR-0024](../adr/0024-pdf-readers.md)). |
 | Review required | MPL-2.0, LGPL-2.1/3.0, EPL-2.0; vendor redistributable runtimes | Only unmodified, as a separate process or dynamic link, and only after an ADR |
-| Denied | SSPL, RSAL, BSL, Commons Clause, Elastic License; AGPL or GPL code imported without a commercial licence; non-commercial licences | Never shipped |
+| Denied | SSPL, RSAL, BSL, Commons Clause, Elastic License; AGPL or GPL code imported into 4CE's own code, except PyMuPDF as the row above says; non-commercial licences | Never shipped |
 
 ## How the gate works
 
@@ -35,8 +35,8 @@ Master plan Appendix A, as amended by ADR-0049. Changing it is R4's decision, re
    - **Expressions are strict.** Every licence in an `AND` or `OR` expression must be allowed. Electing one option of an `OR` is proposed in [ADR-0036](../adr/0036-mpl-build-tools-and-licence-mapping.md) and waits on R4.
    - **Unclear metadata is read by a person.** Some packages only say "BSD License". Someone reads the package's LICENSE file and records the licence in [`tools/licence-review.toml`](../../tools/licence-review.toml), pinned to that version, so an update is read again.
    - **Approvals by ADR.** A review-required licence passes only for a package an ADR approved: `[[approved]]` in `tools/licence-review.toml` names the package, its exact licence and the ADR ([ADR-0037](../adr/0037-licence-approvals-for-the-backend-stack.md) approves psycopg, psycopg-binary, certifi, cffi and, for the CA list it bundles, botocore). A changed licence lapses the approval.
-   - **4CE's own packages** (`fource-*`) are skipped, and commercially licensed libraries pass here; the import scan limits where they are used.
-3. **Import scan.** [`tools/import_scan.py`](../../tools/import_scan.py) parses every import in `core/`, `apps/` and `packs/`, finds the package that provides it, and fails if that package is copyleft without a commercial licence. A commercial library may be imported only where its adapter lives; PyMuPDF has no adapter yet, so it may be imported nowhere. An import that no installed package provides also fails.
+   - **4CE's own packages** (`fource-*`) are skipped. No other package is: PyMuPDF in the workspace fails like any AGPL library.
+3. **Import scan.** [`tools/import_scan.py`](../../tools/import_scan.py) parses every import in `core/`, `apps/` and `packs/`, finds the package that provides it, and fails if that package's licence is denied. It doesn't read `deploy/`, where the PDF helper is a separate program. An import that no installed package provides also fails.
 
 4. **Third-party bundle.** `tools/licence_gate.py --bundle` checks that every bundled service ships its licence, notices, exact version and source; see [bundled services](services.md#the-third-party-bundle).
 

@@ -25,7 +25,7 @@ Every 4CE term, one definition each. Other pages link here instead of redefining
 | **Document kind** | A pack-defined type of evidence, with how to recognise it and what to read from it |
 | **Evidence pack** | A zip anyone can verify offline: deliverable, ledger slice, pack hashes, models, verification report and verifier |
 | **Fingerprint** | The SHA-256 of exactly the text that was approved and released |
-| **Import scan** | The CI check that fails if 4CE code imports a copyleft or source-available library without a commercial licence |
+| **Import scan** | The CI check that fails if 4CE code imports a copyleft or source-available library |
 | **Installer engine** | 4CE's own installer logic: a list of steps, each with a check and an apply, so running it again repairs or upgrades and never duplicates |
 | **Ledger checkpoint** | A signed snapshot of the ledger's chain head |
 | **Model qualification** | The eval run that decides which roles a model may take; the router follows it |

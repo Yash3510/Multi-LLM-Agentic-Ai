@@ -1,10 +1,10 @@
-"""No 4CE code imports a copyleft library it holds no commercial licence for (master plan §2.5).
+"""No 4CE code imports a copyleft library (master plan §2.5).
 
     uv run python tools/import_scan.py build/sbom/python.cdx.json
 
 Scans the imports of every Python file in core/, apps/ and packs/, maps each to the package
-that provides it, and reads that package's licence from the SBOM. A commercially licensed
-library may be imported only where its adapter lives (COMMERCIAL_PATHS).
+that provides it, and reads that package's licence from the SBOM. deploy/ isn't scanned: the
+PDF helper there is a separate program, run as a child process (ADR-0024).
 """
 
 import ast
@@ -18,9 +18,6 @@ from pathlib import Path
 import licence_gate
 
 SCANNED = ("core/", "apps/", "packs/")
-# Where each commercially licensed library may be imported. The PDF adapter's path is set
-# by its work package (WP-KN-01); until then PyMuPDF may be imported nowhere.
-COMMERCIAL_PATHS: dict[str, tuple[str, ...]] = {"pymupdf": ()}
 
 
 def imported_modules(source: str) -> set[str]:
@@ -37,7 +34,6 @@ def check_imports(
     files: dict[str, str],
     dists: Mapping[str, list[str]],
     licences: dict[str, str],
-    commercial_paths: dict[str, tuple[str, ...]],
 ) -> list[str]:
     problems: list[str] = []
     for path, source in sorted(files.items()):
@@ -50,19 +46,12 @@ def check_imports(
             for dist in dists[name]:
                 key = licence_gate.normalise(dist)
                 licence = licences.get(key, "")
-                if key in commercial_paths:
-                    allowed = commercial_paths[key]
-                    if not (allowed and path.startswith(allowed)):
-                        where = ", ".join(allowed) or "no module yet"
-                        problems.append(
-                            f"{path}: imports {name}; {dist} is allowed only in {where}"
-                        )
-                elif key not in licences:
+                if key not in licences:
                     problems.append(f"{path}: imports {name} from {dist}, which is not in the SBOM")
                 elif licence_gate.denied(licence):
                     problems.append(
                         f"{path}: imports {name} from {dist} ({licence}), "
-                        "a copyleft library 4CE has no commercial licence for"
+                        "a copyleft library 4CE's code may not import"
                     )
     return problems
 
@@ -90,9 +79,7 @@ def main(argv: list[str]) -> int:
     ).stdout
     paths = [p for p in listing.split("\0") if p.endswith(".py") and Path(p).exists()]
     files = {p: Path(p).read_text(encoding="utf-8") for p in paths}
-    problems = check_imports(
-        files, packages_distributions(), _sbom_licences(Path(argv[0])), COMMERCIAL_PATHS
-    )
+    problems = check_imports(files, packages_distributions(), _sbom_licences(Path(argv[0])))
     print(f"{len(files)} files scanned")
     for line in problems:
         print(line)
