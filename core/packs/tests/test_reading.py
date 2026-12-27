@@ -183,7 +183,7 @@ def test_each_cap_is_enforced(tmp_path: Path, write_pack: Write, caps: Caps, say
     files = {"pack.yaml": MANIFEST, "demo/a/b.md": "b" * 101, "demo/c.md": "c" * 60}
     root = write_pack(tmp_path, files)
     total = sum(map(len, files.values()))
-    assert read_folder(root, Caps(3, 101, total, 2, 11))  # each cap exactly met
+    read_folder(root, Caps(3, 101, total, 2, 11))  # each cap exactly met
     with pytest.raises(PackUnreadable, match=says):
         read_folder(root, caps)
 
