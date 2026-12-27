@@ -46,6 +46,11 @@ def requests() -> Validator:
     return Draft202012Validator(SCHEMA | {"$ref": "#/$defs/readRequest"})
 
 
+def answers() -> Validator:
+    """What a reading program may answer."""
+    return Draft202012Validator(SCHEMA)
+
+
 async def read(folder: Path, pages: object, **options: int) -> Read | Failed:
     path = folder / "notes.pdf"
     make_pdf(path, pages, **options)
@@ -69,7 +74,7 @@ async def test_each_line_comes_with_its_place_and_an_empty_page_is_textless(
     assert (empty.number, empty.textless, empty.blocks) == (2, True, [])
     # What the child really wrote, held to the schema a reader written apart from 4CE is.
     answer = json.loads((tmp_path / "result.json").read_text("utf-8"))
-    assert not list(Draft202012Validator(SCHEMA).iter_errors(answer))
+    assert not list(answers().iter_errors(answer))
 
 
 async def test_a_turned_page_is_boxed_as_it_is_shown(tmp_path: Path) -> None:
