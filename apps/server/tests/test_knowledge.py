@@ -198,7 +198,7 @@ async def test_the_view_says_who_may_upload(settings: Settings, client: httpx.As
         assert view == {
             "collection": made,
             "documents": [],
-            "limits": {"kinds": [".txt", ".md", ".csv"], "max_bytes": cap},
+            "limits": {"kinds": [".txt", ".md", ".csv", ".pdf"], "max_bytes": cap},
         }
     assert may_upload == {"ada": True, "zoe": True, "cy": False}
 

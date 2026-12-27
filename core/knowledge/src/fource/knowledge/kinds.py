@@ -6,7 +6,7 @@ import codecs
 from dataclasses import dataclass
 from typing import Literal
 
-Kind = Literal["txt", "md", "csv"]
+Kind = Literal["txt", "md", "csv", "pdf"]
 
 
 @dataclass(frozen=True)
@@ -19,6 +19,7 @@ KINDS: dict[Kind, KindInfo] = {
     "txt": KindInfo(".txt", "text/plain"),
     "md": KindInfo(".md", "text/markdown"),
     "csv": KindInfo(".csv", "text/csv"),
+    "pdf": KindInfo(".pdf", "application/pdf"),
 }
 # How much of the start of a file is looked at.
 SNIFF_BYTES = 64 * 1024
@@ -32,7 +33,9 @@ def kind_of(name: str) -> Kind | None:
 
 def first_bytes_match(kind: Kind, head: bytes, *, complete: bool) -> bool:
     """Whether a file's first bytes fit its kind; `complete` says `head` is the whole file.
-    Every kind so far is text: UTF-8 with no NUL."""
+    A PDF starts with its signature; every other kind is text: UTF-8 with no NUL."""
+    if kind == "pdf":
+        return head.startswith(b"%PDF-")
     if b"\0" in head:
         return False
     try:
