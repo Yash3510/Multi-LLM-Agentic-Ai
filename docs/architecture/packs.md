@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, and has the models of [the tables](#the-tables) for installed versions. Nothing installs a pack yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, and has [the tables](#the-tables) for installed versions. Nothing installs a pack yet.
 
 ## Public interface
 
@@ -132,7 +132,7 @@ The repository is LF everywhere (`.gitattributes`), so a checkout on Windows has
 
 ## The tables
 
-An organisation's installed packs are kept in the database, their files' bytes included, as the owner decided on 2026-12-27. Both tables hold the organisation's id, like every table of one organisation. Their models are in the package; the migration that makes the tables on a server isn't written yet, and nothing writes to them.
+An organisation's installed packs are kept in the database, their files' bytes included, as the owner decided on 2026-12-27. Both tables hold the organisation's id, like every table of one organisation. Their models are in the package and the server's [migration](database.md#migrations) `0012` makes them; nothing writes to them yet.
 
 | Table (model) | One row is | It holds |
 | --- | --- | --- |
@@ -146,11 +146,13 @@ The database refuses:
 - a `kind` other than `sector` or `cross`, and a `risk_tier` outside 1 to 3
 - the same `path` twice in one version
 
-A row is never deleted, because ledger entries name a version by its pack id, version and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. Of an installed version only signatures may be added, `install_seq` set once its entry is written, and `active` and its times flipped. The models don't enforce this; the migration's grants and triggers will.
+A row is never deleted, because ledger entries name a version by its pack id, version and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. The database holds both: the server's PostgreSQL role has no `DELETE` on either table and no `UPDATE` on `pack_files`, and on SQLite triggers refuse the same.
+
+Of an installed version only signatures may be added, `install_seq` set once its entry is written, and `active` and its times flipped. The database does not hold this one: the server may update any column of `pack_versions`, so only the code that writes a version keeps it.
 
 ## Not built yet
 
-- WP-PK-02: the migration that makes the tables, install, the registry, activation and retirement.
+- WP-PK-02: install, the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
