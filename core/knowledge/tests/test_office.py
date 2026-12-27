@@ -131,3 +131,16 @@ async def test_a_zip_past_the_unpacked_caps_is_unreadable(
         stuff(package)
     reason = "Unpacked, the file is over 512 MiB or 10,000 parts."
     assert await read(tmp_path, "docx") == Failed(ReasonCode.UNREADABLE, reason)
+
+
+@pytest.mark.parametrize(
+    ("kind", "what"),
+    [("docx", "a Word file"), ("xlsx", "an Excel file"), ("pptx", "a PowerPoint file")],
+)
+async def test_a_zip_that_is_not_that_office_file_is_unreadable(
+    tmp_path: Path, kind: Kind, what: str
+) -> None:
+    with zipfile.ZipFile(tmp_path / "file", "w") as package:
+        package.writestr("notes.txt", "Nothing of an Office file.")
+    reason = f"The file couldn't be read as {what}."
+    assert await read(tmp_path, kind) == Failed(ReasonCode.UNREADABLE, reason)
