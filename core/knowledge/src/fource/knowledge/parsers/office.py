@@ -11,6 +11,8 @@ from pathlib import Path
 import docx
 import openpyxl
 import pptx
+from docx.oxml.ns import qn
+from docx.oxml.xmlchemy import BaseOxmlElement
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 from pptx.shapes.autoshape import Shape
@@ -23,6 +25,8 @@ from fource.knowledge.parsers import Unreadable
 
 UNPACKED_BYTES = 512 * 1024**2
 MAX_PARTS = 10_000
+# Word wraps text in these, and python-docx walks past what is inside them.
+_WRAPPERS = ("sdt", "ins", "moveTo", "smartTag", "customXml", "fldSimple", "dir", "bdo")
 
 
 @contextmanager
@@ -46,7 +50,17 @@ def read_docx(path: Path, max_pages: int) -> list[Page]:
     and text boxes are left out."""
     with _opening(path, "a Word file"):
         document = docx.Document(str(path))
+        _unwrap(document.element)
         return [_page(1, _word(document.iter_inner_content()))]
+
+
+def _unwrap(root: BaseOxmlElement) -> None:
+    """Puts what each wrapper holds where the wrapper stood, outer ones first."""
+    for wrapper in root.xpath(" | ".join(f".//w:{tag}" for tag in _WRAPPERS)):
+        content = wrapper.find(qn("w:sdtContent")) if wrapper.tag == qn("w:sdt") else wrapper
+        for held in [] if content is None else list(content):
+            wrapper.addprevious(held)
+        wrapper.getparent().remove(wrapper)
 
 
 def _word(items: Iterable[Paragraph | Table]) -> Iterator[Block]:
