@@ -101,10 +101,14 @@ async def retry(orgs: Orgs, document_id: uuid.UUID, actor: uuid.UUID) -> None:
 
 
 async def remove(
-    orgs: Orgs, storage: Storage, document_id: uuid.UUID, actor: uuid.UUID, org: int = 1
+    orgs: Orgs,
+    storage: Storage,
+    document_id: uuid.UUID,
+    actor: uuid.UUID,
+    org_id: uuid.UUID | None = None,
 ) -> None:
-    """`org` picks the organisation asking: 1 is the document's, 2 is another."""
-    async with orgs[0].org_session(orgs[org]) as session:
+    """Asked by the document's organisation, unless `org_id` names another."""
+    async with orgs[0].org_session(org_id or orgs[1]) as session:
         await remove_document(session, storage, document_id, actor=actor)
 
 
@@ -262,10 +266,8 @@ async def test_a_removal_while_the_file_is_read_wins(orgs: Orgs, storage: Storag
     assert await entries(orgs, "knowledge.document.parse") == []
 
 
-@pytest.mark.parametrize(("why", "org"), [("removed", 1), ("another organisation's", 2)])
-async def test_there_is_no_such_document_to_remove(
-    orgs: Orgs, storage: Storage, why: str, org: int
-) -> None:
+@pytest.mark.parametrize("why", ["removed", "another organisation's"])
+async def test_there_is_no_such_document_to_remove(orgs: Orgs, storage: Storage, why: str) -> None:
     collection, owner = await a_collection(orgs)
     added = await add(orgs, storage, collection)
     if why == "removed":
@@ -273,5 +275,5 @@ async def test_there_is_no_such_document_to_remove(
     recorded = len(await entries(orgs, "knowledge.document.remove"))
 
     with pytest.raises(DocumentNotFound):
-        await remove(orgs, storage, added.id, owner, org)
+        await remove(orgs, storage, added.id, owner, None if why == "removed" else orgs[2])
     assert len(await entries(orgs, "knowledge.document.remove")) == recorded
