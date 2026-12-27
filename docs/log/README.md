@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-27 | [apps/web: the workspace loses its skills](2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md) | WP-SK-05 (part 9) |
 | 2026-12-27 | [apps/web: installing a skill from the Skills page](2026/12/2026-12-27-wp-wp-sk-05-install.md) | WP-SK-05 (part 8) |
 | 2026-12-26 | [apps/web: installing a skill on the fake](2026/12/2026-12-26-wp-wp-sk-05-install-data.md) | WP-SK-05 (part 7) |
 | 2026-12-26 | [apps/web: approving, disabling and uninstalling a skill](2026/12/2026-12-26-wp-wp-sk-05-skill-actions.md) | WP-SK-05 (part 6) |

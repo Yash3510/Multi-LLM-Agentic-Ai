@@ -1812,6 +1812,37 @@ just web-dev                                   # the web app on http://localhost
 
 **Depends on:** part 7. **Reviewer:** R3. **Size:** one branch, about 550 changed lines, over half of them tests, docs and log.
 
+### WP-SK-05, part 9: the workspace loses its skills
+
+**Built** on `wp/WP-SK-05-remove-workspace-skills`, with no pull request ([log](../log/2026/12/2026-12-27-wp-wp-sk-05-remove-workspace-skills.md)), stacked on [part 8](#wp-sk-05-part-8-installing-a-skill-from-the-skills-page). The owner's decision (2026-12-18): `/admin/skills` replaces the workspace's skills, and the old addresses go there.
+
+**Goal:** one place for skills, so the model editor offers approved ones only. The workspace keeps Models, Prompts and Tools.
+
+**Interface:**
+
+- `/workspace/skills`, `/workspace/skills/create` and `/workspace/skills/[id]` redirect to `/admin/skills`, before anything is read. Someone who may not open Skills goes home from there ([part 2](#wp-sk-05-part-2-who-may-open-the-admin-pages)).
+- The workspace's tab row has three tabs, and `workspaceCounts()` no longer counts skills.
+- The model editor's Skills picker lists the approved skills by name and description, never a draft or a disabled one. The help under its Skills and Knowledge pickers no longer names workspace tabs that are gone.
+- `listInstalledSkills()` gives an Admin or a Skill Approver every skill. Anyone else, since whoever may make a model opens the model editor, gets the approved ones for the organisation or for a group they're in. The server must keep the same rule: the picker is not a security boundary.
+- Removed: the workspace's `Skill` type and its six calls (`listSkills`, `getSkill`, `createSkill`, `updateSkill`, `setSkillActive`, `deleteSkill`), with the fake's part of them; `SkillList`, `SkillRow` and `SkillEditor`; and `lib/ui/skills.ts`, which read and saved skills as files.
+- Kept: the groups' Skills permission switches, an admin setting for the server's skills.
+
+**Acceptance tests:**
+
+- Vitest: `workspace.test.ts` (three tabs with their counts); `fake.test.ts` (the counts without skills; the skills list for someone who manages none, before and after joining a group); `approved-skills.test.ts` (the new-model page's skills without the draft and the disabled one).
+- Playwright (`e2e/skills.spec.ts`, two more): the three old addresses land on `/admin/skills`; the model editor's Select Skill offers the two approved skills and neither of the others.
+- The tests of the removed code go with it: the skill components' suite, the skill files' tests and the fake's two tests of the old skills. What they tested no longer exists, so no check is weakened.
+
+**Ledger:** nothing new. **Neutrality:** no sector terms.
+
+**Files:** `apps/web/src/routes/workspace/` (`+layout.svelte`, `[tab]/`), `apps/web/src/lib/data/` (`types.ts`, `fake.ts`, `fake.test.ts`), `apps/web/src/lib/ui/components/` (`ModelEditor.svelte`, `WorkspaceTabs.svelte`, `workspace.test.ts`, and the removed components and test), `apps/web/src/lib/ui/` (`skills.ts` and its test, removed), `apps/web/src/app.d.ts`, `apps/web/e2e/skills.spec.ts`.
+
+**Docs:** this page, the web data contract, web-screens.md (built so far) and a work-log entry.
+
+**Out of scope:** Skill Studio, permission diffs and usage signals (the Phase 3 package, planned); a chat using a skill (WP-SK-03).
+
+**Depends on:** part 8. **Reviewer:** R3. **Size:** one branch, about 1,300 changed lines, nearly all of them removed code.
+
 ## When `apps/web` lands on `4ce-core`
 
 The first PR that adds `apps/web` also wires it into the repository's checks. In the same PR:
