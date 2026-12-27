@@ -22,7 +22,7 @@ _Size = Annotated[float, Field(ge=0)]
 _NO_NUL = r"^[^\x00]*$"
 _Text = Annotated[str, Field(pattern=_NO_NUL)]
 _ReaderName = Annotated[str, Field(max_length=64, pattern=_NO_NUL)]
-_LAST_PAGE = 100_000  # FOURCE_KNOWLEDGE_MAX_PAGES at its highest
+_LAST_PAGE = 100_001  # one past FOURCE_KNOWLEDGE_MAX_PAGES at its highest, to say there are more
 
 
 class _Strict(BaseModel):

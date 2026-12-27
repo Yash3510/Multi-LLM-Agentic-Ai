@@ -110,7 +110,7 @@ A file that can't be opened is no answer of clamd's: `scan` raises the `OSError`
 - **PDFs** are read [page by page](#pdfs), each line a block.
 - **Limits:** `FOURCE_KNOWLEDGE_PARSE_SECONDS` (600) for the whole read, `FOURCE_KNOWLEDGE_MAX_PAGES` (2000), and 256 MiB for the answer. On Linux the child also limits itself to 2 GiB of address space and that many seconds of CPU before it opens the file.
 - **A child past its time is killed,** on POSIX with every process it started; on Windows only the child itself, which is good enough for development.
-- **The answer is checked** against the contract (`contract.py`): page numbers rising and at most 100,000, sizes not negative, no NUL in a block's text or in the reader's name or version, each of those two at most 64 characters, and no image except when rendering, then a bare file name. The child's output is discarded, since it can quote the document.
+- **The answer is checked** against the contract (`contract.py`): page numbers rising and at most 100,001 (one past the highest page cap, so a reader can say there are more), sizes not negative, no NUL in a block's text or in the reader's name or version, each of those two at most 64 characters, and no image except when rendering, then a bare file name. The child's output is discarded, since it can quote the document.
 
 | The child | `Reader.read` gives |
 | --- | --- |
