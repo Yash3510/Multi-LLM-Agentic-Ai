@@ -1,5 +1,5 @@
-"""Checks a pack against the published schemas. Every problem is listed, not only the first,
-so an author can fix them in one pass."""
+"""Checks a pack against the published schemas, then what they can't say. Every problem is
+listed, not only the first, so an author can fix them in one pass."""
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -10,13 +10,17 @@ from typing import Any, cast
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError, validators
 from jsonschema.protocols import Validator
 
+from fource.identity import Role
 from fource.packs.data import load_data
 from fource.packs.errors import PackInvalid
 from fource.packs.hashing import pack_sha256
 from fource.packs.reading import Caps, PackFile, read_folder
 from fource.packs.schemas import schema
+from fource.packs.versions import parse_range
 
 _CAPS = Caps()
+# As long as the database columns these are to be stored in; the schema sets no length.
+_LONGEST = {"id": 64, "version": 32}
 
 FORMATS = FormatChecker()
 
@@ -61,7 +65,9 @@ class LoadedPack:
 
 def manifest_problems(manifest: object) -> list[str]:
     """What is wrong with what a `pack.yaml` says, each as `<where>: <problem>`."""
-    return _schema_problems("pack", manifest, "manifest")
+    # The other checks wait for the schema to pass, so they never meet a wrong type.
+    problems = _schema_problems("pack", manifest, "manifest")
+    return problems or _beyond_the_schema(cast("dict[str, Any]", manifest))
 
 
 def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
@@ -79,6 +85,46 @@ def load_pack(root: Path, caps: Caps = _CAPS) -> LoadedPack:
     if problems:
         raise PackInvalid(problems)
     return LoadedPack(manifest, tuple(rule_packs), files, pack_sha256(manifest, files))
+
+
+def _beyond_the_schema(manifest: dict[str, Any]) -> list[str]:
+    problems: list[str] = []
+    if manifest.get("code"):
+        problems.append(
+            "code: This pack carries code, which can't run until signing and the sandbox are "
+            "built (WP-PK-03, WP-SB-01)."
+        )
+    for key, longest in _LONGEST.items():
+        if len(manifest[key]) > longest:
+            problems.append(f"{key}: is longer than {longest} characters")
+    for index, role in enumerate(manifest.get("roles", [])):
+        if role["core_role"] not in tuple(Role):
+            problems.append(
+                f"roles/{index}/core_role: {role['core_role']!r} is not a core role: "
+                f"{', '.join(Role)}"
+            )
+    for key in ("subjects", "roles"):
+        seen: set[str] = set()
+        for index, item in enumerate(manifest.get(key, [])):
+            if item["id"] in seen:
+                problems.append(f"{key}/{index}/id: {item['id']!r} is used twice")
+            seen.add(item["id"])
+    for index, needed in enumerate(manifest.get("depends", [])):
+        if needed["id"] == manifest["id"]:
+            problems.append(f"depends/{index}/id: a pack can't depend on itself")
+        try:
+            parse_range(needed["version"])
+        except ValueError:
+            problems.append(
+                f"depends/{index}/version: {needed['version']!r} is not a version range "
+                'such as ">=0.2 <1.0"'
+            )
+    folders: dict[str, str] = {}
+    for kind, folder in manifest.get("contents", {}).items():
+        first = folders.setdefault(folder, kind)
+        if first != kind:
+            problems.append(f"contents/{kind}: names the same folder as {first}")
+    return problems
 
 
 def _validator(name: str) -> Validator:
