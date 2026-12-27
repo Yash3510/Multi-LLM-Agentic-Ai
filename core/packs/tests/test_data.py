@@ -84,6 +84,11 @@ def test_a_file_that_is_not_yaml_or_json_is_refused(path: str) -> None:
     assert "is not a .yaml, .yml or .json file" in refused(path, b'{"a": NaN}')
 
 
+@pytest.mark.parametrize("path", ["pack.yaml", "rules.json"])
+def test_a_leading_byte_order_mark_is_ignored(path: str) -> None:
+    assert load_data(path, b'\xef\xbb\xbf{"a": 1}') == {"a": 1}
+
+
 @pytest.mark.parametrize("path", ["pack.yaml", "pack.yml", "rules.json"])
 def test_32_levels_load(path: str) -> None:
     assert load_data(path, b"[" * 32 + b"]" * 32)
