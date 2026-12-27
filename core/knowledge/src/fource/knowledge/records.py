@@ -13,6 +13,8 @@ from fource.knowledge.values import DocumentState, ReasonCode
 from fource.ledger import EntryType, append
 from fource.storage import Storage
 
+SPARE_SECONDS = 120  # in a job's lease: to copy the file out and record what came of it
+
 
 async def copy_file(
     storage: Storage, session: AsyncSession, file_id: uuid.UUID, path: Path
