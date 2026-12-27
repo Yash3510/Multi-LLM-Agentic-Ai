@@ -11,6 +11,7 @@ from fource.identity import OrgSettings, RevokedToken, User
 from fource.jobs import Job
 from fource.knowledge import Collection, Document, DocumentPage
 from fource.ledger import LedgerEntry, LedgerHead
+from fource.packs import PackVersion, PackVersionFile
 from fource.server.loops import asyncio_loop_factory
 from fource.storage import StoredFile
 
@@ -27,6 +28,8 @@ MODELS = (
     Collection,
     Document,
     DocumentPage,
+    PackVersion,
+    PackVersionFile,
 )
 
 
