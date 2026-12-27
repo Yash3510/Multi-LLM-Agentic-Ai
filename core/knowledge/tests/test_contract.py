@@ -5,8 +5,15 @@ from pydantic import ValidationError
 
 from fource.knowledge import ReaderResult
 
-PAGE = {"number": 1, "width": 612, "height": 792.5, "textless": False, "image": None, "blocks": []}
-BLOCK = {"kind": "text", "text": "Notes", "bbox": [72, 72, 540, 90.5]}
+PAGE: dict[str, object] = {
+    "number": 1,
+    "width": 612,
+    "height": 792.5,
+    "textless": False,
+    "image": None,
+    "blocks": [],
+}
+BLOCK: dict[str, object] = {"kind": "text", "text": "Notes", "bbox": [72, 72, 540, 90.5]}
 RENDER = {"mode": "render"}
 
 

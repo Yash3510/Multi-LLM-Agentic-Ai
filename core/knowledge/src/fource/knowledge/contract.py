@@ -1,0 +1,72 @@
+"""What goes to a reading child and what comes back (ADR-0049). The child parses an untrusted
+file, so its answer is checked here before anything believes it.
+
+One JSON request arrives on the child's stdin. It answers with `result.json` in the request's
+`out` folder and exit code 0, or says there why it can't read the file and exits with
+`UNREADABLE_EXIT`. Any other exit is a crash."""
+
+from itertools import pairwise
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+
+from fource.knowledge.kinds import Kind
+
+RESULT_FILE = "result.json"
+UNREADABLE_EXIT = 3
+
+# A bare name inside `out`: no separator, no drive letter and no "..".
+_FileName = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$")]
+_Size = Annotated[float, Field(ge=0)]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Block(_Strict):
+    kind: Literal["text", "heading", "row", "ocr"]
+    text: str
+    bbox: tuple[float, float, float, float] | None  # where on the page; None without pages
+
+
+class Page(_Strict):
+    number: int = Field(ge=1)
+    width: _Size
+    height: _Size
+    blocks: list[Block]
+    textless: bool  # nothing readable on the page: a picture of it has to be read instead
+    image: _FileName | None  # that picture, when rendering
+
+    @field_validator("image")
+    @classmethod
+    def _only_when_rendering(cls, image: str | None, info: ValidationInfo) -> str | None:
+        if image is not None and info.context != {"mode": "render"}:
+            raise ValueError("only a render result has images")
+        return image
+
+
+class ReaderResult(_Strict):
+    reader: str
+    version: str
+    pages: list[Page]
+
+    @field_validator("pages")
+    @classmethod
+    def _in_order(cls, pages: list[Page]) -> list[Page]:
+        if any(page.number >= following.number for page, following in pairwise(pages)):
+            raise ValueError("page numbers rise, each given once")
+        return pages
+
+
+class ReadRequest(_Strict):
+    mode: Literal["read"]
+    kind: Kind
+    file: str
+    out: str
+    max_pages: int
+    seconds: int  # the child's own CPU limit, where the system has one
+
+
+class UnreadableFile(_Strict):
+    unreadable: str  # why, in plain words, never quoting the file

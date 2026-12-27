@@ -10,6 +10,7 @@ from fource.knowledge.collections import (
     list_collections,
     may_manage,
 )
+from fource.knowledge.contract import Block, Page, ReaderResult
 from fource.knowledge.documents import (
     FILE_NAME_LENGTH,
     INGEST,
@@ -54,6 +55,7 @@ __all__ = [
     "KINDS",
     "SNIFF_BYTES",
     "Added",
+    "Block",
     "ClamdScanner",
     "Classification",
     "Collection",
@@ -69,7 +71,9 @@ __all__ = [
     "KindInfo",
     "NoScanner",
     "NotCollectionOwner",
+    "Page",
     "PageSource",
+    "ReaderResult",
     "ReasonCode",
     "Scan",
     "ScanLimit",
