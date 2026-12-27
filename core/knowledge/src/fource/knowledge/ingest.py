@@ -16,10 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fource.db import Database
 from fource.jobs import Handler, HeldJob
 from fource.knowledge.documents import INGEST
+from fource.knowledge.errors import ScanLimit
 from fource.knowledge.models import Document
 from fource.knowledge.runner import Limits, Reader
 from fource.knowledge.scanner import Scanner
-from fource.knowledge.values import DocumentState
+from fource.knowledge.values import DocumentState, ReasonCode, ScanResult
+from fource.ledger import EntryType, append, user_actor
 from fource.storage import Storage
 
 _SPARE_SECONDS = 120  # to copy the file out and record what came of it
@@ -32,8 +34,8 @@ def ingest_handler(
     """The worker's handler for `knowledge.ingest` jobs (payload: the document and the actor).
     A scanner or file store that can't answer raises, so the job is tried again."""
 
-    async def examine(job: HeldJob, folder: Path) -> None:
-        """Copies the file out, scans it and moves the document on to being read."""
+    async def examine(job: HeldJob, folder: Path) -> dict[str, object] | None:
+        """What to record of the document, or None when there is nothing to."""
         mine = (
             Document.id == uuid.UUID(str(job.payload["document"])),
             Document.org_id == job.org_id,
@@ -44,18 +46,27 @@ def ingest_handler(
         async with database.org_session(job.org_id) as session:
             document = await session.scalar(select(Document).where(*mine))
             if document is None:  # removed or finished
-                return
+                return None
             await _copy(storage, session, document.file_id, copy)
-        scan = await scanner.scan(copy)
+        try:
+            scan = await scanner.scan(copy)
+        except ScanLimit as error:
+            return _failed(ReasonCode.SCAN_LIMIT, error.message)
         # Cut to the columns' widths, which PostgreSQL holds to.
         scanned = {"scan": scan.result, "scanner_version": scan.version and scan.version[:200]}
+        if scan.result == ScanResult.FLAGGED:
+            reason = "The malware scan found a threat in this file, so it was deleted."
+            found = {"scan_signature": scan.signature and scan.signature[:255]}
+            return _failed(ReasonCode.REFUSED, reason) | scanned | found
         async with database.org_session(job.org_id) as session:
             parsing = update(Document).where(*mine).values(state=DocumentState.PARSING, **scanned)
             await session.execute(parsing)
 
     async def run(session: AsyncSession, job: HeldJob) -> None:
         with TemporaryDirectory() as folder:
-            await examine(job, Path(folder))
+            values = await examine(job, Path(folder))
+        if values is not None:
+            await _record(session, storage, job, values)
 
     # Past the lease another worker may start the job again.
     lease = timedelta(seconds=limits.scan_seconds + limits.parse_seconds + _SPARE_SECONDS)
@@ -74,3 +85,49 @@ async def _copy(storage: Storage, session: AsyncSession, file_id: uuid.UUID, pat
     async with storage.open(session, file_id) as chunks, await anyio.open_file(path, "wb") as file:
         async for chunk in chunks:
             await file.write(chunk)
+
+
+def _failed(code: ReasonCode, reason: str) -> dict[str, object]:
+    return {"state": DocumentState.FAILED, "reason_code": code, "reason": reason}
+
+
+async def _record(
+    session: AsyncSession, storage: Storage, job: HeldJob, values: dict[str, object]
+) -> None:
+    """What came of the document, in the job's own session, so it commits with the job. The
+    update comes first: it takes the write lock, and finds nothing once the document is
+    removed, so a removal wins."""
+    actor = user_actor(job.payload["actor"])
+    document = await session.scalar(
+        update(Document)
+        .where(
+            Document.id == uuid.UUID(str(job.payload["document"])),
+            Document.org_id == job.org_id,
+            Document.removed_at.is_(None),
+        )
+        .values(**values)
+        .returning(Document)
+    )
+    if document is None:
+        return
+    if document.reason_code == ReasonCode.REFUSED:
+        await storage.delete(session, document.file_id, actor=actor)
+    refs = {
+        "document": str(document.id),
+        "outcome": document.state,
+        "reason_code": document.reason_code,
+        "reader": document.reader,
+        "reader_version": document.reader_version,
+        "pages": document.page_count,
+        "ocr_pages": document.ocr_pages,
+        "scan": document.scan,
+        "scanner_version": document.scanner_version,
+    }
+    await append(
+        session,
+        EntryType.KNOWLEDGE_DOCUMENT_PARSE,
+        actor=actor,
+        inputs_sha256=document.sha256,
+        outputs_sha256=document.text_sha256,
+        refs={name: str(value) for name, value in refs.items() if value is not None},
+    )
