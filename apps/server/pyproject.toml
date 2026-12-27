@@ -14,6 +14,7 @@ dependencies = [
     "fource-ledger",
     "fource-live",
     "fource-models",
+    "fource-packs",
     "fource-storage",
     "uvicorn[standard]>=0.54.0",
 ]
@@ -37,4 +38,5 @@ fource-knowledge = { workspace = true }
 fource-ledger = { workspace = true }
 fource-live = { workspace = true }
 fource-models = { workspace = true }
+fource-packs = { workspace = true }
 fource-storage = { workspace = true }

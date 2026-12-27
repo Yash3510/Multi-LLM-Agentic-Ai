@@ -590,6 +590,7 @@ dependencies = [
     { name = "fource-ledger" },
     { name = "fource-live" },
     { name = "fource-models" },
+    { name = "fource-packs" },
     { name = "fource-storage" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -606,6 +607,7 @@ requires-dist = [
     { name = "fource-ledger", editable = "core/ledger" },
     { name = "fource-live", editable = "core/live" },
     { name = "fource-models", editable = "core/models" },
+    { name = "fource-packs", editable = "core/packs" },
     { name = "fource-storage", editable = "core/storage" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
