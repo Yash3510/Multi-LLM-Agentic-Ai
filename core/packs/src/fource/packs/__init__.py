@@ -1,10 +1,12 @@
 """The pack system: the published Pack and Rule Pack specs and the pack loader, so far the
 strict reader of a pack's YAML and JSON and of a pack folder, the pack hash, the checks
-of a pack against the specs and of its manifest, and versions and their ranges."""
+of a pack against the specs, of its manifest and of its files against one another,
+namespaced ids, and versions and their ranges."""
 
 from fource.packs.data import MAX_DATA_BYTES, load_data
 from fource.packs.errors import PackInvalid, PackUnreadable
 from fource.packs.hashing import pack_sha256
+from fource.packs.ids import qualified
 from fource.packs.reading import Caps, PackFile, read_folder
 from fource.packs.schemas import SCHEMAS, schema
 from fource.packs.validate import LoadedPack, load_pack, manifest_problems
@@ -25,6 +27,7 @@ __all__ = [
     "manifest_problems",
     "pack_sha256",
     "parse_range",
+    "qualified",
     "read_folder",
     "schema",
 ]
