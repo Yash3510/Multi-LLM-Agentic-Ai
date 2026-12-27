@@ -3,7 +3,7 @@ title: "Connect screens to the server one at a time"
 type: adr
 status: planned
 owner: R3
-updated: 2026-12-26
+updated: 2026-12-27
 covers: []
 tags: [4ce, adr]
 number: 46
@@ -58,6 +58,16 @@ A refused admin call can mean that the open page is out of date: its session end
 
 This is a new contract in the frontend's data layer, recorded here for the frontend owner (R3) to accept or reshape.
 
+## Amendment: whose roles the stand-in screens check (2026-12-27)
+
+Some screens still on stand-in data check what the signed-in person may do: Skills, approvals, Pack Studio and a run's sign-off. Once accounts come from the server, those checks would go by the stand-in person's roles, not by those of whoever signed in.
+
+1. **The stand-in data asks who the person really is.** `createFakeSource` takes an optional `roles`, and a dev build gives it the server's answer (`myAccessRoles`). A demo build gives none and keeps its own.
+2. **Only roles cross over.** Names, groups and ids on those screens stay the stand-in person's until each screen moves, as the consequences above already say of owners.
+3. **It is still only what the browser shows.** Each route must make the same check when it is built.
+
+Proposed for the frontend owner (R3) to accept or reshape.
+
 ## Status
 
-Proposed on 2026-11-17; amended on 2026-11-25 and 2026-12-26. To be accepted by the frontend owner (R3), and by R1 for the departure from ADR-0035 §4.
+Proposed on 2026-11-17; amended on 2026-11-25, 2026-12-26 and 2026-12-27. To be accepted by the frontend owner (R3), and by R1 for the departure from ADR-0035 §4.
