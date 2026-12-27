@@ -40,6 +40,14 @@ from fource.knowledge.kinds import (
     kind_of,
 )
 from fource.knowledge.models import Collection, Document, DocumentPage
+from fource.knowledge.runner import (
+    ChildOutcome,
+    ChildUnreadable,
+    Crashed,
+    Finished,
+    TimedOut,
+    run_child,
+)
 from fource.knowledge.scanner import ClamdScanner, NoScanner, Scan, Scanner, open_scanner
 from fource.knowledge.values import (
     Classification,
@@ -56,16 +64,20 @@ __all__ = [
     "SNIFF_BYTES",
     "Added",
     "Block",
+    "ChildOutcome",
+    "ChildUnreadable",
     "ClamdScanner",
     "Classification",
     "Collection",
     "CollectionNameTaken",
     "CollectionNotFound",
     "CollectionSummary",
+    "Crashed",
     "Document",
     "DocumentPage",
     "DocumentState",
     "DocumentSummary",
+    "Finished",
     "InvalidFileName",
     "Kind",
     "KindInfo",
@@ -80,6 +92,7 @@ __all__ = [
     "ScanResult",
     "Scanner",
     "ScannerUnavailable",
+    "TimedOut",
     "UnsupportedFileType",
     "add_document",
     "collection_description",
@@ -96,4 +109,5 @@ __all__ = [
     "list_documents",
     "may_manage",
     "open_scanner",
+    "run_child",
 ]
