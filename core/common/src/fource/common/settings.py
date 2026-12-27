@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     storage: Literal["local", "s3"] = "local"
     storage_max_file_mb: int = Field(default=512, gt=0, le=65_536)
     knowledge_max_file_mb: int = Field(default=50, gt=0, le=65_536)  # one document
+    knowledge_max_pages: int = Field(default=2000, ge=1, le=100_000)  # one document
+    knowledge_parse_seconds: int = Field(default=600, ge=10, le=3600)  # to read one document
     knowledge_scanner: Literal["clamav", "none"] = "clamav"  # none: files are not scanned
     clamav_host: str = "localhost"
     clamav_port: int = Field(default=3310, gt=0, le=65_535)
