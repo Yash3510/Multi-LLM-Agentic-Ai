@@ -5,7 +5,7 @@ import { createFakeSource } from '$lib/data/fake';
 import { working } from '$lib/ui/working-pack.svelte';
 import AccessList from './AccessList.svelte';
 
-const list = () => render(AccessList, { props: { source: createFakeSource({ pace: 0 }) } });
+const list = (source = createFakeSource({ pace: 0 })) => render(AccessList, { props: { source } });
 const pack: Pack = {
   id: 'core',
   title: 'Core',
@@ -72,5 +72,39 @@ describe('the access roles list', () => {
     expect((await findByRole('alert')).textContent).toBe(
       'Asha Rao is the last unlocked Admin; make someone else an Admin first.',
     );
+  });
+
+  it('says whose roles or sign-in a dialog changes by their email, as two people may share a name', async () => {
+    const source = createFakeSource({ pace: 0 });
+    const [first, second] = await source.listAccess();
+    const namesakes = [
+      first,
+      { ...second, name: first.name },
+      { ...second, id: 'u-3', locked: true },
+    ];
+    vi.spyOn(source, 'listAccess').mockResolvedValue(namesakes);
+    const { findAllByRole, findByRole, getAllByRole, getByRole } = list(source);
+    await fireEvent.click(
+      (await findAllByRole('button', { name: `Edit roles for ${first.name}` }))[1],
+    );
+    // The description, so a screen reader says it as the dialog opens.
+    await findByRole('dialog', {
+      name: `Access roles for ${first.name}`,
+      description: second.email,
+    });
+    await fireEvent.click(getByRole('button', { name: 'Cancel' }));
+
+    await fireEvent.click(getAllByRole('button', { name: `Lock ${first.name}` })[1]);
+    await findByRole('alertdialog', {
+      name: `Lock ${first.name}?`,
+      description: `${second.email} won't be able to sign in until unlocked. This writes the ledger entry config.change.`,
+    });
+    await fireEvent.click(getByRole('button', { name: 'Cancel' }));
+
+    await fireEvent.click(getByRole('button', { name: `Unlock ${second.name}` }));
+    await findByRole('alertdialog', {
+      name: `Unlock ${second.name}?`,
+      description: `${second.email} will be able to sign in again. This writes the ledger entry config.change.`,
+    });
   });
 });
