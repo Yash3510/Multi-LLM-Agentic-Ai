@@ -1,0 +1,20 @@
+# A made-up sector pack with one rule pack. It declares the same local ids as
+# example-department, which it depends on. The key ids are placeholders; nothing is signed.
+id: example-sector
+title: Example Sector
+version: 0.3.0
+kind: sector
+risk_tier: 2
+summary: Decisions about example records against an example rulebook.
+depends:
+  - { id: example-department, version: ">=0.2 <1.0" }
+locales: [en-IN]
+subjects:
+  - { id: record, label: Record }
+roles:
+  - { id: preparer, label: Preparer, core_role: Author }
+contents:
+  rules: rules/
+signatures:
+  author: { key: "ed25519:example-author", signed_at: "2026-10-12T10:00:00Z" }
+  approver: { key: "ed25519:example-approver", signed_at: "2026-10-12T11:00:00Z" }

@@ -1,0 +1,23 @@
+pack: example-sector/example-rules
+title: Example rules
+source:
+  document: EX-001
+  revision: "1"
+  owner: customer
+  licence_note: clause references and limits only; no source text
+authored_by: author@site
+approved_by: approver@site
+effective_from: "2026-10-01"
+parameters:
+  - { id: length, label: Measured length, unit: mm }
+rules:
+  - id: R1
+    parameter: length
+    type: band
+    bands:
+      - { max: 20, verdict: PASS, clause: "1.1" }
+      - { else: true, verdict: FAIL, clause: "1.2" }
+missing_reading: NO DATA
+tests:
+  - { readings: { length: 18 }, expect: { R1: PASS } }
+  - { readings: {}, expect: { R1: NO DATA } }

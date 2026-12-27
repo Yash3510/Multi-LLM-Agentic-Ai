@@ -1,0 +1,16 @@
+# A made-up cross-sector pack that the other example pack depends on. A manifest and a README
+# only, so nothing in it needs a test runner. The key ids are placeholders; nothing is signed.
+id: example-department
+title: Example Department
+version: 0.3.0
+kind: cross
+risk_tier: 1
+summary: Office records that other example packs build on.
+locales: [en-IN]
+subjects:
+  - { id: record, label: Record }
+roles:
+  - { id: preparer, label: Preparer, core_role: Author }
+signatures:
+  author: { key: "ed25519:example-author", signed_at: "2026-10-12T10:00:00Z" }
+  approver: { key: "ed25519:example-approver", signed_at: "2026-10-12T11:00:00Z" }
