@@ -1,6 +1,6 @@
 // Answer markdown to safe HTML (chat-messages look §5): marked parses GitHub-flavoured markdown,
-// DOMPurify removes anything that could run (scripts, event handlers, javascript: links). Links
-// open in a new tab without handing over the opener.
+// DOMPurify removes anything that could run (scripts, event handlers, javascript: links) or that
+// the browser would fetch. Links open in a new tab without handing over the opener.
 import DOMPurify from 'dompurify';
 import { Marked, type TokenizerAndRendererExtension } from 'marked';
 import { asWritten } from '$lib/as-written';
@@ -46,6 +46,37 @@ purify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('rel', 'noopener noreferrer');
   }
 });
+// An image is never drawn, because fetching it would tell its host that the answer is being read. A
+// link to it takes its place, which DOMPurify's walk comes to next and checks like any other.
+purify.addHook('uponSanitizeElement', (node) => {
+  if (!(node instanceof HTMLImageElement)) return;
+  const name = node.alt || node.title;
+  const words = name ? `Image: ${name}` : 'Image';
+  const address = node.getAttribute('src');
+  // With no address, or inside a link already, the words are enough.
+  if (!address || node.closest('a')) {
+    node.replaceWith(words);
+    return;
+  }
+  const link = document.createElement('a');
+  link.setAttribute('href', address);
+  link.textContent = words;
+  node.replaceWith(link);
+});
+
+// What an answer may hold: what markdown makes, the tags that change how a line reads (powers,
+// struck-out text, blocks of their own) and our chips. The only address on it is a link's, which
+// goes nowhere until it's pressed, so no other host learns that an answer is being read. Any other
+// tag goes and its text stays.
+const ANSWER = {
+  ALLOWED_TAGS: (
+    'h1 h2 h3 h4 h5 h6 p div br hr blockquote pre code strong em del s sup sub ul ol li a ' +
+    'table caption thead tbody tfoot tr th td input button'
+  ).split(' '),
+  ALLOWED_ATTR:
+    'href title start align colspan rowspan type checked disabled class data-source'.split(' '),
+  ALLOW_DATA_ATTR: false,
+};
 
 declare const safe: unique symbol;
 /** HTML that came out of DOMPurify. Only this module can make one, so only sanitised HTML can be
@@ -54,9 +85,7 @@ export type SafeHtml = string & { readonly [safe]: true };
 
 export function renderMarkdown(markdown: string, sources: Source[] = []): SafeHtml {
   current = sources;
-  const clean = purify.sanitize(marked.parse(markdown, { async: false }), {
-    USE_PROFILES: { html: true },
-  });
+  const clean = purify.sanitize(marked.parse(markdown, { async: false }), ANSWER);
   // The brand is applied only where a string has just come out of DOMPurify.
   return clean as SafeHtml;
 }

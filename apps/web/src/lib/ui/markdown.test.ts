@@ -75,15 +75,19 @@ describe('renderMarkdown', () => {
 
   it('puts a link where an image was, named by its text', () => {
     const links = dom(
-      '![Trend of approvals](https://a.example/t.png)\n\n<img src="https://a.example/u.png">',
+      '![Trend of approvals](https://a.example/t.png)\n\n<img src="https://a.example/u.png">\n\n' +
+        '![](https://a.example/v.png "Q3")',
     ).querySelectorAll('a');
     expect([...links].map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Image: Trend of approvals', 'https://a.example/t.png'],
       ['Image', 'https://a.example/u.png'],
+      ['Image: Q3', 'https://a.example/v.png'],
     ]);
     // The same as any other link: a new tab, and no address that would run.
     expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
     expect(renderMarkdown('![x](javascript:alert(1))')).not.toContain('javascript:');
+    // One with no address leads nowhere, so it is only its words.
+    expect(dom('![Plan]()').innerHTML).toBe('<p>Image: Plan</p>\n');
   });
 
   it("keeps a linked image's own link", () => {
