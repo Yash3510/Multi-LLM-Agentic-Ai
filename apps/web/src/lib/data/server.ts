@@ -115,20 +115,34 @@ async function makeAccount(path: string, body: Record<string, string>): Promise<
   return person(user);
 }
 
+/** The signed-in person, or undefined when nobody is. */
+async function readSession(using?: typeof fetch): Promise<ServerUser | undefined> {
+  try {
+    return await (await send('/api/auth/session', undefined, using)).json();
+  } catch (error) {
+    // Signed out, expired or revoked; or no server to ask, where signing in explains why.
+    if (refusedWith(error, 'not_authenticated', 'unreachable')) return undefined;
+    throw error;
+  }
+}
+
 export function serverSession(): Pick<
   DataSource,
-  'currentUser' | 'signIn' | 'signOut' | 'setupStatus' | 'signUp' | 'createFirstAccount'
+  | 'currentUser'
+  | 'myAccessRoles'
+  | 'signIn'
+  | 'signOut'
+  | 'setupStatus'
+  | 'signUp'
+  | 'createFirstAccount'
 > {
   return {
     async currentUser(using) {
-      try {
-        const user: ServerUser = await (await send('/api/auth/session', undefined, using)).json();
-        return person(user);
-      } catch (error) {
-        // Signed out, expired or revoked; or no server to ask, where signing in explains why.
-        if (refusedWith(error, 'not_authenticated', 'unreachable')) return undefined;
-        throw error;
-      }
+      const user = await readSession(using);
+      return user && person(user);
+    },
+    async myAccessRoles(using) {
+      return accessRoles((await readSession(using))?.roles ?? []);
     },
     async signIn(email, password) {
       const response = await send('/api/auth/signin', {
@@ -191,6 +205,11 @@ const ROLES: [string, AccessRole][] = [
   ['Skill Approver', 'skill-approver'],
 ];
 
+/** The access roles behind the server's names, in the plan's order; a name new to the web is left
+ * out. */
+const accessRoles = (names: string[]): AccessRole[] =>
+  ROLES.filter(([name]) => names.includes(name)).map(([, role]) => role);
+
 /** A person as an Admin sees them (PersonOut). */
 interface ServerPerson extends ServerUser {
   is_active: boolean;
@@ -201,7 +220,7 @@ const access = (one: ServerPerson): UserAccess => ({
   id: one.id,
   name: one.display_name || one.email,
   email: one.email,
-  roles: ROLES.filter(([name]) => one.roles.includes(name)).map(([, role]) => role),
+  roles: accessRoles(one.roles),
   groups: [],
   lastSignIn: one.last_signin_at ? new Date(one.last_signin_at) : undefined,
   // Only a deactivated account: a 15-minute lockout (locked_until) passes on its own.

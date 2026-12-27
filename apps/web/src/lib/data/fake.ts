@@ -1435,7 +1435,13 @@ function isNotice(value: unknown): value is Notice {
 export function createFakeSource({
   pace = 1,
   feedback: seeded = [],
-}: { pace?: number; feedback?: Feedback[] } = {}): DataSource {
+  roles: known,
+}: {
+  pace?: number;
+  feedback?: Feedback[];
+  /** The signed-in person's access roles, where a server knows them; else this source's own. */
+  roles?: () => Promise<AccessRole[]>;
+} = {}): DataSource {
   const models: WorkspaceModel[] = [];
   const prompts: Prompt[] = [];
   let settings: UserSettings = {};
@@ -1669,11 +1675,11 @@ export function createFakeSource({
     string,
     { version: string; hash: string; signers: string[]; ledger: number }[]
   >();
-  const holds = (role: AccessRole) => {
-    const self = user ? accounts()[0] : undefined;
-    return self ? accessOf(self).roles.includes(role) : false;
-  };
+  const holds = async (role: AccessRole) => (await myRoles()).includes(role);
   const isPackAuthor = () => holds('pack-author');
+  // Whoever manages skills: an Admin or a Skill Approver.
+  const managesSkills = async () =>
+    (await myRoles()).some((role) => role === 'admin' || role === 'skill-approver');
   // Who signed each version as its author, by `pack@version`, so they can't also approve it.
   const versionAuthors = new Map<string, string>();
   const baseRules = (packId: string) => (packId === 'core' ? studioRules() : []);
@@ -1785,7 +1791,8 @@ export function createFakeSource({
       locked: held?.locked ?? false,
     };
   };
-  const myRoles = () => {
+  const myRoles = async () => {
+    if (known) return known();
     const self = user ? accounts()[0] : undefined;
     return self ? accessOf(self).roles : [];
   };
@@ -1896,7 +1903,7 @@ export function createFakeSource({
   }
   const owns = (one: KeptCollection) => one.owner.id === user?.id;
   // Every approved account, one with a role, may create a collection and then owns it.
-  const mayCreate = () => myRoles().length > 0;
+  const mayCreate = async () => (await myRoles()).length > 0;
   const summary = (one: KeptCollection): Collection => {
     const mine = kept.filter((doc) => doc.collection === one.id);
     const indexed = mine.filter((doc) => doc.doc.state === 'indexed');
@@ -1910,10 +1917,11 @@ export function createFakeSource({
   };
   const collectionList = async (): Promise<CollectionList> => {
     await hashed;
+    const may = await mayCreate();
     const byName = collections.toSorted((a, b) =>
       a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
     );
-    return { collections: byName.map(summary), mayCreate: mayCreate() };
+    return { collections: byName.map(summary), mayCreate: may };
   };
   // Installed skills (WP-SK-05), as installed or since approved, disabled or uninstalled here. What
   // one is and asks for is what its own files say; its name is its id, as in the open format.
@@ -1984,6 +1992,7 @@ export function createFakeSource({
     scope === 'organisation' ? scope : [...(scope ?? [])].sort().join('\n');
   const collectionView = async (id: string): Promise<CollectionView | undefined> => {
     await hashed;
+    const admin = await holds('admin');
     const one = collections.find((other) => other.id === id);
     return (
       one && {
@@ -1992,7 +2001,7 @@ export function createFakeSource({
           .filter((doc) => doc.collection === id)
           .map((doc) => structuredClone(doc.doc)),
         limits: structuredClone(LIMITS),
-        mayUpload: holds('admin') || owns(one),
+        mayUpload: admin || owns(one),
       }
     );
   };
@@ -2227,7 +2236,7 @@ export function createFakeSource({
       return accounts().map((one) => ({ ...one }));
     },
     async listStudio() {
-      const approver = holds('pack-approver');
+      const approver = await holds('pack-approver');
       // Versions signed by their author alone wait for an approver.
       const waiting = approver
         ? [...signedVersions].flatMap(([packId, versions]) =>
@@ -2242,7 +2251,7 @@ export function createFakeSource({
               })),
           )
         : [];
-      if (!isPackAuthor()) return { packs: [], author: false, approver, waiting };
+      if (!(await isPackAuthor())) return { packs: [], author: false, approver, waiting };
       return {
         author: true,
         approver,
@@ -2267,7 +2276,7 @@ export function createFakeSource({
       };
     },
     async startDraft(packId) {
-      if (!isPackAuthor()) throw new Error('Pack Studio needs the Pack Author role.');
+      if (!(await isPackAuthor())) throw new Error('Pack Studio needs the Pack Author role.');
       const pack = packs.find((one) => one.id === packId);
       if (!pack) throw new Error('That pack is not installed.');
       if (!drafts.has(packId))
@@ -2285,7 +2294,7 @@ export function createFakeSource({
     // A draft becomes a version signed by its author only when it changed and every test passes.
     // The ledger has no documented type for the signature yet: `pack.sign` is the fake's proposal.
     async signDraft(packId, version) {
-      if (!isPackAuthor()) throw new Error('Pack Studio needs the Pack Author role.');
+      if (!(await isPackAuthor())) throw new Error('Pack Studio needs the Pack Author role.');
       const draft = draftOf(packId);
       if (!draft) throw new Error('There is no draft of that pack.');
       if (!draft.changes.length) throw new Error('Nothing changed, so there is nothing to sign.');
@@ -2320,7 +2329,7 @@ export function createFakeSource({
     },
     // The approver's signature makes a version installable (§7.1); its author can't give it.
     async approveVersion(packId, version) {
-      if (!holds('pack-approver'))
+      if (!(await holds('pack-approver')))
         throw new Error('Approving a version needs the Pack Approver role.');
       const found = signedVersions.get(packId)?.find((one) => one.version === version);
       if (!found || found.signers.length > 1)
@@ -2403,7 +2412,7 @@ export function createFakeSource({
     },
     // A run waiting at the gate is a pending approval for its gate role, asked for by its starter.
     async listApprovals() {
-      const roles = myRoles();
+      const roles = await myRoles();
       const approvals = [...runs.values()]
         .filter((run) => !run.finished && !run.decided && run.events.at(-1)?.type === 'sign-off')
         .map((run): Approval => {
@@ -3045,7 +3054,8 @@ export function createFakeSource({
       return watching(collectionList, signal);
     },
     async createCollection({ name, description }) {
-      if (!mayCreate()) throw new Error('Only an approved account can create a collection.');
+      if (!(await mayCreate()))
+        throw new Error('Only an approved account can create a collection.');
       if (!name.trim()) throw new FieldError('name', 'A collection needs a name.');
       made += 1;
       const one: KeptCollection = {
@@ -3068,7 +3078,7 @@ export function createFakeSource({
       await hashed;
       const one = collections.find((other) => other.id === id);
       if (!one) throw new Error("That collection doesn't exist.");
-      if (!holds('admin') && !owns(one))
+      if (!(await holds('admin')) && !owns(one))
         throw new Error("Only the collection's owner or an Admin can add documents to it.");
       const kind = kindOf(file.name);
       const kinds = LIMITS.kinds.map((other) => other.toUpperCase());
@@ -3118,7 +3128,7 @@ export function createFakeSource({
     // Built-in skills first, then the rest newest first.
     // Whoever manages skills sees every one; anyone else, the approved ones that reach them.
     async listInstalledSkills() {
-      const manages = holds('admin') || holds('skill-approver');
+      const manages = await managesSkills();
       const mine = groups.filter((one) => one.members.includes(user?.id ?? ''));
       const reaches = ({ status, scope }: KeptSkill) =>
         status === 'approved' &&
@@ -3151,12 +3161,12 @@ export function createFakeSource({
         ledger: chain
           .filter((entry) => entry.type.startsWith('skill.') && entry.refs.skill === id)
           .map(({ seq, type, at, actor }) => ({ seq, type, at, actor })),
-        mayApprove: holds('skill-approver'),
+        mayApprove: await holds('skill-approver'),
       };
     },
     // Each step takes a moment at this source's pace, and what it finds wrong ends the install there.
     async *installSkill(chosen, signal) {
-      if (!holds('admin') && !holds('skill-approver'))
+      if (!(await managesSkills()))
         throw new Error('Installing a skill needs the Admin or Skill Approver role.');
       const working = () => sleep(700 * pace, signal);
       await working();
@@ -3203,7 +3213,7 @@ export function createFakeSource({
     },
     // A second approval covers what the first did; a disabled skill starts its approvals again.
     async approveSkill(id, scope) {
-      if (!holds('skill-approver'))
+      if (!(await holds('skill-approver')))
         throw new Error('Approving a skill needs the Skill Approver role.');
       const one = skillNamed(id);
       if (one.status === 'approved')
@@ -3354,13 +3364,15 @@ export function createFakeSource({
       append(run, { type: 'stopped' });
     },
     async decide(runId, outcome, reason) {
+      // Asked first, so nothing can happen to the run between its checks and the decision.
+      const roles = await myRoles();
       const run = runs.get(runId);
       if (!run || run.finished || run.decided || run.events.at(-1)?.type !== 'sign-off')
         throw new Error('This run is not waiting for sign-off.');
       if (reason !== undefined && !reason.trim()) throw new Error('A return needs a reason.');
       const gate = run.gate;
       if (outcome === 'released' && gate) {
-        if (gate.authority && !myRoles().includes(gate.role))
+        if (gate.authority && !roles.includes(gate.role))
           throw new Error(`This needs a higher role: ${gate.authority.role}.`);
         if (gate.makerChecker && gate.startedBy.id === user?.id)
           throw new Error('You started this run, so someone else must approve it.');

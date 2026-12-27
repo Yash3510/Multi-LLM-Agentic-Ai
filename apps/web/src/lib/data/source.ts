@@ -25,10 +25,12 @@ export function chooseSource({
     throw new Error(
       'The fake data source is for dev and demo builds only; build with VITE_4CE_DEMO=1 for a demo, or connect the 4CE API.',
     );
-  const fake = createFakeSource();
+  const session = serverSession();
+  // The stand-in screens' own role checks go by who is signed in, not by the stand-in person.
+  const fake = createFakeSource({ roles: () => session.myAccessRoles() });
   return {
     ...fake,
-    ...serverSession(),
+    ...session,
     ...serverAccess(),
     ...serverAdminSettings(fake),
     ...serverModels(),
