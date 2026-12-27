@@ -10,7 +10,8 @@ The second PDF reader of 4CE's ingest: PyMuPDF, in a program of its own ([ADR-00
 ## Install
 
 ```sh
-uv sync --locked --directory deploy/pdf-helper
+just pdf-helper        # uv sync --locked --directory deploy/pdf-helper
+just pdf-helper-test   # its tests; neither is part of just check
 ```
 
 Then set `FOURCE_KNOWLEDGE_PDF_HELPER` to `deploy/pdf-helper/.venv/bin/fource-pdf-helper` (on Windows `deploy\pdf-helper\.venv\Scripts\fource-pdf-helper.exe`), by its full path.

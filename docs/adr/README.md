@@ -23,7 +23,7 @@ Numbers 0009 to 0034 are reserved by the master plan (§15) for the decisions it
 | [0015](0015-licence-allowlist-and-sbom-gate.md)     | Licence allowlist and SBOM gate                       | proposed        |
 | [0018](0018-sector-neutral-core.md)                 | A sector-neutral core; industries as packs            | proposed        |
 | [0023](0023-third-party-services.md)                | Third-party services: unmodified, separate, with source | proposed      |
-| [0024](0024-pdf-readers.md)                          | PDF readers                                           | proposed        |
+| [0024](0024-pdf-readers.md)                          | PDF readers                                           | accepted 2026-12-26 |
 | [0026](0026-redis-for-live-state.md) | Redis for live events, cache, locks and rate limits | proposed |
 | [0029](0029-repository-layout-and-working-rules.md) | Repository layout and working rules                   | proposed        |
 | [0031](0031-documentation-knowledge-base.md)        | Documentation as the project's knowledge base         | proposed        |

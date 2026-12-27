@@ -43,7 +43,7 @@ Folders marked _planned_ don't exist yet; they arrive with their work packages.
 | `skills/<skill-name>/` | 4CE's built-in skills | _planned_ |
 | `tests/` | tests that cross package boundaries: `integration/`, `e2e/`, `security/` | _planned_ |
 | `evals/` | the eval harness; golden data lives in each pack | _planned_ |
-| `deploy/` | `compose/`, `config/<service>/` and `third-party/<component>/` ([bundled services](services.md)); `licences/`, the licence texts that ship with the program because a Python package's wheel leaves them out ([licences](licences.md)); `installer/` and `systemd/` later | partly built |
+| `deploy/` | `compose/`, `config/<service>/` and `third-party/<component>/` ([bundled services](services.md)); `licences/`, the licence texts that ship with the program because a Python package's wheel leaves them out ([licences](licences.md)); `pdf-helper/`, the [PyMuPDF reader](knowledge.md#pdfs), a program with its own lock outside the workspace, which ruff checks and pyright and `just test` don't reach; `installer/` and `systemd/` later | partly built |
 | `docs/` | the knowledge base and Obsidian vault ([documentation rules](documentation.md)) | built |
 | `tools/` | repository scripts, each run through a `just` command or a git hook | built |
 
@@ -212,6 +212,8 @@ Editing a pull request's title or labels re-runs only the pull request rules.
 | `just imports` | The package-boundary contracts |
 | `just neutrality` | The neutrality check |
 | `just licences` | The SBOM, licence gate, import scan and third-party bundle check |
+| `just pdf-helper` | Install the PyMuPDF reader, a program of its own (AGPL-3.0), into `deploy/pdf-helper/.venv` from its own lock |
+| `just pdf-helper-test` | The helper's tests, in its own environment; not part of `just check` or CI |
 | `just secrets` | gitleaks over the branch's whole history |
 | `just dev` | Bring the database up to date and run the server with live reload (SQLite unless `.env` says PostgreSQL). Behind a proxy, run `fource-server serve --forwarded-allow-ips <proxy address>` instead ([API](api.md#running-it)); the proxy must set `X-Forwarded-For`, and the list is never `*`, `0.0.0.0/0` or `::/0` |
 | `just models` | The model server's kind and the models it serves (`FOURCE_MODEL_SERVER_URL`; [API](api.md#running-it)) |

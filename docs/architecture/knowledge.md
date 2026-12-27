@@ -166,7 +166,8 @@ pypdfium2 (PDFium) reads them inside the same child ([ADR-0024](../adr/0024-pdf-
 - **A page with no line of text** is `textless`, and is read by [OCR](#ocr).
 - **Rendering** is the contract's second mode: `Reader.render` gives 1 to 5 pages as PNGs, drawn by PDFium and saved with Pillow. The answer has to give the pages asked for and no others, each naming a PNG that is there, in the folder and at most 20 MiB, or the next reader is tried.
 - **A broken file or one behind a password** is `unreadable`. One page past the cap is read, which is enough for `page_limit`.
-- **A second reader** can stand in. `FOURCE_KNOWLEDGE_PDF_READER` names the one tried first (`pypdfium2` unless set), and `FOURCE_KNOWLEDGE_PDF_HELPER` the file of PyMuPDF's program, which is started in pypdfium2's place or after it. The next reader is tried when one says it can't read the file, crashes or answers outside the contract, within what is left of the one deadline; a timeout or the page cap tries no other. The program itself is not built yet, so by default there is one reader.
+- **A second reader** can stand in. `FOURCE_KNOWLEDGE_PDF_READER` names the one tried first (`pypdfium2` unless set), and `FOURCE_KNOWLEDGE_PDF_HELPER` the file of PyMuPDF's program, which is started in pypdfium2's place or after it. The next reader is tried when one says it can't read the file, crashes or answers outside the contract, within what is left of the one deadline; a timeout or the page cap tries no other. Unset, there is one reader.
+- **PyMuPDF's program** is [`deploy/pdf-helper/`](../../deploy/pdf-helper/README.md), under AGPL-3.0 and kept apart from 4CE. `just pdf-helper` installs it into an environment of its own; `FOURCE_KNOWLEDGE_PDF_HELPER` then names, by its full path, `deploy/pdf-helper/.venv/bin/fource-pdf-helper` on Linux and macOS or `deploy\pdf-helper\.venv\Scripts\fource-pdf-helper.exe` on Windows. Its blocks are lines too, in MuPDF's order, and it doesn't join a word broken by a hyphen.
 - **The contract** a reading program answers to is [`pdf-pages.schema.json`](../../core/knowledge/src/fource/knowledge/pdf-pages.schema.json): the requests to read and to render on stdin, `result.json` or `unreadable` in `out`, and the exit codes.
 
 ### Office files
@@ -200,11 +201,11 @@ All three belong to one organisation and are under its [row-level security](data
 
 ## What is not built yet
 
-There is no PyMuPDF program. Chunking, embedding and indexing are WP-KN-02.
+Chunking, embedding and indexing are WP-KN-02.
 
 ## Decisions
 
-[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; accepted), [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and their licences; proposed), [ADR-0050](../adr/0050-licences-inside-lxml-and-pillow.md) (the licences inside the Office readers' wheels; accepted) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
+[ADR-0049](../adr/0049-ingest-and-malware-scanning.md) (ingest, collections and who may change one, the scanner, OCR, the ledger types; accepted), [ADR-0024](../adr/0024-pdf-readers.md) (the PDF readers and their licences; accepted), [ADR-0050](../adr/0050-licences-inside-lxml-and-pillow.md) (the licences inside the Office readers' wheels; accepted) and [ADR-0044](../adr/0044-file-storage-behind-one-interface.md) (the stored files a document points at).
 
 ## Acceptance
 
