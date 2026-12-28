@@ -20,6 +20,32 @@ class NotCollectionOwner(FourceError):
     status = 403
 
 
+class DocumentNotFound(FourceError):
+    """No such document, or it was removed."""
+
+    code = "document_not_found"
+    status = 404
+
+
+class DocumentNotFailed(FourceError):
+    code = "document_not_failed"
+    status = 409
+
+
+class DocumentRefused(FourceError):
+    """The malware scan refused it and its file is deleted, so there is nothing to read."""
+
+    code = "document_refused"
+    status = 409
+
+
+class DuplicateDocument(FourceError):
+    """The collection holds the same content in another document."""
+
+    code = "duplicate_document"
+    status = 409
+
+
 class InvalidFileName(FourceError):
     code = "invalid_file_name"
     status = 422

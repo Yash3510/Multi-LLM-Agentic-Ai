@@ -13,6 +13,8 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2026-12-28 | [Knowledge: retrying and removing a document](2026/12/2026-12-28-wp-wp-kn-01-retry-remove.md) | WP-KN-01 |
+| 2026-12-28 | [Knowledge: reading pages with no text](2026/12/2026-12-28-wp-wp-kn-01-ocr.md) | WP-KN-01 |
 | 2026-12-27 | [apps/web: outside images in answers, and people who share a name](2026/12/2026-12-27-fix-wp-ui-15-outside-images-and-namesakes.md) | WP-UI-15 (fix) |
 | 2026-12-27 | [Knowledge: reading Office files](2026/12/2026-12-27-wp-wp-kn-01-office.md) | WP-KN-01 |
 | 2026-12-27 | [apps/web: people and each person's own roles from the server](2026/12/2026-12-27-wp-wp-ui-15-people-on-server.md) | WP-UI-15 (part 5) |

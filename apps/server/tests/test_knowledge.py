@@ -12,7 +12,7 @@ from fource.common import Settings, now
 from fource.db import Database, Org
 from fource.identity import Role, User, create_user
 from fource.jobs import Job, JobState
-from fource.knowledge import Classification, create_collection
+from fource.knowledge import Classification, Document, create_collection
 from fource.ledger import Entry, read_entries
 from fource.server.main import create_app
 from fource.server.migrate import downgrade
@@ -97,6 +97,26 @@ async def upload(
         content=content,
         headers={"X-CSRF-Token": client.cookies["fource_csrf"], **headers},
     )
+
+
+async def act(
+    client: httpx.AsyncClient, verb: str, collection: object, document: object
+) -> httpx.Response:
+    """Retries or removes a document, as the web app would."""
+    url = f"{COLLECTIONS}/{collection}/documents/{document}"
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    if verb == "retry":
+        return await client.post(f"{url}/retry", headers=headers)
+    return await client.delete(url, headers=headers)
+
+
+async def leave(app: FastAPI, settings: Settings, **columns: str) -> None:
+    """Puts every document where reading it could have left it."""
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        await session.execute(update(Document).values(**columns))
 
 
 async def adas_collection(client: httpx.AsyncClient) -> str:
@@ -244,6 +264,12 @@ async def test_the_contract_declares_the_error_envelope_for_the_knowledge_routes
         (COLLECTIONS + "/{collection_id}/documents", "post"): [
             *["401", "403", "404", "413", "415", "422", "503"]
         ],
+        (COLLECTIONS + "/{collection_id}/documents/{document_id}/retry", "post"): [
+            *["401", "403", "404", "409", "422", "503"]
+        ],
+        (COLLECTIONS + "/{collection_id}/documents/{document_id}", "delete"): [
+            *["401", "403", "404", "422", "503"]
+        ],
     }
     for (path, method), statuses in declared.items():
         for status in statuses:
@@ -262,6 +288,9 @@ async def test_before_the_knowledge_tables_exist_the_routes_say_so(
         assert refusal(await client.get(path)) == (503, "setup_incomplete")
     assert refusal(await create(client, "Handbooks")) == (503, "setup_incomplete")
     assert refusal(await upload(client, uuid.uuid4(), "notes.txt")) == (503, "setup_incomplete")
+    for verb in ("retry", "remove"):
+        response = await act(client, verb, uuid.uuid4(), uuid.uuid4())
+        assert refusal(response) == (503, "setup_incomplete")
 
 
 async def test_an_upload_is_stored_and_listed_newest_first(client: httpx.AsyncClient) -> None:
@@ -386,3 +415,78 @@ async def test_a_long_file_is_stored_whole(client: httpx.AsyncClient) -> None:
         len(content),
         hashlib.sha256(content).hexdigest(),
     )
+
+
+async def test_a_failed_document_is_retried_and_then_removed(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    one = await adas_collection(client)
+    document = (await upload(client, one, "notes.txt")).json()["document"]["id"]
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:  # its attempts ran out
+        await session.execute(update(Job).values(state=JobState.FAILED, finished_at=now()))
+
+    await sign_in(client, "zoe")  # an Admin, who doesn't own the collection
+    retried = await act(client, "retry", one, document)
+    assert (retried.status_code, retried.content) == (202, b"")
+    [shown] = (await client.get(f"{COLLECTIONS}/{one}")).json()["documents"]
+    assert (shown["state"], shown["reason_code"]) == ("scanning", None)
+
+    await sign_in(client, "ada")
+    removed = await act(client, "remove", one, document)
+    assert (removed.status_code, removed.content) == (204, b"")
+    assert (await client.get(f"{COLLECTIONS}/{one}")).json()["documents"] == []
+    last = [(entry.type, entry.actor) for entry in await recorded(app, settings)][-2:]
+    zoe, ada = await user_id(app, settings, "zoe"), await user_id(app, settings, "ada")
+    assert last == [
+        ("knowledge.document.retry", f"user:{zoe}"),
+        ("knowledge.document.remove", f"user:{ada}"),
+    ]
+
+
+@pytest.mark.parametrize("verb", ["retry", "remove"])
+async def test_only_the_owner_or_an_admin_retries_or_removes(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, verb: str
+) -> None:
+    one = await adas_collection(client)
+    document = (await upload(client, one, "notes.txt")).json()["document"]["id"]
+    await leave(app, settings, state="failed", reason_code="unreadable")
+    method, tail = ("POST", "/retry") if verb == "retry" else ("DELETE", "")
+    without = await client.request(method, f"{COLLECTIONS}/{one}/documents/{document}{tail}")
+    assert refusal(without) == (403, "csrf_failed")
+    await sign_in(client, "cy")
+    assert refusal(await act(client, verb, one, document)) == (403, "not_collection_owner")
+    assert len(await recorded(app, settings)) == 2  # the collection and the upload
+
+
+@pytest.mark.parametrize("verb", ["retry", "remove"])
+async def test_a_document_is_found_only_in_its_own_collection(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, verb: str
+) -> None:
+    one = await adas_collection(client)
+    document = (await upload(client, one, "notes.txt")).json()["document"]["id"]
+    await leave(app, settings, state="failed", reason_code="unreadable")
+    other = (await create(client, "Standards")).json()["id"]
+    for collection, sought in ((other, document), (one, uuid.uuid4())):
+        response = await act(client, verb, collection, sought)
+        assert refusal(response) == (404, "document_not_found")
+    response = await act(client, verb, uuid.uuid4(), document)
+    assert refusal(response) == (404, "collection_not_found")
+    [shown] = (await client.get(f"{COLLECTIONS}/{one}")).json()["documents"]
+    assert shown["state"] == "failed"
+
+
+@pytest.mark.parametrize("code", ["document_not_failed", "document_refused", "duplicate_document"])
+async def test_what_cannot_be_retried_is_409(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, code: str
+) -> None:
+    one = await adas_collection(client)
+    document = (await upload(client, one, "notes.txt")).json()["document"]["id"]
+    if code == "document_refused":
+        await leave(app, settings, state="failed", reason_code="refused")
+    if code == "duplicate_document":  # a failed document doesn't count: it goes in again
+        await leave(app, settings, state="failed", reason_code="unreadable")
+        assert (await upload(client, one, "notes.txt")).status_code == 201
+    assert refusal(await act(client, "retry", one, document)) == (409, code)

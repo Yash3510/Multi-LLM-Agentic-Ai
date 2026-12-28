@@ -11,7 +11,7 @@ tags: [4ce, architecture, models, security]
 
 # Model gateway
 
-How 4CE calls a model. The code is [`core/models`](../../core/models/README.md), whose README has the exact behaviour; this page is for setting a server up and knowing what to expect of it. 4CE talks to one model server, whichever it supports: llama.cpp's server, Ollama, vLLM, LM Studio or Bionic (the development server, on `http://localhost:1234/v1`, which serves LM Studio's API), or any other server with the OpenAI-compatible API. Nothing is tied to a model vendor. The server builds the gateway for health, the `models` command and [the model list](api.md#the-model-list) a signed-in account reads; nothing in 4CE calls a model yet.
+How 4CE calls a model. The code is [`core/models`](../../core/models/README.md), whose README has the exact behaviour; this page is for setting a server up and knowing what to expect of it. 4CE talks to one model server, whichever it supports: llama.cpp's server, Ollama, vLLM, LM Studio or Bionic (the development server, on `http://localhost:1234/v1`, which serves LM Studio's API), or any other server with the OpenAI-compatible API. Nothing is tied to a model vendor. The server builds the gateway for health, the `models` command and [the model list](api.md#the-model-list) a signed-in account reads. The worker's [OCR](knowledge.md#ocr) is the one thing in 4CE that calls a model so far.
 
 ## Configuration
 
@@ -72,6 +72,7 @@ The model's thinking is kept apart from the answer (`ChatResult.thinking`, `Stre
 
 ## Evidence and privacy
 
+- **Callers:** the worker's [OCR](knowledge.md#ocr) is the first: `complete`, one page's picture a call, in a transaction per page.
 - **`model.call`:** every call that returns is added to the caller's session, so it is committed with the caller's work or not at all: the SHA-256 of the request as built (the model, the messages with each image as its own SHA-256, the settings that were set; or the texts) and of the answer's text without the thinking, or of the vectors, with what the [ledger page](ledger.md#entries) lists. One request and answer hash alike on every server. A stream left early is recorded as `stopped`. A failed call records nothing, and so does a stream that failed, even when the caller caught the error.
 - **The canonical form** is the ledger's own (`fource.ledger.canonical`): JSON with sorted keys, no spaces and UTF-8 text, with numbers as Python writes them (`0.0`, `1e-07`). For floats that is not RFC 8785, so recompute these hashes with `chat_inputs`, `embed_inputs` and `vectors_sha256`, or with Python's `json.dumps(…, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
 - **Logs** (`fource.models`) carry one line per call (the operation, the model, the server's kind, the outcome and the milliseconds) and one per retry; never the prompt, the answer, the URL, the key or a server's error text, which can quote the request. Error messages never name a model id. The `httpx` and `httpcore` loggers stay at WARNING whatever the root level, because below it they write the URL, host and port; never lower them.

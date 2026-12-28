@@ -79,5 +79,18 @@ class ReadRequest(_Strict):
     seconds: int  # the child's own CPU limit, where the system has one
 
 
+class RenderRequest(_Strict):
+    mode: Literal["render"]
+    kind: Literal["pdf"]
+    file: str
+    out: str
+    pages: list[Annotated[int, Field(ge=1)]] = Field(min_length=1, max_length=5)
+    max_side_px: int = Field(ge=1)  # each picture's longer side
+    seconds: int
+
+
+Request = Annotated[ReadRequest | RenderRequest, Field(discriminator="mode")]
+
+
 class UnreadableFile(_Strict):
     unreadable: str  # why, in plain words, never quoting the file

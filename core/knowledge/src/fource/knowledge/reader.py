@@ -1,24 +1,27 @@
 """The child process that reads one file (ADR-0049): `python -I -m fource.knowledge.reader`,
-with a `ReadRequest` on stdin. The parsers are imported here alone, so a file that breaks one
-takes down this process and nothing else."""
+with a `ReadRequest` or a `RenderRequest` on stdin. The parsers are imported here alone, so a
+file that breaks one takes down this process and nothing else."""
 
 import sys
 from collections.abc import Callable
 from importlib.metadata import version
 from pathlib import Path
 
+from pydantic import TypeAdapter
+
 from fource.knowledge.contract import (
     RESULT_FILE,
     UNREADABLE_EXIT,
     Page,
     ReaderResult,
-    ReadRequest,
+    RenderRequest,
+    Request,
     UnreadableFile,
 )
 from fource.knowledge.kinds import Kind
 from fource.knowledge.parsers import Unreadable
 from fource.knowledge.parsers.office import read_docx, read_pptx, read_xlsx
-from fource.knowledge.parsers.pdf_pdfium import read_pdf
+from fource.knowledge.parsers.pdf_pdfium import read_pdf, render_pdf
 from fource.knowledge.parsers.text import read_csv, read_md, read_txt
 
 ADDRESS_BYTES = 2 * 1024**3
@@ -51,11 +54,15 @@ def _limit(seconds: int) -> None:
 
 
 def main() -> None:
-    request = ReadRequest.model_validate_json(sys.stdin.buffer.read())
+    request = TypeAdapter(Request).validate_json(sys.stdin.buffer.read())
     _limit(request.seconds)
     answer = Path(request.out) / RESULT_FILE
     try:
-        pages = PARSERS[request.kind](Path(request.file), request.max_pages)
+        path = Path(request.file)
+        if isinstance(request, RenderRequest):
+            pages = render_pdf(path, request.pages, request.max_side_px, Path(request.out))
+        else:
+            pages = PARSERS[request.kind](path, request.max_pages)
     except Unreadable as error:
         answer.write_text(UnreadableFile(unreadable=str(error)).model_dump_json(), encoding="utf-8")
         sys.exit(UNREADABLE_EXIT)

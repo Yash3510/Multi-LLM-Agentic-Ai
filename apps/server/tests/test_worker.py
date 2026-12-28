@@ -17,7 +17,9 @@ from cryptography.hazmat.primitives.serialization import (
 from fource.common import Settings
 from fource.db import Database
 from fource.identity import Role, create_user
-from fource.jobs import Worker
+from fource.jobs import Handler, Worker
+from fource.knowledge import OcrSetup
+from fource.models import Gateway
 from fource.server import cli
 from fource.server.main import create_app
 from fource.server.migrate import upgrade
@@ -168,6 +170,44 @@ async def test_the_worker_reads_an_uploaded_document(settings: Settings) -> None
         [document] = (await client.get(collection)).json()["documents"]
     await database.dispose()
     assert (document["state"], document["scan"]) == ("parsed", "not_scanned")
+
+
+@pytest.mark.parametrize(("model", "code"), [("/models/x.gguf", 1), ("vision-model", 0)])
+def test_the_worker_checks_the_ocr_model_and_closes_the_gateway_it_opens(
+    env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    model: str,
+    code: int,
+) -> None:
+    cli.main(["migrate"])
+    monkeypatch.setenv("FOURCE_KNOWLEDGE_OCR_MODEL", model)
+    closed: list[Gateway] = []
+    given: list[OcrSetup | None] = []
+
+    class Spied(Gateway):
+        async def close(self) -> None:
+            closed.append(self)
+
+    def opened(_: Settings) -> Gateway:
+        return Spied(None)
+
+    def jobs(*args: object) -> dict[str, Handler]:
+        given.extend(each for each in args if isinstance(each, OcrSetup))
+        return {}
+
+    monkeypatch.setattr("fource.server.worker.open_gateway", opened)
+    monkeypatch.setattr("fource.server.worker.knowledge_jobs", jobs)
+    capsys.readouterr()
+    assert cli.main(["worker", "--once"]) == code
+
+    out = capsys.readouterr().out
+    if code:  # a file path would put the operator's folders in the ledger
+        assert "FOURCE_KNOWLEDGE_OCR_MODEL" in out and "not a file path" in out
+        assert (closed, given) == ([], [])
+    else:
+        [ocr] = given
+        assert ocr is not None and (ocr.model, closed) == (model, [ocr.gateway])
 
 
 async def test_the_first_signal_lets_the_job_finish_and_the_second_stops_at_once(
