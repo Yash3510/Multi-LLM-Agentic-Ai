@@ -52,7 +52,7 @@ The code comes from the November prototype of the gateway, a scratch repository 
 
 ## How it was verified
 
-**The live tests were not run on this branch, and no model server was started for it.**
+**The live tests ran against this branch's code after its first push and all passed: 14 of 14 on llama.cpp's server and 9 of 9 on Ollama ([below](#the-run-on-this-branchs-code)).** No model server was started before that push.
 
 With the test file added and no marker yet, `uv run pytest core/models` stopped at collection: ``'modelserver' not found in `markers` configuration option``. With the marker and no `FOURCE_TEST_MODEL_*` variable set, `just test-modelserver` gave nine errors and no skip, each saying `FOURCE_TEST_MODEL_URL is not set`, and reached no server. Collecting without running gives six tests for `-k chat`, one each for `-k embed`, `-k vision` and `-k ollama`, and nine in all. Before the rename `-k chat` collected seven.
 
@@ -94,7 +94,26 @@ No test failed in these runs.
 
 ### The run on this branch's code
 
-It comes after the push, on the same laptop and the same server builds, as [the page](../../../architecture/models.md#live-tests) describes for native servers: llama.cpp's server started once for each of the chat, embedding and vision models, each with `--alias`, running `-k chat`, `-k embed` and `-k vision` against them, then Ollama with its own store running all nine.
+On 2026-12-26, from 21:09 to 21:10, after the push, the live tests ran against the code at `f8ed370e` on the same laptop, with the same server builds, models and settings as the earlier run, and no game running: about 1.1 GB of GPU memory was in use before each run. The servers ran natively, as [the page](../../../architecture/models.md#live-tests) describes: llama.cpp's server started once for each of the chat, embedding and vision models, each with `--alias`, and Ollama with a model store of its own. Each listened on 127.0.0.1 only, at below-normal priority, and was stopped after its run. The command was `uv run pytest core/models -m modelserver -k <share> -v`, without `-k` for Ollama.
+
+llama.cpp's server, build b13712 (commit `0376b39f9`):
+
+| Tests | Model | Result |
+| --- | --- | --- |
+| `-k chat` | chat, the first model (`061b54da`) | 6 passed, 306 deselected in 3.31 s |
+| `-k embed` | embedding (`263215c3`) | 1 passed, 311 deselected in 0.69 s |
+| `-k vision` | vision (`2a31195d`, its projector `7e943f7c`) | 1 passed, 311 deselected in 0.91 s |
+| `-k chat` | chat, the second, larger model (`7485fe6f`) | 6 passed, 306 deselected in 2.67 s |
+
+With the first chat model the server was ready in 4 s and took 2.3 GB of GPU memory; with the second, 3 s and 3.1 GB.
+
+Ollama 0.40.26, all the tests in one run, ready in 16 s:
+
+| Chat model | Embedding and vision models | Result |
+| --- | --- | --- |
+| `3d0b7905` | `797b70c4`; `2a31195d` with `7e943f7c` | 9 passed, 303 deselected in 11.59 s |
+
+No test failed and none was run again. vLLM, LM Studio, Bionic and generic servers were not run.
 
 ## Decisions
 
@@ -109,7 +128,6 @@ It comes after the push, on the same laptop and the same server builds, as [the 
 
 No issues are open for these: as with the earlier entries, they wait for the owner's word.
 
-- The live tests have not been run against this branch's code (above).
-- vLLM, LM Studio and Bionic have not been run.
+- vLLM, LM Studio, Bionic and generic servers have not been run.
 - The page's container commands were not run for this branch.
 - ADR-0045 waits on R1.
