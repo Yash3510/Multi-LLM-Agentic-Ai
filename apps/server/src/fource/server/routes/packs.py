@@ -1,21 +1,20 @@
-"""Installed packs: every approved account reads them. Installing is the command line's."""
+"""Installed packs: every approved account reads them, and an Admin or a Pack Approver turns
+one on or off. Installing is the command line's."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
 
 from fource.identity import Role
-from fource.packs import list_packs, pack_detail
-from fource.server.deps import Approved, database_of
+from fource.packs import MAY_ACTIVATE, activate_pack, list_packs, pack_detail, retire_pack
+from fource.server.deps import Approved, Auth, database_of, pack_checks_of, requires_any
 from fource.server.errors import declared
 from fource.server.routes.auth import migrated
 
 router = APIRouter(prefix="/api/packs", tags=["packs"])
-
-# Who may turn a pack on or off, as the owner decided on 2026-12-27.
-MAY_ACTIVATE = (Role.ADMIN, Role.PACK_APPROVER)
+Activator = Annotated[Auth, Depends(requires_any(*MAY_ACTIVATE))]
 
 
 class PackDependencyOut(BaseModel):
@@ -109,6 +108,22 @@ class PackDetailOut(PackOut):
     versions: list[PackVersionOut]  # newest first
 
 
+class SetActiveIn(BaseModel):
+    active: bool
+    # Which installed version to turn on, the newest when null. Turning a pack off takes none.
+    version: str | None = Field(
+        default=None, pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"
+    )
+
+
+class SetActiveOut(BaseModel):
+    """The pack after the change, and the number of the ledger entry it wrote: null when it
+    already was as asked, so nothing was written."""
+
+    pack: PackOut
+    ledger: int | None
+
+
 @router.get("", response_model=PackList, responses=declared(401, 403, 503))
 async def list_packs_route(auth: Approved, request: Request) -> PackList:
     """The organisation's installed packs, by id."""
@@ -128,3 +143,29 @@ async def view_pack_route(pack_id: str, auth: Approved, request: Request) -> Pac
         async with database_of(request).org_session(auth.payload.org_id) as session:
             found = await pack_detail(session, pack_id)
     return PackDetailOut.model_validate(found, from_attributes=True)
+
+
+@router.patch(
+    "/{pack_id}",
+    response_model=SetActiveOut,
+    responses=declared(401, 403, 404, 409, 422, 503),
+)
+async def set_active_route(
+    pack_id: str, body: SetActiveIn, auth: Activator, request: Request
+) -> SetActiveOut:
+    """Turns a pack on or off for the organisation (`core/packs` says what is checked)."""
+    database, org_id = database_of(request), auth.payload.org_id
+    with migrated():
+        async with database.org_session(org_id) as session:
+            if body.active:
+                checks = pack_checks_of(request)
+                changed = await activate_pack(
+                    session, pack_id, version=body.version, by=auth.user.id, checks=checks
+                )
+            else:
+                changed = await retire_pack(session, pack_id, by=auth.user.id)
+        # Read once the change is committed, so that a failure to show the pack never undoes it.
+        async with database.org_session(org_id) as session:
+            found = await pack_detail(session, pack_id)
+    pack = PackOut.model_validate(found, from_attributes=True)
+    return SetActiveOut(pack=pack, ledger=changed.ledger)

@@ -20,6 +20,7 @@ from fource.identity import (
 from fource.knowledge import Scanner
 from fource.live import Live
 from fource.models import Gateway
+from fource.packs import PackChecks
 from fource.server.errors import ApprovalPending, CsrfFailed, SetupIncomplete
 from fource.storage import Storage
 
@@ -47,6 +48,11 @@ def live_of(request: Request) -> Live:
 def models_of(request: Request) -> Gateway:
     models: Gateway = request.app.state.models
     return models
+
+
+def pack_checks_of(request: Request) -> PackChecks:
+    checks: PackChecks = request.app.state.packs
+    return checks
 
 
 def scanner_of(request: Request) -> Scanner:
