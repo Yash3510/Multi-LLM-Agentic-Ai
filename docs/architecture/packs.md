@@ -129,7 +129,7 @@ The [repo check](repository.md#checks) reads each `packs/<kind>/<id>/pack.yaml` 
 - Each rule pack's `pack` is `<this pack's id>/<rule pack id>`, so it can't write into another pack's namespace, and its file is `<rule pack id>.yaml`, `.yml` or `.json`. A rule pack id is used once.
 - Inside a rule pack, no parameter id and no rule id is used twice; each rule's `parameter`, and each test's `readings` keys, are declared parameters; a `date` rule's `reference` is `run_date` or a parameter; each test's `expect` keys are rule ids; and `effective_from` is a date in the calendar.
 
-A rule pack needn't have `approved_by` to load: activation will ask for it.
+A rule pack needn't have `approved_by` to load: activation asks for it.
 
 ## Namespacing
 
@@ -222,7 +222,7 @@ Activating the active version writes nothing (`ledger` is None). One version of 
 
 | Check | Refusal |
 | --- | --- |
-| The stored files still hash to the version's hash, and its `pack_id`, `version`, `kind`, `risk_tier`, `manifest` and `rule_packs` columns say what those files say. A stored file that no longer reads is the same refusal | `pack_altered` |
+| The stored files still hash to the version's hash, and its `pack_id`, `version`, `kind`, `risk_tier`, `manifest` and `rule_packs` columns say what those files say. A stored file that no longer reads is the same refusal, and so is a `version` column that isn't a version, whether it is read to pick the newest or to check an active dependency | `pack_altered` |
 | Every rule pack names `approved_by` | `pack_rules_not_approved` |
 | The version has the author's and an approver's signature, and the verifier accepts them | `pack_not_signed` |
 | Every tested kind has a runner, and every test it runs passes | `pack_tests_cannot_run`, `pack_tests_failed` |

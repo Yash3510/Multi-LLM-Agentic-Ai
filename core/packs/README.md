@@ -54,7 +54,7 @@ pack = load_pack(Path("path/to/a-pack"))
 
 ## The specs (draft 1)
 
-- **Pack manifest** ([`pack.schema.json`](src/fource/packs/schemas/pack.schema.json)): id, title, semantic version, kind (`sector` or `cross`), risk tier, summary, locales, dependencies with version ranges, minimum profile, subjects and roles with per-locale labels, the content folders it ships, signed code, and signatures. Signatures may be absent while authoring; activation will require them.
+- **Pack manifest** ([`pack.schema.json`](src/fource/packs/schemas/pack.schema.json)): id, title, semantic version, kind (`sector` or `cross`), risk tier, summary, locales, dependencies with version ranges, minimum profile, subjects and roles with per-locale labels, the content folders it ships, signed code, and signatures. Signatures may be absent while authoring; activation requires them.
 - **Rule Pack** ([`rule-pack.schema.json`](src/fource/packs/schemas/rule-pack.schema.json)): the rulebook it cites (clause references and limits, never its text), author, approver, effective date, parameters with units, rules, the verdict for a missing reading (never `PASS`), and tests (at least one). Rule types: `band`, `enum`, `presence` / `absence`, `expression`, `date` and `authority`, each with an exact shape; every outcome names its clause.
 
 Decided in [ADR-0019](../../docs/adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) and ADR-0012 (to be written with WP-PK-03, the signing work). Open points are listed in [the work log](../../docs/log/README.md).
