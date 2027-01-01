@@ -1,5 +1,5 @@
 """The fource-server command: serve, worker, migrate, create-user, approve-user, setup-code,
-ledger, models."""
+ledger, models, packs."""
 
 import argparse
 import asyncio
@@ -18,6 +18,7 @@ from fource.db import Database, column_missing, table_missing
 from fource.identity import Role, UserNotFound, add_user, set_roles, user_by_email
 from fource.live import check_redis_url
 from fource.models import ModelInfo, open_gateway
+from fource.packs import install_pack, installed_versions, load_pack
 from fource.server import ledger_commands
 from fource.server.loops import asyncio_loop_factory, uvicorn_loop
 from fource.server.migrate import migration_url, upgrade
@@ -79,6 +80,11 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--org", help="organisation slug (default: FOURCE_ORG)")
     check.add_argument("--public-key", type=Path, help="the installation's public key file")
     check.add_argument("--checkpoints", type=Path, help="folder of checkpoint files")
+    packs = commands.add_parser("packs", help="install and list packs")
+    packed = packs.add_subparsers(dest="action", required=True)
+    install = packed.add_parser("install", help="install the pack in a folder on this machine")
+    install.add_argument("folder", type=Path)
+    packed.add_parser("list", help="show the installed versions and which are active")
     return parser
 
 
@@ -194,6 +200,47 @@ async def _approve_user(settings: Settings, email: str, roles: list[str]) -> int
     return await _in_org(settings, approve)
 
 
+async def _install_pack(settings: Settings, folder: Path) -> int:
+    """Installs the pack in `folder` in FOURCE_ORG, as the system. The folder is read and
+    checked first, so a bad one is refused without waiting on the database."""
+    try:
+        pack = load_pack(folder)
+    except FourceError as error:  # one line for each problem
+        print(error.message)
+        return 1
+
+    async def install(session: AsyncSession) -> str:
+        done = await install_pack(session, pack, by=None)
+        named = f"{done.version.pack_id} {done.version.version}"
+        if done.change == "new":
+            return f"Installed {named} (sha256 {done.version.sha256[:12]})."
+        if done.change == "signatures":
+            whose = " and ".join(f"{role}'s" for role in done.added)
+            plural = "s" if len(done.added) > 1 else ""
+            return f"Added the {whose} signature{plural} to {named}."
+        return f"{named} is already installed."
+
+    return await _in_org(settings, install)
+
+
+async def _list_packs(settings: Settings) -> int:
+    async def listed(session: AsyncSession) -> str:
+        lines = [
+            "  ".join(
+                [
+                    row.pack_id,
+                    row.version,
+                    "active" if row.active else "inactive",
+                    row.sha256[:12],
+                ]
+            )
+            for row in await installed_versions(session)
+        ]
+        return "\n".join(lines) or "No pack is installed."
+
+    return await _in_org(settings, listed)
+
+
 def _described(info: ModelInfo) -> str:
     """One served model on one line: its id, the context a request gets, and what the server
     says it can do."""
@@ -275,6 +322,13 @@ def main(argv: list[str] | None = None) -> int:
             return 130
     if args.command == "ledger":
         return _ledger(settings, args)
+    if args.command == "packs":
+        work = (
+            _install_pack(settings, args.folder)
+            if args.action == "install"
+            else _list_packs(settings)
+        )
+        return asyncio.run(work, loop_factory=asyncio_loop_factory())
     if args.command == "setup-code":
         return print_setup_code(settings)
     if args.command == "models":
