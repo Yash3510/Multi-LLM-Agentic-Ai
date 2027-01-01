@@ -1,4 +1,5 @@
-"""Activating an installed version: who may, which version, what it checks and what it writes."""
+"""Turning an installed version on and off: who may, which version, what is checked and what is
+written."""
 
 import importlib.util
 import json
@@ -18,6 +19,7 @@ from fource.packs import (
     LoadedPack,
     PackAltered,
     PackChecks,
+    PackNeededBy,
     PackNeeds,
     PackNotFound,
     PackNotSigned,
@@ -31,6 +33,7 @@ from fource.packs import (
     activate_pack,
     install_pack,
     load_pack,
+    retire_pack,
 )
 
 pytestmark = pytest.mark.anyio
@@ -457,3 +460,144 @@ async def test_a_dependency_must_be_active_and_in_range(orgs: Orgs, tmp_path: Pa
     with pytest.raises(PackNeeds, match=needs):
         await activate(database, first, admin, SECTOR, checks=checking("rules"))
     assert await active(database, first) == [(DEPARTMENT, "1.2.0")]
+
+
+async def retire(
+    database: Database, org_id: uuid.UUID, by: uuid.UUID, pack_id: str = DEPARTMENT
+) -> Changed:
+    async with database.org_session(org_id) as session:
+        return await retire_pack(session, pack_id, by=by)
+
+
+async def test_retiring_turns_the_version_off_and_writes_its_entry(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    pack = load(tmp_path)
+    await install(database, first, pack)
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    changed = await retire(database, first, admin)
+    entry = (await entries(database, first))[-1]
+    row = changed.version
+    assert (row.version, row.active, row.activated_at, row.activated_by) == (
+        "0.3.0",
+        False,
+        None,
+        None,
+    )
+    assert changed.ledger == entry.seq and await active(database, first) == []
+    assert (entry.type, entry.actor) == ("pack.retire", user_actor(admin))
+    assert entry.refs == {"pack": DEPARTMENT, "pack_version": "0.3.0", "pack_sha256": pack.sha256}
+
+
+async def test_retiring_is_refused_while_an_active_pack_needs_it(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    other = load(
+        tmp_path,
+        DEPARTMENT,
+        ("id: example-department", "id: example-other"),
+        ("locales:", "depends:\n  - { id: example-department, version: '>=0.2' }\nlocales:"),
+    )
+    await install(database, first, load(tmp_path), load(tmp_path, SECTOR), other)
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    await activate(database, first, admin, SECTOR, checks=checking("rules"))
+    written = len(await entries(database, first))
+    one = "example-sector needs it. Retire that first."
+    with pytest.raises(PackNeededBy, match=one) as caught:
+        await retire(database, first, admin)
+    assert (caught.value.code, caught.value.status) == ("pack_needed_by", 409)
+    assert len(await entries(database, first)) == written
+    await activate(database, first, admin, "example-other")
+    two = "example-other and example-sector need it. Retire those first."
+    with pytest.raises(PackNeededBy, match=two):
+        await retire(database, first, admin)
+    assert (DEPARTMENT, "0.3.0") in await active(database, first)
+    # A pack that needs it but is off holds nothing up.
+    await retire(database, first, admin, SECTOR)
+    await retire(database, first, admin, "example-other")
+    assert (await retire(database, first, admin)).ledger is not None
+    assert await active(database, first) == []
+
+
+async def test_retiring_an_inactive_pack_writes_nothing(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
+    await install(database, first, load(tmp_path), newer)
+    changed = await retire(database, first, await person(database, first, Role.ADMIN))
+    assert (changed.ledger, changed.version.version) == (None, "0.4.0")
+    assert len(await entries(database, first)) == 2
+
+
+async def test_a_retired_pack_activates_again_and_its_tests_run_again(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path), load(tmp_path, SECTOR))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    runner = fakes.FakeRunner("rules")
+    checks = PackChecks(verifier=fakes.FakeVerifier(), runners={"rules": runner})
+    await activate(database, first, admin, SECTOR, checks=checks)
+    await retire(database, first, admin, SECTOR)
+    assert (await activate(database, first, admin, SECTOR, checks=checks)).ledger is not None
+    assert len(runner.asked) == 2
+
+
+async def test_after_retiring_another_version_can_be_activated(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    await install(database, first, newer)
+    assert (await retire(database, first, admin)).version.version == "0.3.0"
+    await activate(database, first, admin)
+    assert await active(database, first) == [(DEPARTMENT, "0.4.0")]
+
+
+async def test_only_an_admin_or_a_pack_approver_retires(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    demoted = await person(database, first, Role.ADMIN)
+    async with database.org_session(first) as session:
+        users = {user.id: user for user in await session.scalars(select(User))}
+        users[demoted].roles = [Role.VIEWER]
+    for who in (demoted, await person(database, second, Role.ADMIN)):
+        with pytest.raises(Forbidden, match="Admin or Pack Approver role"):
+            await retire(database, first, who)
+    assert await active(database, first) == [(DEPARTMENT, "0.3.0")]
+    approver = await person(database, first, Role.PACK_APPROVER)
+    assert (await retire(database, first, approver)).ledger is not None
+
+
+async def test_a_pack_not_installed_cannot_be_retired(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    with pytest.raises(PackNotFound, match="That pack is not installed"):
+        await retire(database, first, admin, SECTOR)
+    with pytest.raises(PackNotFound):
+        await retire(database, second, await person(database, second, Role.ADMIN))
+    assert await active(database, first) == [(DEPARTMENT, "0.3.0")]
+
+
+async def test_a_pack_altered_since_it_was_activated_can_still_be_retired(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    statement = update(PackVersionFile).where(PackVersionFile.path == "pack.yaml")
+    await run_sql(database, first, statement.values(content=b"id: ["))
+    await run_sql(database, first, update(PackVersion).values(version="tampered"))
+    assert (await retire(database, first, admin)).ledger is not None
+    assert await active(database, first) == []
+    assert (await entries(database, first))[-1].refs["pack_version"] == "tampered"
