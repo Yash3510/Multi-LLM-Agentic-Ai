@@ -22,6 +22,7 @@ Numbers 0009 to 0034 are reserved by the master plan (§15) for the decisions it
 | [0014](0014-ledger-with-signed-checkpoints.md)      | Ledger with signed checkpoints                        | proposed        |
 | [0015](0015-licence-allowlist-and-sbom-gate.md)     | Licence allowlist and SBOM gate                       | proposed        |
 | [0018](0018-sector-neutral-core.md)                 | A sector-neutral core; industries as packs            | proposed        |
+| [0019](0019-pack-spec-namespacing-and-versioning.md) | Pack spec: declarative first, signed code, namespacing, versioning | proposed |
 | [0023](0023-third-party-services.md)                | Third-party services: unmodified, separate, with source | proposed      |
 | [0024](0024-pdf-readers.md)                          | PDF readers                                           | accepted 2026-12-26 |
 | [0026](0026-redis-for-live-state.md) | Redis for live events, cache, locks and rate limits | proposed |
