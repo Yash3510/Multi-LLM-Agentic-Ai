@@ -37,3 +37,10 @@ class PackSignatureConflict(FourceError):
 
     code = "pack_signature_conflict"
     status = 409
+
+
+class PackNotFound(FourceError):
+    """No such pack installed in this organisation."""
+
+    code = "pack_not_found"
+    status = 404

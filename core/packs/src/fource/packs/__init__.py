@@ -2,11 +2,13 @@
 strict reader of a pack's YAML and JSON and of a pack folder, the pack hash, the checks
 of a pack against the specs, of its manifest and of its files against one another,
 namespaced ids, versions and their ranges, the tables of installed versions,
-installing into them and the registry's list of installed packs."""
+installing into them and the registry's reads of
+installed packs."""
 
 from fource.packs.data import MAX_DATA_BYTES, load_data
 from fource.packs.errors import (
     PackInvalid,
+    PackNotFound,
     PackSignatureConflict,
     PackUnreadable,
     PackVersionConflict,
@@ -16,7 +18,13 @@ from fource.packs.ids import qualified
 from fource.packs.install import Installed, install_pack
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import Caps, PackFile, read_folder
-from fource.packs.registry import PackSummary, installed_versions, list_packs
+from fource.packs.registry import (
+    PackDetail,
+    PackSummary,
+    installed_versions,
+    list_packs,
+    pack_detail,
+)
 from fource.packs.schemas import SCHEMAS, schema
 from fource.packs.validate import LoadedPack, load_pack, manifest_problems
 from fource.packs.versions import Range, Version, parse_range
@@ -27,8 +35,10 @@ __all__ = [
     "Caps",
     "Installed",
     "LoadedPack",
+    "PackDetail",
     "PackFile",
     "PackInvalid",
+    "PackNotFound",
     "PackSignatureConflict",
     "PackSummary",
     "PackUnreadable",
@@ -43,6 +53,7 @@ __all__ = [
     "load_data",
     "load_pack",
     "manifest_problems",
+    "pack_detail",
     "pack_sha256",
     "parse_range",
     "qualified",

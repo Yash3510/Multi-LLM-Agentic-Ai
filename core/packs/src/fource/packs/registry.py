@@ -2,12 +2,14 @@
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from itertools import groupby
 from typing import Any, Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fource.packs.errors import PackNotFound
 from fource.packs.ids import qualified
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.versions import Version
@@ -80,6 +82,45 @@ class PackSummary:
     tests: PackTests
 
 
+@dataclass(frozen=True)
+class RuleSummary:
+    id: str  # local to its rule pack
+    type: str
+    parameter: str
+    clauses: tuple[str, ...]  # every clause its outcomes name
+
+
+@dataclass(frozen=True)
+class RulePackSummary:
+    id: str  # namespaced, as the rule pack writes it
+    title: str
+    effective_from: str
+    approved: bool  # whether it names an approver, which activation will ask for
+    missing_reading: str
+    tests: int
+    rules: tuple[RuleSummary, ...]
+
+
+@dataclass(frozen=True)
+class VersionSummary:
+    version: str
+    sha256: str
+    installed_at: datetime
+    ledger: int | None  # the number of the entry that installed it
+    active: bool
+
+
+@dataclass(frozen=True)
+class PackDetail(PackSummary):
+    """One pack in full: its summary, and what only its own page shows."""
+
+    locales: tuple[str, ...]
+    min_profile: str | None
+    sha256: str
+    rule_packs: tuple[RulePackSummary, ...]
+    versions: tuple[VersionSummary, ...]  # newest first
+
+
 async def installed_versions(session: AsyncSession) -> list[PackVersion]:
     """Every installed version in the session's organisation, by pack id and then by version."""
     found = await session.scalars(select(PackVersion))
@@ -96,6 +137,28 @@ async def list_packs(session: AsyncSession) -> list[PackSummary]:
         _summary(row, len(versions), paths.get(row.id, []))
         for row, versions in zip(shown, packs, strict=True)
     ]
+
+
+async def pack_detail(session: AsyncSession, pack_id: str) -> PackDetail:
+    """One pack of the session's organisation, or `PackNotFound`."""
+    found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
+    versions = sorted(found, key=lambda row: Version.parse(row.version))
+    if not versions:
+        raise PackNotFound("That pack is not installed.")
+    row = _shown(versions)
+    paths = await _paths_to_test(session, [row])
+    manifest = cast("dict[str, Any]", row.manifest)
+    return PackDetail(
+        **vars(_summary(row, len(versions), paths.get(row.id, []))),
+        locales=tuple(manifest["locales"]),
+        min_profile=manifest.get("min_profile"),
+        sha256=row.sha256,
+        rule_packs=tuple(_rule_pack(cast("dict[str, Any]", rules)) for rules in row.rule_packs),
+        versions=tuple(
+            VersionSummary(v.version, v.sha256, v.created_at, v.install_seq, v.active)
+            for v in reversed(versions)
+        ),
+    )
 
 
 def _shown(versions: list[PackVersion]) -> PackVersion:
@@ -169,3 +232,26 @@ def _summary(row: PackVersion, versions_installed: int, paths: list[str]) -> Pac
         verified=False,
         tests=_tests(row, paths),
     )
+
+
+def _rule_pack(rules: dict[str, Any]) -> RulePackSummary:
+    return RulePackSummary(
+        id=rules["pack"],
+        title=rules["title"],
+        effective_from=rules["effective_from"],
+        approved="approved_by" in rules,
+        missing_reading=rules["missing_reading"],
+        tests=len(rules["tests"]),
+        rules=tuple(
+            RuleSummary(rule["id"], rule["type"], rule["parameter"], _clauses(rule))
+            for rule in rules["rules"]
+        ),
+    )
+
+
+def _clauses(rule: dict[str, Any]) -> tuple[str, ...]:
+    """Every clause the rule's outcomes name, each once, in the order the rule types give them.
+    The places are listed, since an expression's inputs may have any name, `clause` too."""
+    outcomes = [*rule.get("bands", []), *rule.get("values", []), *rule.get("matrix", [])]
+    outcomes += [rule[key] for key in ("present", "absent", "pass", "fail", "else") if key in rule]
+    return tuple(dict.fromkeys(outcome["clause"] for outcome in outcomes))
