@@ -119,6 +119,51 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 **Changes:** one new code. The master plan's durability holds for agent runs, not for direct answers, where the person asks again.
 
+### 7. Smaller points
+
+#### 7.1 `forbidden` names a core role
+
+**Context.** The proposal's 403 names in `role` "the higher role an authority rule asks for". On the [API](../architecture/api.md#errors), `role` is a core role ([ADR-0048](0048-managing-accounts.md) point 6), while an authority rule's higher role is one of the pack's, whose core role says who may approve (owner's decision of 2026-12-10, [state](../state.md)).
+
+**Options.** The core role in `role`; a second key for the pack's; or the pack's role in `role`.
+
+**Decision.** The core role in `role`. The message may name the pack's word, and the screen has the gate from the `sign-off` event. **Changes:** the API page stands; the proposal's wording.
+
+#### 7.2 The socket is `/api/ws`
+
+**Context.** The proposal uses `/ws`, which [ADR-0035](0035-frontend-foundations.md) §2 reserves. The API page says every API path starts with `/api`, and the development proxy forwards only `/api` ([ADR-0046](0046-connect-screens-to-the-server-one-at-a-time.md)).
+
+**Options.** Keep `/ws` and change the API page's rule; or `/api/ws`.
+
+**Decision.** `/api/ws`. **Changes:** this amends the path in ADR-0035 §2, which still waits for R1's agreement; no accepted record changes.
+
+#### 7.3 Two new ledger types
+
+**Context.** The proposal has starting, stopping and deciding a run each write an entry. A new type needs an ADR ([ADR-0039](0039-every-action-writes-a-ledger-entry.md) point 6). The master plan's Appendix B has `run.start`, `release`, `export`, `approval.request` and `approval.decision`, and none for a stop.
+
+**Options.** `run.start` and `run.cancel`; or `run.start` and a `run.end` that records every ending with its outcome.
+
+**Decision (proposed, question 4).**
+
+| Type | Actor | Records | Written |
+| --- | --- | --- | --- |
+| `run.start` | `user:<asker>` | `run`; refs `chat`, `model`; `inputs_sha256` of the question | in the transaction that creates the run |
+| `run.cancel` | `user:<id>` | `run`; ref `chat` | when a stop is first accepted on an unfinished run |
+
+`run.cancel` records the request, not how the run then ended. A run that ends in error writes no entry of its own. No question or answer text is in any entry. The sign-off and release types come with the work packages that build them.
+
+#### 7.4 Only the starter reads a chat, for now
+
+**Context.** The proposal lets in the starter, a Reviewer who may decide the run and an Auditor, and leaves Admins to the owner. [Web screens](../architecture/web-screens.md#chatchatid-conversation) also has sharing by policy.
+
+**Decision (proposed, question 5).** In the first step, only the starter: a direct answer has nothing to review. A Reviewer's and an Auditor's access comes with WP-SO-01.
+
+#### 7.5 The guard on a socket
+
+**Context.** The proposal says `apps/server/tests/test_guard.py` already lists a socket that skips the guard. That is so on the branch it was written on, but not yet here: at `1dac3f62` [the walk](../../apps/server/tests/test_guard.py) skips every route that isn't an `APIRoute`. That also leaves out every route added with `include_router`, which is all of the app's: the pinned FastAPI (0.143.3) keeps an included router as one wrapper that is not an `APIRoute` (read in its source, not run). So the walk checks none of them today. Commit `12c4ca1e` fixes both and is not in this stack. The guards in [`deps.py`](../../apps/server/src/fource/server/deps.py) take a `Request`, which a socket route can't use.
+
+**Decision.** Bring `12c4ca1e`, and `208922e2` with it, into the backend's stack before the first chat route, so that the walk checks the new routes. The socket step adds a guard for sockets, checks `Origin` against the public host, and while a socket is open re-reads the session, the token's version and the roles at least every 5 seconds, closing with 4401.
+
 ## Status
 
 Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first; the decisions above are not accepted yet. To be accepted by R1, with the questions answered, and by the frontend owner (R3) for the changes to the contract.
