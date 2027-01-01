@@ -280,7 +280,7 @@ async def test_altered_stored_files_are_refused(
 
 
 @pytest.mark.parametrize(
-    "column", ["depends", "approved_by", "else", "pack_id", "version", "risk_tier"]
+    "column", ["depends", "approved_by", "else", "pack_id", "version", "no number", "risk_tier"]
 )
 async def test_columns_that_differ_from_the_stored_files_are_refused(
     orgs: Orgs, tmp_path: Path, column: str
@@ -302,10 +302,31 @@ async def test_columns_that_differ_from_the_stored_files_are_refused(
         },
         "pack_id": {"pack_id": "example-other"},
         "version": {"version": "1.5.0"},
+        "no number": {"version": "tampered"},
         "risk_tier": {"risk_tier": 1},
     }
     await run_sql(database, first, update(PackVersion).values(values[column]))
     await refused_as_altered(database, first, "example-other" if column == "pack_id" else SECTOR)
+
+
+async def test_a_dependency_whose_version_is_no_number_is_refused(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    other = load(tmp_path, DEPARTMENT, ("id: example-department", "id: example-other"))
+    await install(database, first, load(tmp_path), load(tmp_path, SECTOR), other)
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    statement = update(PackVersion).where(PackVersion.pack_id == DEPARTMENT)
+    await run_sql(database, first, statement.values(version="tampered"))
+    # A pack that doesn't need it isn't held up by it.
+    assert (await activate(database, first, admin, "example-other")).ledger is not None
+    written = len(await entries(database, first))
+    with pytest.raises(PackAltered, match="example-department tampered has changed") as caught:
+        await activate(database, first, admin, SECTOR, checks=checking("rules"))
+    assert (caught.value.code, caught.value.status) == ("pack_altered", 409)
+    assert SECTOR not in dict(await active(database, first))
+    assert len(await entries(database, first)) == written
 
 
 async def test_an_added_signature_is_not_an_alteration(orgs: Orgs, tmp_path: Path) -> None:
