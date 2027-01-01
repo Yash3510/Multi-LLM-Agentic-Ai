@@ -16,7 +16,7 @@ from fource.packs.versions import Version
 
 # The kinds the master plan names tests for, besides rules. They have no test format yet, so
 # any file of one needs a runner.
-_TESTED_FOLDERS = ("calculators", "documents", "workflows")
+_TESTED_KINDS = ("calculators", "documents", "workflows")
 
 
 @dataclass(frozen=True)
@@ -169,9 +169,9 @@ def _shown(versions: list[PackVersion]) -> PackVersion:
 async def _paths_to_test(
     session: AsyncSession, rows: list[PackVersion]
 ) -> dict[uuid.UUID, list[str]]:
-    """The file paths, never their bytes, of the versions that name a folder in
-    `_TESTED_FOLDERS`, by version."""
-    wanted = [row.id for row in rows if set(_TESTED_FOLDERS) & set(_contents(row))]
+    """The file paths, never their bytes, of the versions whose `contents` names a
+    kind in `_TESTED_KINDS`, by version."""
+    wanted = [row.id for row in rows if set(_TESTED_KINDS) & set(_contents(row))]
     found: dict[uuid.UUID, list[str]] = {}
     if wanted:
         columns = select(PackVersionFile.version_id, PackVersionFile.path)
@@ -187,7 +187,7 @@ def _contents(row: PackVersion) -> dict[str, str]:
 
 
 def _tests(row: PackVersion, paths: list[str]) -> PackTests:
-    folders = tuple(f for kind, f in _contents(row).items() if kind in _TESTED_FOLDERS)
+    folders = tuple(f for kind, f in _contents(row).items() if kind in _TESTED_KINDS)
     if not row.rule_packs and not any(path.startswith(folders) for path in paths):
         return PackTests(0, "none")
     total = sum(len(cast("list[object]", rules["tests"])) for rules in row.rule_packs)
