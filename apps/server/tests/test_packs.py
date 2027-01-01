@@ -1,6 +1,8 @@
 """The registry's routes: every approved account reads the installed packs."""
 
+import shutil
 from collections.abc import AsyncIterator
+from datetime import datetime
 from pathlib import Path
 
 import anyio
@@ -11,7 +13,7 @@ from fastapi import FastAPI
 from fource.common import Settings
 from fource.db import Database
 from fource.identity import Role, create_user
-from fource.packs import LoadedPack, install_pack, load_pack
+from fource.packs import LoadedPack, install_pack, installed_versions, load_pack
 from fource.server.main import create_app
 from fource.server.migrate import downgrade
 
@@ -65,6 +67,10 @@ def example(name: str) -> LoadedPack:
     return load_pack(FIXTURES / name)
 
 
+def refusal(response: httpx.Response) -> tuple[int, str]:
+    return response.status_code, response.json()["error"]["code"]
+
+
 @pytest.mark.parametrize(("name", "may"), [("zoe", True), ("pam", True), ("ada", False)])
 async def test_every_approved_account_lists_the_packs(
     client: httpx.AsyncClient, name: str, may: bool
@@ -111,21 +117,100 @@ async def test_the_list_gives_every_field_of_a_pack(
 async def test_a_waiting_account_and_a_signed_out_one_read_no_packs(
     client: httpx.AsyncClient,
 ) -> None:
-    signed_out = await client.get(PACKS)
+    paths = (PACKS, f"{PACKS}/{SECTOR}")
+    signed_out = [refusal(await client.get(path)) for path in paths]
     await sign_in(client, "bo")
-    waiting = await client.get(PACKS)
-    assert (signed_out.status_code, signed_out.json()["error"]["code"]) == (
-        401,
-        "not_authenticated",
-    )
-    assert (waiting.status_code, waiting.json()["error"]["code"]) == (403, "approval_pending")
+    waiting = [refusal(await client.get(path)) for path in paths]
+    assert signed_out == [(401, "not_authenticated")] * 2
+    assert waiting == [(403, "approval_pending")] * 2
 
 
-async def test_before_the_pack_tables_exist_the_list_says_so(
+async def test_before_the_pack_tables_exist_the_routes_say_so(
     app: FastAPI, settings: Settings, client: httpx.AsyncClient
 ) -> None:
     await sign_in(client, "ada")
     url = settings.database_url.get_secret_value()
     await anyio.to_thread.run_sync(downgrade, url, "0011")
-    response = await client.get(PACKS)
-    assert (response.status_code, response.json()["error"]["code"]) == (503, "setup_incomplete")
+    for path in (PACKS, f"{PACKS}/{SECTOR}"):
+        assert refusal(await client.get(path)) == (503, "setup_incomplete")
+
+
+async def test_one_pack_adds_what_the_list_leaves_out(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    pack = example(SECTOR)
+    await install(app, settings, pack)
+    await sign_in(client, "ada")
+    [listed] = (await client.get(PACKS)).json()["packs"]
+    response = await client.get(f"{PACKS}/{SECTOR}")
+    assert response.status_code == 200
+    found = response.json()
+    [version] = found["versions"]
+    assert found == listed | {
+        "locales": ["en-IN"],
+        "min_profile": None,
+        "sha256": pack.sha256,
+        "rule_packs": [
+            {
+                "id": f"{SECTOR}/example-rules",
+                "title": "Example rules",
+                "effective_from": "2026-10-01",
+                "approved": True,
+                "missing_reading": "NO DATA",
+                "tests": 2,
+                "rules": [
+                    {"id": "R1", "type": "band", "parameter": "length", "clauses": ["1.1", "1.2"]}
+                ],
+            }
+        ],
+        "versions": [version],
+    }
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        [row] = await installed_versions(session)
+    assert datetime.fromisoformat(version.pop("installed_at")) == row.created_at
+    assert row.install_seq is not None
+    assert version == {
+        "version": "0.3.0",
+        "sha256": pack.sha256,
+        "ledger": row.install_seq,
+        "active": False,
+    }
+
+
+async def test_an_unsigned_pack_says_it_has_no_signature(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    copy = Path(shutil.copytree(FIXTURES / DEPARTMENT, tmp_path / DEPARTMENT))
+    manifest = copy / "pack.yaml"
+    manifest.write_bytes(manifest.read_bytes().split(b"signatures:")[0])
+    await install(app, settings, load_pack(copy))
+    await sign_in(client, "ada")
+    found = (await client.get(f"{PACKS}/{DEPARTMENT}")).json()
+    assert found["signatures"] == {"author": None, "approver": None}
+    assert found["rule_packs"] == []
+
+
+async def test_a_pack_that_is_not_installed_is_not_found(client: httpx.AsyncClient) -> None:
+    await sign_in(client, "ada")
+    response = await client.get(f"{PACKS}/{SECTOR}")
+    expected = {"code": "pack_not_found", "message": "That pack is not installed."}
+    assert (response.status_code, response.json()) == (404, {"error": expected})
+
+
+async def test_the_contract_declares_the_error_envelope_for_the_pack_routes(
+    app: FastAPI,
+) -> None:
+    paths = app.openapi()["paths"]
+    declared = {
+        PACKS: ["401", "403", "503"],
+        PACKS + "/{pack_id}": ["401", "403", "404", "422", "503"],
+    }
+    for path, statuses in declared.items():
+        responses = paths[path]["get"]["responses"]
+        assert sorted(responses) == ["200", *statuses]
+        for status in statuses:
+            schema = responses[status]["content"]["application/json"]["schema"]
+            assert schema["$ref"] == "#/components/schemas/ErrorOut"
