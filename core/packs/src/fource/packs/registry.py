@@ -92,7 +92,7 @@ class RulePackSummary:
     id: str  # namespaced, as the rule pack writes it
     title: str
     effective_from: str
-    approved: bool  # whether it names an approver, which activation will ask for
+    approved: bool  # whether it names an approver, which activation asks for
     missing_reading: str
     tests: int
     rules: tuple[RuleSummary, ...]

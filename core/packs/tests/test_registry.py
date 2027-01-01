@@ -59,7 +59,7 @@ async def install(database: Database, org_id: uuid.UUID, *packs: LoadedPack) -> 
 
 
 async def activate(database: Database, org_id: uuid.UUID, pack_id: str, version: str) -> None:
-    """Sets the flag on the row itself: activation isn't built yet."""
+    """Sets the flag on the row itself: these reads don't ask what activation checked."""
     async with database.org_session(org_id) as session:
         found = await session.scalars(
             select(PackVersion).where(
