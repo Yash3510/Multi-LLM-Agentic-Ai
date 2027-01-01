@@ -177,7 +177,7 @@ As with `pack.install`'s key refs, a ref with nothing to name is empty. No title
 | `GET /api/chats/{id}` | 200, the chat and its runs | one each time |
 | `GET /api/chats?user={id}` | 200, that person's chats with their titles | one each time, also for an empty list |
 | `GET /api/chats` | their own chats only | none |
-| `GET /api/runs/{id}`, with or without `after`, and the socket | 404 `run_not_found`, as anyone else gets | none |
+| `GET /api/runs/{id}`, with or without `after`, and the socket | 404 `run_not_found`, as anyone else gets; on the socket, a `run_not_found` error for that run | none |
 | `POST /api/chats/{id}/runs` and `POST /api/runs/{id}/cancel` | 404: asking and stopping stay the starter's | none |
 
 - A starter's own reads are never recorded, an Admin's of their own chats included, also with `?user=` and their own id.
