@@ -19,7 +19,7 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `PackVersion`, `PackVersionFile` | The rows of [the tables](../../docs/architecture/packs.md#the-tables): an installed version and one of its files |
 | `install_pack(session, pack, by=)` | [Installs](../../docs/architecture/packs.md#installing) a `LoadedPack` in the session's organisation, with its files and its ledger entry |
 | `Installed` | What `install_pack` gives: `version`, `change` (`new`, `signatures` or `none`) and `added` |
-| `installed_versions(session)` | Every installed `PackVersion` of the organisation, by pack id and then by version number |
+| `installed_versions(session)` | Every installed `PackVersion` of the organisation, by pack id and then by version number; a row whose `version` column isn't a version comes first, as the oldest |
 | `list_packs(session)` | [The registry's](../../docs/architecture/packs.md#the-registry) list, a `PackSummary` for each installed pack |
 | `pack_detail(session, pack_id)` | One pack in full, as a `PackDetail` |
 | `activate_pack(session, pack_id, version=, by=, checks=)` | [Activates](../../docs/architecture/packs.md#activating) an installed version, as a `Changed` |

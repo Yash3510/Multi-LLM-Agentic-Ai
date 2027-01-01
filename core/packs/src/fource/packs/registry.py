@@ -150,7 +150,8 @@ async def active_packs(session: AsyncSession) -> list[ActivePack]:
 
 
 async def installed_versions(session: AsyncSession) -> list[PackVersion]:
-    """Every installed version in the session's organisation, by pack id and then by version."""
+    """Every installed version in the session's organisation, by pack id and then by version.
+    A row whose `version` column isn't a version comes first, as the oldest."""
     found = await session.scalars(select(PackVersion))
     return sorted(found, key=lambda row: (row.pack_id, _order(row)))
 

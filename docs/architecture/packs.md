@@ -33,7 +33,7 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `PackVersion`, `PackVersionFile` | The rows of [the tables](#the-tables): an installed version and one of its files |
 | `install_pack(session, pack, by=)` | [Installs](#installing) a `LoadedPack`, as an `Installed` |
 | `Installed` | `version` (the `PackVersion`), `change` (`new`, `signatures` or `none`) and `added` (whose signatures were added) |
-| `installed_versions(session)` | Every installed `PackVersion` of the session's organisation, by pack id and then by version number |
+| `installed_versions(session)` | Every installed `PackVersion` of the session's organisation, by pack id and then by version number; a row whose `version` column isn't a version comes first, as the oldest |
 | `list_packs(session)` | [The registry's](#the-registry) list: a `PackSummary` for each installed pack, by id |
 | `pack_detail(session, pack_id)` | [The registry's](#the-registry) reading of one pack, as a `PackDetail` |
 | `PackNotFound` | `pack_not_found` (404), no such pack in the organisation |
