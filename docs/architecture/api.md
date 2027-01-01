@@ -165,11 +165,12 @@ An id that is not installed in the organisation is 404 `pack_not_found`. Before 
 
 ## Roles and the guard
 
-- **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, or `requires(role)` when only one role may use it. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
+- **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, `requires(role)` when only one role may use it, or `requires_any(*roles)` when any one of several may. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
 - **`requires(role)`** builds on `Approved`: an approved account without the role gets 403 `forbidden`, which names the role in `role`. Both read the person's roles from the database on that request ([identity](identity.md#users-and-roles)), so a role taken away applies to the next call, and both refuse before the route reads any data, writing no ledger entry.
+- **`requires_any(*roles)`** is the same guard for several roles: holding any one of them is enough, and the 403 `forbidden` names them all, as in `"This needs the Admin or Pack Approver role."` with `"role": "Admin, Pack Approver"`. No route takes it yet.
 - **The people list is the first route that needs a role:** `GET /api/admin/users` takes `requires(Role.ADMIN)`, so anyone else approved gets 403 `forbidden` with `"role": "Admin"`.
 - **A test walks the app's routes** (`apps/server/tests/test_guard.py`): only health, sign-in, sign-up and both setup calls may skip signing in, and only the session and sign-out may skip approval, so a new endpoint that forgets the guard fails it.
-- **Three 403s,** told apart by `code`: `csrf_failed` means a stale page, `approval_pending` an account still waiting for an Admin, and `forbidden` a missing role, named in `role`.
+- **Three 403s,** told apart by `code`: `csrf_failed` means a stale page, `approval_pending` an account still waiting for an Admin, and `forbidden` a missing role, named in `role` (every role that would do, when more than one would).
 
 ## Cookies and CSRF
 
@@ -189,7 +190,7 @@ Every error the application raises has the same shape:
 { "error": { "code": "invalid_credentials", "message": "The email or password is wrong." } }
 ```
 
-A 403 `forbidden` also names the role the request needs, and no other code sends `role`:
+A 403 `forbidden` also names the role the request needs, or every role that may make it, separated by commas ([the guard](#roles-and-the-guard)), and no other code sends `role`:
 
 ```json
 { "error": { "code": "forbidden", "message": "This needs the Admin role.", "role": "Admin" } }

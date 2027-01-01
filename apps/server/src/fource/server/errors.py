@@ -52,7 +52,8 @@ class ErrorBody(BaseModel):
     # Sent only by `forbidden`. SkipJsonSchema keeps null out of the contract: the key is
     # absent, never null, because the handlers build the envelope themselves.
     role: str | SkipJsonSchema[None] = Field(
-        default=None, description="Only on 403 forbidden: the role the request needs."
+        default=None,
+        description="Only on 403 forbidden: the role, or roles, that may make the request.",
     )
 
 
