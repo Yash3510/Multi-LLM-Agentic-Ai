@@ -44,3 +44,24 @@ class PackNotFound(FourceError):
 
     code = "pack_not_found"
     status = 404
+
+
+class PackVersionNotFound(FourceError):
+    """The pack is installed, but not that version of it."""
+
+    code = "pack_version_not_found"
+    status = 404
+
+
+class PackNotSigned(FourceError):
+    """Signatures that are missing or can't be checked."""
+
+    code = "pack_not_signed"
+    status = 409
+
+
+class PackVersionActive(FourceError):
+    """Another version of the pack is the active one."""
+
+    code = "pack_version_active"
+    status = 409
