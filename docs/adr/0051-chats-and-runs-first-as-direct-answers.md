@@ -49,7 +49,7 @@ A person asks, the configured model answers, and the chat is kept. There are no 
 - **The model** is the one a new setting, `FOURCE_CHAT_MODEL`, names. Without it both `POST`s answer 503 `model_unsupported` and keep nothing. The reason is a new one, `no_chat_model` (`no_chat` already means a model that only embeds), and its fixed message tells an administrator to set `FOURCE_CHAT_MODEL`. Each call asks for at most 2,048 tokens, with thinking off; only answer text is kept or sent.
 - **Earlier turns** go with the question: each earlier run of the chat that ended `done` or `stopped` with some text, as its question and its answer. Nothing is trimmed, so a chat too long for the model ends with `model_context_exceeded`.
 - **Events** are `delta` (`text`; the pieces are gathered, at most one event each 250 ms), `direct` (`model`, `seconds`, and `finish`: `stop`, `length` or `other`), `done`, `stopped` and `error` (`code`, `message`, and `advice` where there is some). An answered run writes `direct`, then `done`.
-- **The end is one transaction:** the last events, the run's end and the gateway's `model.call` entry. That entry gets the run's id in its `run` field, which [`append`](../../core/ledger/src/fource/ledger/store.py) takes and the gateway doesn't pass yet.
+- **The end is one transaction:** the last events, the run's end and the gateway's `model.call` entry. That entry gets the run's id in its `run` field, which [`append`](../../core/ledger/src/fource/ledger/store.py) takes and the gateway doesn't pass yet. So its `stream`, and `complete` with it, gain an optional `run` argument. This adds to the entry of [ADR-0045](0045-model-gateway.md) point 7; its hashes and refs stay as they are.
 
 The later steps build on the same tables:
 
@@ -208,7 +208,7 @@ The options for each point are with it. For the record as a whole:
 ## Consequences
 
 - **The first step is the first endpoint that calls a model.** The sentences on the [API](../architecture/api.md#errors) and [model gateway](../architecture/models.md#errors) pages saying none does are updated with the code, as are the [ledger](../architecture/ledger.md#entries) page's types.
-- **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL` and the reason `no_chat_model`, the run's id passed to `model.call`, and two entry types.
+- **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL` and the reason `no_chat_model`, an optional `run` argument on the gateway's `stream` and `complete` for `model.call`, and two entry types.
 - **It replaces the endpoints proposed in [WP-UI-05, part 1](../architecture/frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event),** where a new run was answered with its id alone and a decision carried only the outcome. That list is updated when the routes are built.
 - **Questions and answers are kept in the database,** per organisation, with no route yet to delete or archive a chat. The ledger holds hashes only.
 - **Known limits:** a restart loses a direct answer; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
