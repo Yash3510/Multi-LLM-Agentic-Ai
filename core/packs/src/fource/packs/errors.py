@@ -72,3 +72,29 @@ class PackAltered(FourceError):
 
     code = "pack_altered"
     status = 409
+
+
+class PackRulesNotApproved(FourceError):
+    """A rule pack that names no approver."""
+
+    code = "pack_rules_not_approved"
+    status = 409
+
+
+class PackTestsCannotRun(FourceError):
+    """Content whose tests nothing can run, or that gave no result. Never a pass."""
+
+    code = "pack_tests_cannot_run"
+    status = 409
+
+
+class PackTestsFailed(FourceError):
+    code = "pack_tests_failed"
+    status = 409
+
+
+class PackNeeds(FourceError):
+    """A dependency that isn't active at a version in its range."""
+
+    code = "pack_needs"
+    status = 409

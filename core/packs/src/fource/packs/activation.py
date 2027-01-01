@@ -3,7 +3,7 @@ ledger entry. A refusal writes nothing."""
 
 import hashlib
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -14,12 +14,24 @@ from fource.common import now
 from fource.db import lock_org
 from fource.identity import Forbidden, Role, User
 from fource.ledger import EntryType, append, user_actor
-from fource.packs.checks import PackChecks, SignatureVerifier, StoredPack, Verified
+from fource.packs.checks import (
+    PackChecks,
+    SignatureVerifier,
+    StoredPack,
+    TestOutcome,
+    TestRunner,
+    Verified,
+    kinds_to_test,
+)
 from fource.packs.data import load_data
 from fource.packs.errors import (
     PackAltered,
+    PackNeeds,
     PackNotFound,
     PackNotSigned,
+    PackRulesNotApproved,
+    PackTestsCannotRun,
+    PackTestsFailed,
     PackUnreadable,
     PackVersionActive,
     PackVersionNotFound,
@@ -28,10 +40,17 @@ from fource.packs.hashing import canonical_json, pack_sha256
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import PackFile, contents_folders
 from fource.packs.validate import rule_pack_paths
-from fource.packs.versions import Version
+from fource.packs.versions import Version, parse_range
 
 # Who may turn a pack on or off, as the owner decided on 2026-12-27.
 MAY_ACTIVATE = (Role.ADMIN, Role.PACK_APPROVER)
+# For each kind that is tested: what its tests are called, and what brings their runner.
+_TESTS = {
+    "rules": ("rule", "the rule engine is built (WP-RL-01)"),
+    "calculators": ("calculator", "the calculator engine is built (WP-CA-01)"),
+    "documents": ("document", "evidence reading is built (WP-RD-01)"),
+    "workflows": ("workflow", "workflows are built (WP-RT-03)"),
+}
 
 
 @dataclass(frozen=True)
@@ -64,7 +83,10 @@ async def activate_pack(
             f"{pack_id} {current.version} is active. Retire it first, then activate {row.version}."
         )
     stored = await _unaltered(session, row)
+    _require_approved_rules(stored)
     verified = await _verified(session, stored, checks.verifier)
+    passed = _run_tests(stored, checks.runners)
+    await _require_dependencies(session, stored)
     row.active, row.activated_at, row.activated_by = True, now(), by
     refs = {
         "pack": pack_id,
@@ -72,7 +94,7 @@ async def activate_pack(
         "pack_sha256": row.sha256,
         "author_key": verified.author_key,
         "approver_key": verified.approver_key,
-        "tests": "0",
+        "tests": str(passed),
     }
     entry = await append(session, EntryType.PACK_ACTIVATE, actor=user_actor(by), refs=refs)
     return Changed(row, entry.seq)
@@ -148,6 +170,15 @@ async def _unaltered(session: AsyncSession, row: PackVersion) -> StoredPack:
     return stored
 
 
+def _require_approved_rules(pack: StoredPack) -> None:
+    for rules in pack.rule_packs:
+        if "approved_by" not in rules:  # the schema: "Required before activation"
+            name = cast("str", rules["pack"]).partition("/")[2]
+            raise PackRulesNotApproved(
+                f"Rule pack {name} has no approver yet, so this pack can't be activated."
+            )
+
+
 async def _verified(
     session: AsyncSession, pack: StoredPack, verifier: SignatureVerifier
 ) -> Verified:
@@ -155,3 +186,44 @@ async def _verified(
     if not {"author", "approver"} <= pack.signatures.keys():
         raise PackNotSigned("This pack isn't signed by its author and an approver.")
     return await verifier.verify(session, pack)
+
+
+def _run_tests(pack: StoredPack, runners: Mapping[str, TestRunner]) -> int:
+    """How many tests passed, when every kind that is tested has run and none failed. A test
+    that couldn't run never counts as a pass."""
+    contents = cast("dict[str, str]", pack.manifest.get("contents", {}))
+    needed = kinds_to_test(contents, bool(pack.rule_packs), (file.path for file in pack.files))
+    for kind in needed:
+        if kind not in runners:
+            name, missing = _TESTS[kind]
+            raise PackTestsCannotRun(f"This pack's {name} tests can't run until {missing}.")
+    outcomes: list[TestOutcome] = []
+    for kind in needed:
+        found = runners[kind].run(pack)
+        if not found:
+            raise PackTestsCannotRun(
+                f"This pack's {_TESTS[kind][0]} tests gave no result, so it can't be activated."
+            )
+        outcomes += found
+    failed = [outcome.name for outcome in outcomes if not outcome.passed]
+    if failed:
+        raise PackTestsFailed(
+            f"This pack fails {len(failed)} of its {len(outcomes)} tests: {', '.join(failed)}."
+        )
+    return len(outcomes)
+
+
+async def _require_dependencies(session: AsyncSession, pack: StoredPack) -> None:
+    """Each pack in `depends` is active here at a version in its range. A cycle never can be,
+    since each pack of it waits for another."""
+    columns = select(PackVersion.pack_id, PackVersion.version).where(PackVersion.active)
+    found = await session.execute(columns)
+    active = {pack_id: Version.parse(version) for pack_id, version in found}
+    unmet = [
+        f"{needed['id']} {needed['version']}"
+        for needed in cast("list[dict[str, str]]", pack.manifest.get("depends", []))
+        if needed["id"] not in active
+        or not parse_range(needed["version"]).accepts(active[needed["id"]])
+    ]
+    if unmet:
+        raise PackNeeds(f"Activate {' and '.join(unmet)} first.")
