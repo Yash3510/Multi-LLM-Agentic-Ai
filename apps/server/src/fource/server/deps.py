@@ -124,3 +124,16 @@ def requires(role: Role) -> Callable[[Auth], Awaitable[Auth]]:
         return auth
 
     return guard
+
+
+def requires_any(*roles: Role) -> Callable[[Auth], Awaitable[Auth]]:
+    """As `requires`, for a route any one of `roles` may use; the 403 names them all."""
+
+    async def guard(auth: Approved) -> Auth:
+        if not any(role in auth.user.roles for role in roles):
+            either = " or ".join(role.value for role in roles)
+            named = ", ".join(role.value for role in roles)
+            raise Forbidden(f"This needs the {either} role.", role=named)
+        return auth
+
+    return guard
