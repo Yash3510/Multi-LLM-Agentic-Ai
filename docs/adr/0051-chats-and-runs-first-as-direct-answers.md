@@ -154,11 +154,38 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 The question's hash is keyed, as an unknown email's is ([ADR-0039](0039-every-action-writes-a-ledger-entry.md) point 5): HMAC-SHA256 of the trimmed question, under a key derived from `FOURCE_SECRET_KEY` with a label of its own. A plain hash would let anyone holding the ledger confirm a guessed question. `model.call`'s plain hash of the request already allows that for an answered first question, but not in practice for a follow-up, whose request holds the earlier turns, and not for a failed run, which writes no `model.call`.
 
-#### 7.4 Only the starter reads a chat, for now
+#### 7.4 The starter and the organisation's Admins read a chat
 
-**Context.** The proposal lets in the starter, a Reviewer who may decide the run and an Auditor, and leaves Admins to the owner. [Web screens](../architecture/web-screens.md#chatchatid-conversation) also has sharing by policy.
+**Context.** The proposal lets in the starter, a Reviewer who may decide the run and an Auditor, and leaves Admins to the owner. [Web screens](../architecture/web-screens.md#chatchatid-conversation) also has sharing by policy. On the proposal's branch, People already lists a person's chats to an Admin by title, on stand-in data, each a link to the chat.
 
-**Decision (proposed, question 5).** In the first step, only the starter: a direct answer has nothing to review. A Reviewer's and an Auditor's access comes with WP-SO-01.
+**Decision (the owner chose it on 2027-01-02, question 5).** The starter and any Admin of the same organisation may read a chat, and the ledger records each time an Admin is shown another person's. A direct answer has nothing to review, so a Reviewer's and an Auditor's access comes with WP-SO-01.
+
+**The entry.** It is the third new type (point 7.3 has the other two):
+
+| Type | Actor | Records | Written |
+| --- | --- | --- | --- |
+| `chat.read` | `user:<the Admin>` | refs `chat` (its id; empty for a list) and `owner` (the id of the person whose it is); no `run`, no hash | in the read's transaction, each time an Admin is shown another person's chat, or list of chats |
+
+As with `pack.install`'s key refs, a ref with nothing to name is empty. No title, question or answer is in the entry.
+
+**Which requests write it.** Two routes show an Admin another person's chats, and no other does:
+
+| Request | An Admin who didn't start it gets | `chat.read` entries |
+| --- | --- | --- |
+| `GET /api/chats/{id}` | 200, the chat and its runs | one each time |
+| `GET /api/chats?user={id}` | 200, that person's chats with their titles | one each time, also for an empty list |
+| `GET /api/chats` | their own chats only | none |
+| `GET /api/runs/{id}`, with or without `after`, and the socket | 404 `run_not_found`, as anyone else | none |
+| `POST /api/chats/{id}/runs` and `POST /api/runs/{id}/cancel` | 404: asking and stopping stay the starter's | none |
+
+- A starter's own reads are never recorded, an Admin's of their own chats included, also with `?user=` and their own id.
+- A request that is refused, or finds nothing, records nothing.
+- The entry is committed before anything is sent. If it can't be written, nothing is shown.
+- Both answers carry `ledger`: the entry's number, or null for one's own, as the role change's answer does. A chat also names its `owner` (`id`, `name`), as a collection does.
+
+**Why these two only.** One entry then stands for one opening, and the server keeps nothing to count by. A rule that recorded a run only when read from its start would trust `after`, which the caller chooses. The cost: an Admin can't follow another's answer as it is written, or read a run by its id alone. `GET /api/runs/{id}?after=` answers an Admin who didn't start the run 404, whether or not they opened its chat. An unfinished run shows what it had written when the chat was opened, and seeing more means opening it again, with another entry.
+
+**Who, and where.** Both routes take `Approved`, not `requires(Role.ADMIN)`, because a starter needs no role. The caller's roles are read from the database on that request, before any chat is loaded: the query filters by the starter unless the caller is an Admin, so a removed Admin role applies at once. To anyone else, another's chat stays 404 `chat_not_found`, and `?user=` with another's id is 403 `forbidden` with `role` `Admin`. Reads stay inside the organisation, under row-level security: another organisation's chat is 404 `chat_not_found` to an Admin too, and a `user` who isn't in the organisation is 404 `not_found`. A later route that shows an Admin another person's chat writes the same entry, or stays the starter's.
 
 #### 7.5 The guard on a socket
 
@@ -204,6 +231,18 @@ The options for each point are with it. For the record as a whole:
 | A messages table beside the runs | A second copy of the same text, which could disagree with the events |
 | The answer as one column on the run, with no events | The socket and agent runs need numbered events (ADR-0035 §3), and a follower would have nothing to resume from |
 | Streaming the answer as the `POST`'s response | Closing the page would lose the run, and the run is to go on by itself |
+
+For who reads a chat, and what records it (point 7.4):
+
+| Option | Why not |
+| --- | --- |
+| Only the starter reads a chat, as first recommended here | The owner chose on 2027-01-02 that Admins may read too, each read recorded |
+| An Admin and an Auditor, each read recorded | The owner's answer adds Admins; an Auditor's access comes with WP-SO-01 |
+| An entry for every request, each poll of a run included | Until the socket exists the app asks every two seconds, so following a one-minute answer would write about thirty entries, in a ledger that is never pruned |
+| An entry when a run is read from its start, none after | The caller chooses `after`, so a run could be read unrecorded |
+| One entry for an Admin, a chat and a stretch of time, whatever the route | An Admin could follow an answer live, but the server would keep when it last recorded each pair, and one entry would stand for several openings |
+| Another's list without titles, and no entry for it | An Admin would pick a chat by its time and outcome alone |
+| Another's list with titles, and no entry for it | A title is the first line of a question, so it is content |
 
 ## Consequences
 
