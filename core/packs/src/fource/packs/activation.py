@@ -17,12 +17,14 @@ from fource.ledger import EntryType, append, user_actor
 from fource.packs.checks import PackChecks, SignatureVerifier, StoredPack, Verified
 from fource.packs.data import load_data
 from fource.packs.errors import (
+    PackAltered,
     PackNotFound,
     PackNotSigned,
     PackUnreadable,
     PackVersionActive,
     PackVersionNotFound,
 )
+from fource.packs.hashing import canonical_json, pack_sha256
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import PackFile, contents_folders
 from fource.packs.validate import rule_pack_paths
@@ -61,7 +63,7 @@ async def activate_pack(
         raise PackVersionActive(
             f"{pack_id} {current.version} is active. Retire it first, then activate {row.version}."
         )
-    stored = await read_stored(session, row)
+    stored = await _unaltered(session, row)
     verified = await _verified(session, stored, checks.verifier)
     row.active, row.activated_at, row.activated_by = True, now(), by
     refs = {
@@ -123,6 +125,27 @@ def _wanted(pack_id: str, versions: Sequence[PackVersion], version: str | None) 
         if row.version == version:
             return row
     raise PackVersionNotFound(f"{pack_id} {version} is not installed.")
+
+
+async def _unaltered(session: AsyncSession, row: PackVersion) -> StoredPack:
+    """The version's stored files, once they still hash to its hash and every column taken
+    from them still says what they say. `PackAltered` otherwise."""
+    altered = PackAltered(
+        f"The stored copy of {row.pack_id} {row.version} has changed since it was installed, "
+        "so it can't be activated."
+    )
+    try:
+        stored = await read_stored(session, row)
+    except PackUnreadable:
+        raise altered from None
+    columns = [row.pack_id, row.version, row.kind, row.risk_tier, row.manifest, row.rule_packs]
+    said = [stored.manifest.get(key) for key in ("id", "version", "kind", "risk_tier")]
+    said += [stored.manifest, stored.rule_packs]
+    if pack_sha256(stored.manifest, stored.files) != row.sha256 or (
+        canonical_json(columns) != canonical_json(said)
+    ):
+        raise altered
+    return stored
 
 
 async def _verified(

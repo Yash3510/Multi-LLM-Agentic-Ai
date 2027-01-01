@@ -65,3 +65,10 @@ class PackVersionActive(FourceError):
 
     code = "pack_version_active"
     status = 409
+
+
+class PackAltered(FourceError):
+    """Stored files or columns that are no longer what was installed."""
+
+    code = "pack_altered"
+    status = 409

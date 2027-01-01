@@ -17,6 +17,7 @@ from fource.packs.checks import (
 )
 from fource.packs.data import MAX_DATA_BYTES, load_data
 from fource.packs.errors import (
+    PackAltered,
     PackInvalid,
     PackNotFound,
     PackNotSigned,
@@ -51,6 +52,7 @@ __all__ = [
     "Installed",
     "LoadedPack",
     "NoVerifier",
+    "PackAltered",
     "PackChecks",
     "PackDetail",
     "PackFile",
