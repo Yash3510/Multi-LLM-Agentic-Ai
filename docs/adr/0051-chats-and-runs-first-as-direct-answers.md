@@ -207,7 +207,11 @@ What the frontend owner would adjust, if this record is accepted. Everything els
 | `error` | `code` may be `run_lost` |
 | Stop | 204 comes first and `stopped` a moment later, so keep following until the run ends |
 | `outcome` | `direct`, `interrupted` or null until agent runs exist |
-| Who sees a chat | only its starter in the first step |
+| Who sees a chat | its starter, and any Admin of the organisation, each time recorded (point 7.4). This answers the proposal's open question about Admins. A Reviewer and an Auditor come with WP-SO-01 |
+| `GET /api/chats` | an Admin may add `?user=<id>` for one person's chats, which is what People's list of a person's chats reads (`userChats`). Anyone else gets 403 `forbidden` |
+| A chat, and the two reads | a chat also names its `owner` (`id`, `name`). `GET /api/chats` and `GET /api/chats/{id}` also answer `ledger`, null for one's own |
+| An Admin in another's chat | show whose it is, and that the read was recorded, with the entry's number. No composer and no Stop. Don't follow an unfinished run: the run route answers 404 |
+| Links to another's chat | turn SvelteKit's hover preload off on them: the load of `/c/[id]` calls `getChat`, so resting the pointer on a link would record a read. Anything else that runs the load again records another |
 | Sign-off (third step) | the `sign-off` event carries `fingerprint`, the decision sends it back, and 409 `review_changed` is a new refusal |
 | `forbidden` (third step) | `role` is always a core role |
 
