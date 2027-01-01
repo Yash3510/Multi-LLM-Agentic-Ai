@@ -59,6 +59,32 @@ The later steps build on the same tables:
 | 2, the live socket | WP-RT-01's events ([ADR-0035](0035-frontend-foundations.md) §3) | the socket, replaying from the run store |
 | 3, the whole run | the rest of WP-RT-01, WP-RT-02 to WP-RT-06, WP-SO-01, WP-RT-07 | stages, the Planner, sign-off and the approval queue, the receipt |
 
+### 2. Text written before a stop is kept; before an error it is not
+
+**Context.** The proposal keeps what was written before a run stopped, and takes the answer to be the run's `delta`s joined. The gateway's rule is that streamed text is provisional until the block ends without an error ([ADR-0045](0045-model-gateway.md) point 7, [calls](../architecture/models.md#calls)): on LM Studio, Bionic and generic servers a cut prompt is found only after the answer ([context](../architecture/models.md#context-and-thinking)), and a failed stream writes no `model.call` entry. Text kept from a run that ended in error can be an answer that failed its check, with nothing in the ledger.
+
+**Options.** Keep and show it, as proposed; keep and show it marked as unconfirmed; show it live and take it away on an error; or send the answer only once the call has ended well, with no streaming.
+
+**Decision (proposed, question 3).** Show it live and take it away on an error. When a run ends with `error`, no route gives its `delta`s again, the client drops the text it showed, and the next question's history leaves the run out. The rows stay, served to nobody.
+
+After a person's Stop the text is kept and shown: the gateway records such a stream as `stopped`, with the hash of the text given so far. That holds only if the runner ends the read inside the stream block. A cancellation that leaves the block records nothing ([`gateway.py`](../../core/models/src/fource/models/gateway.py), by reading; a test must show both).
+
+**Changes:** the proposed contract. The gateway's rule stands.
+
+### 3. A direct answer runs in the server process; Stop is a flag on the run
+
+**Context.** The proposal's `POST` answers at once and closing the page stops nothing. A job's work and its completion commit together, jobs run at least once, there are no heartbeats and a lease must outlast the longest run ([ADR-0040](0040-job-queue-on-postgresql.md)), while a streamed answer has no limit on its whole length ([ADR-0045](0045-model-gateway.md) point 8). A worker runs one job at a time, so an answer would wait behind an ingest. [Live events](../architecture/live.md#rules-for-code-that-uses-it) have no replay, and without Redis they stay in one process.
+
+**Options.** A task in the server process; a job in the worker; or a third process for runs.
+
+**Decision (proposed, question 2).** A task in the server process. The `POST` commits the chat and the run, then starts a task that the server's lifespan owns. The run store is the only source of what was written: a follower reads `GET /api/runs/{id}?after=`.
+
+- **Stop:** `cancel` marks the unfinished run as asked to stop, commits, and signals the task when it is in the same process. The runner also reads its run at least once a second, so a cancel served by another process takes effect too.
+- **Before the stream has opened,** the runner abandons the request, and no `model.call` is written. After, it leaves the stream block, so the call is recorded as `stopped`.
+- **`cancel` answers 204 at once,** and the `stopped` event follows. On an ended run it answers 204 and changes nothing. A stop that arrives after the model finished changes nothing either.
+
+**Changes:** none to ADR-0040 or live state: a direct answer is not a job. Agent runs are durable stages in the worker, which ADR-0013 is to settle.
+
 ## Status
 
 Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first; the decisions above are not accepted yet. To be accepted by R1, with the questions answered, and by the frontend owner (R3) for the changes to the contract.
