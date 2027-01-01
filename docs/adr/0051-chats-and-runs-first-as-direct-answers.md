@@ -175,7 +175,7 @@ As with `pack.install`'s key refs, a ref with nothing to name is empty. No title
 | `GET /api/chats/{id}` | 200, the chat and its runs | one each time |
 | `GET /api/chats?user={id}` | 200, that person's chats with their titles | one each time, also for an empty list |
 | `GET /api/chats` | their own chats only | none |
-| `GET /api/runs/{id}`, with or without `after`, and the socket | 404 `run_not_found`, as anyone else | none |
+| `GET /api/runs/{id}`, with or without `after`, and the socket | 404 `run_not_found`, as anyone else gets | none |
 | `POST /api/chats/{id}/runs` and `POST /api/runs/{id}/cancel` | 404: asking and stopping stay the starter's | none |
 
 - A starter's own reads are never recorded, an Admin's of their own chats included, also with `?user=` and their own id.
@@ -229,11 +229,11 @@ The run calls can move to the server with the first step, following by `GET` unt
 
 ## Still for the owner
 
-The three come from point 7.4 and are to approve with the record.
+All three come from point 7.4 and are to be approved with the record.
 
 6. **The read entry's name and refs.** Recommended: `chat.read`, with `chat` and `owner`, and `chat` empty for a list. Others: the same with the name `chat.open`; or a second type, `chat.list`, with `owner` alone, so that no ref is ever empty.
-7. **What counts as one read?** Recommended: each answer of the chat route or the list route, with the run routes and the socket kept for the starter. Others: every route, one entry for an Admin and a chat in a stretch of time such as 15 minutes, so that an Admin can follow an answer live; or an entry for every request, polls included.
-8. **Does another person's list show titles?** Recommended: yes, and showing the list is recorded. Others: no titles and no entry for the list, so only opening a chat is recorded; or no list of another's chats yet, so an Admin needs the chat's id.
+7. **What counts as one read?** Recommended: each response of the chat route or the list route, with the run routes and the socket kept for the starter. Others: every route, one entry for an Admin and a chat in a stretch of time such as 15 minutes, so that an Admin can follow an answer live; or an entry for every request, polls included.
+8. **Does another person's list of chats show titles?** Recommended: yes, and showing the list is recorded. Others: no titles and no entry for the list, so only opening a chat is recorded; or no list of another's chats yet, so an Admin needs the chat's id.
 
 ## Alternatives considered
 
