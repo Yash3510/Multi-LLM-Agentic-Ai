@@ -178,24 +178,26 @@ async def test_signatures_are_those_in_the_column(orgs: Orgs, tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    ("kind", "has_a_file", "state"),
+    ("kind", "folder", "has_a_file", "state"),
     [
-        ("calculators", True, "not_run"),
-        ("documents", True, "not_run"),
-        ("workflows", True, "not_run"),
-        ("vocabulary", True, "none"),
-        ("calculators", False, "none"),
+        ("calculators", "calculators", True, "not_run"),
+        ("documents", "documents", True, "not_run"),
+        ("workflows", "workflows", True, "not_run"),
+        ("vocabulary", "vocabulary", True, "none"),
+        ("calculators", "calculators", False, "none"),
+        # A kind's folder is the one `contents` names, which need not be the kind's own name.
+        ("calculators", "sums", True, "not_run"),
     ],
 )
 async def test_a_kind_with_tests_to_run_needs_a_runner(
-    orgs: Orgs, tmp_path: Path, kind: str, has_a_file: bool, state: str
+    orgs: Orgs, tmp_path: Path, kind: str, folder: str, has_a_file: bool, state: str
 ) -> None:
     database, first, _ = orgs
     pack = load(
         tmp_path,
         DEPARTMENT,
-        ("signatures:", f"contents:\n  {kind}: {kind}/\nsignatures:"),
-        files={f"{kind}/notes.md": "Made up.\n"} if has_a_file else None,
+        ("signatures:", f"contents:\n  {kind}: {folder}/\nsignatures:"),
+        files={f"{folder}/notes.md": "Made up.\n"} if has_a_file else None,
     )
     await install(database, first, pack)
     [found] = await listed(database, first)
