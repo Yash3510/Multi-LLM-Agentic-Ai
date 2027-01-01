@@ -17,7 +17,7 @@ superseded_by: null
 
 ## Context
 
-On 2026-12-27 the frontend owner (R3) proposed the server routes the next screens need: "Routes the next screens need" in [the frontend page](../architecture/frontend.md), on branch `wp/WP-UI-09-ingest-on-server` (commit `47325aac`). It goes chat first, in three steps: a chat answered directly by a model, then a live socket, then the whole run with its sign-off. On 2027-01-02 the project lead accepted that this is the next backend work after the pack loader, with this record first.
+On 2026-12-27 the frontend owner (R3) proposed the server routes the next screens need: "Routes the next screens need" in [the frontend page](../architecture/frontend.md), on branch `wp/WP-UI-09-ingest-on-server` (commit `47325aac`). It goes chat first, in four steps: a chat answered directly by a model, then a live socket, then the whole run with its sign-off, then people and groups, skills and the other screens. This record covers the first three and decides no route of the fourth. On 2027-01-02 the project lead accepted that this is the next backend work after the pack loader, with this record first.
 
 At commit `1dac3f62`, which this record starts from, the server has no route for chats or runs, no websocket and no table for either (migrations end at `0012`), its request handlers start no background work, and no endpoint calls a model. The [model gateway](../architecture/models.md#calls) can already stream a chat.
 
@@ -166,7 +166,7 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 ## Changes to the proposed routes and the web client
 
-What the frontend owner would adjust, if this record is accepted. Everything else in the proposal's "Chat and runs, first" stands.
+What the frontend owner would adjust, if this record is accepted. Everything else the proposal says of chats and runs stands, in its parts "Chat and runs, first", "The live socket", "What the server must check" and "To settle".
 
 | Where | Change |
 | --- | --- |
