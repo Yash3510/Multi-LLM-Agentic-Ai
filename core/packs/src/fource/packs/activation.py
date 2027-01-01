@@ -1,5 +1,5 @@
-"""Activating an installed version, in one transaction under the organisation's lock, with its
-ledger entry. A refusal writes nothing."""
+"""Activating an installed version and retiring the active one, each in one transaction under
+the organisation's lock, with its ledger entry. A refusal writes nothing."""
 
 import hashlib
 import uuid
@@ -26,6 +26,7 @@ from fource.packs.checks import (
 from fource.packs.data import load_data
 from fource.packs.errors import (
     PackAltered,
+    PackNeededBy,
     PackNeeds,
     PackNotFound,
     PackNotSigned,
@@ -97,6 +98,26 @@ async def activate_pack(
         "tests": str(passed),
     }
     entry = await append(session, EntryType.PACK_ACTIVATE, actor=user_actor(by), refs=refs)
+    return Changed(row, entry.seq)
+
+
+async def retire_pack(session: AsyncSession, pack_id: str, *, by: uuid.UUID) -> Changed:
+    """Turns off the active version of `pack_id`, for the user `by`, who is read again as for
+    activation. Refused while an active pack depends on it (`PackNeededBy`). A pack with no
+    active version writes nothing. Call it first in its session: it takes the organisation's
+    lock."""
+    await lock_org(session)
+    await _require_activator(session, by)
+    found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
+    versions = list(found)
+    row = next((each for each in versions if each.active), None)
+    if row is None:
+        return Changed(_wanted(pack_id, versions, None), None)
+    # Nothing is compared with the stored files: damage to them never keeps a pack on.
+    await _require_no_dependents(session, pack_id)
+    row.active, row.activated_at, row.activated_by = False, None, None
+    refs = {"pack": pack_id, "pack_version": row.version, "pack_sha256": row.sha256}
+    entry = await append(session, EntryType.PACK_RETIRE, actor=user_actor(by), refs=refs)
     return Changed(row, entry.seq)
 
 
@@ -242,3 +263,20 @@ async def _require_dependencies(session: AsyncSession, pack: StoredPack) -> None
     ]
     if unmet:
         raise PackNeeds(f"Activate {' and '.join(unmet)} first.")
+
+
+async def _require_no_dependents(session: AsyncSession, pack_id: str) -> None:
+    """No active pack names `pack_id` in `depends`, as its manifest column says it, which
+    activation matched against its files."""
+    columns = select(PackVersion.pack_id, PackVersion.manifest).where(PackVersion.active)
+    needing = sorted(
+        other
+        for other, manifest in await session.execute(columns)
+        if any(
+            needed["id"] == pack_id
+            for needed in cast("list[dict[str, str]]", manifest.get("depends", []))
+        )
+    )
+    if needing:
+        needs, them = ("needs", "that") if len(needing) == 1 else ("need", "those")
+        raise PackNeededBy(f"{' and '.join(needing)} {needs} it. Retire {them} first.")

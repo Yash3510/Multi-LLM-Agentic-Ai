@@ -98,3 +98,10 @@ class PackNeeds(FourceError):
 
     code = "pack_needs"
     status = 409
+
+
+class PackNeededBy(FourceError):
+    """A pack that an active pack depends on, so it can't be turned off."""
+
+    code = "pack_needed_by"
+    status = 409
