@@ -1,12 +1,13 @@
 """Activating an installed version: who may, which version, what it checks and what it writes."""
 
 import importlib.util
+import json
 import shutil
 import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import Executable, select, update
 
 from fource.common import new_id
 from fource.db import Database
@@ -15,11 +16,13 @@ from fource.ledger import Entry, read_entries, user_actor
 from fource.packs import (
     Changed,
     LoadedPack,
+    PackAltered,
     PackChecks,
     PackNotFound,
     PackNotSigned,
     PackVersion,
     PackVersionActive,
+    PackVersionFile,
     PackVersionNotFound,
     activate_pack,
     install_pack,
@@ -35,17 +38,20 @@ fakes = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(fakes)
 DEPARTMENT, SECTOR = "example-department", "example-sector"
 AUTHOR_ONLY = ("  approver:", "  # ")
+RULES = "rules/example-rules.yaml"
 
 
-def load(tmp_path: Path, name: str = DEPARTMENT, *changes: tuple[str, str]) -> LoadedPack:
-    """A copy of an example pack, with text changed in its `pack.yaml`."""
+def load(
+    tmp_path: Path, name: str = DEPARTMENT, *changes: tuple[str, str], file: str = "pack.yaml"
+) -> LoadedPack:
+    """A copy of an example pack, with text changed in `file`."""
     root = Path(shutil.copytree(FIXTURES / "packs" / name, tmp_path / str(new_id()) / name))
-    manifest = root / "pack.yaml"
-    text = manifest.read_bytes().decode()
+    changed = root / file
+    text = changed.read_bytes().decode()
     for old, new in changes:
         assert old in text
         text = text.replace(old, new)
-    manifest.write_bytes(text.encode())
+    changed.write_bytes(text.encode())
     return load_pack(root)
 
 
@@ -228,3 +234,79 @@ async def test_another_version_while_one_is_active_is_refused(orgs: Orgs, tmp_pa
     assert (caught.value.code, caught.value.status) == ("pack_version_active", 409)
     assert await active(database, first) == [(DEPARTMENT, "0.3.0")]
     assert len(await entries(database, first)) == 3
+
+
+async def run_sql(database: Database, org_id: uuid.UUID, statement: Executable) -> None:
+    async with database.org_session(org_id) as session:
+        await session.execute(statement)
+
+
+async def refused_as_altered(database: Database, org_id: uuid.UUID, pack_id: str = SECTOR) -> None:
+    """Neither the verifier nor a runner hears of the version, and nothing is written."""
+    verifier, runner = fakes.FakeVerifier(), fakes.FakeRunner("rules")
+    checks = PackChecks(verifier=verifier, runners={"rules": runner})
+    admin = await person(database, org_id, Role.ADMIN)
+    with pytest.raises(PackAltered, match="has changed since it was installed") as caught:
+        await activate(database, org_id, admin, pack_id, checks=checks)
+    assert (caught.value.code, caught.value.status) == ("pack_altered", 409)
+    assert verifier.asked == [] and runner.asked == []
+    assert await active(database, org_id) == []
+    assert [entry.type for entry in await entries(database, org_id)] == ["pack.install"]
+
+
+@pytest.mark.parametrize(
+    ("path", "content"),
+    [
+        ("README.md", b"Changed.\n"),
+        ("pack.yaml", b"id: ["),
+        ("pack.yaml", b"- a list\n"),
+        ("pack.yaml", b"contents: 5\n"),
+        (RULES, b"- a list\n"),
+        (RULES, b"id: ["),
+    ],
+)
+async def test_altered_stored_files_are_refused(
+    orgs: Orgs, tmp_path: Path, path: str, content: bytes
+) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path, SECTOR))
+    statement = update(PackVersionFile).where(PackVersionFile.path == path)
+    await run_sql(database, first, statement.values(content=content))
+    await refused_as_altered(database, first)
+
+
+@pytest.mark.parametrize(
+    "column", ["depends", "approved_by", "else", "pack_id", "version", "risk_tier"]
+)
+async def test_columns_that_differ_from_the_stored_files_are_refused(
+    orgs: Orgs, tmp_path: Path, column: str
+) -> None:
+    database, first, _ = orgs
+    unapproved = ("approved_by: approver@site", "")
+    changes = [unapproved] if column == "approved_by" else []
+    pack = load(tmp_path, SECTOR, *changes, file=RULES)
+    await install(database, first, pack)
+    [rules] = pack.rule_packs
+    manifest = {k: v for k, v in pack.manifest.items() if k != "signatures"}
+    # What the server's role could write into a column while the files stay as signed.
+    values: dict[str, dict[str, object]] = {
+        "depends": {"manifest": {k: v for k, v in manifest.items() if k != "depends"}},
+        "approved_by": {"rule_packs": [{**rules, "approved_by": "someone@site"}]},
+        # `1 == True` to Python, but not in the file.
+        "else": {
+            "rule_packs": json.loads(json.dumps([rules]).replace('"else": true', '"else": 1'))
+        },
+        "pack_id": {"pack_id": "example-other"},
+        "version": {"version": "1.5.0"},
+        "risk_tier": {"risk_tier": 1},
+    }
+    await run_sql(database, first, update(PackVersion).values(values[column]))
+    await refused_as_altered(database, first, "example-other" if column == "pack_id" else SECTOR)
+
+
+async def test_an_added_signature_is_not_an_alteration(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    # The stored pack.yaml keeps the author's block alone; the column gains the approver's.
+    await install(database, first, load(tmp_path, DEPARTMENT, AUTHOR_ONLY), load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    assert (await activate(database, first, admin)).ledger is not None
