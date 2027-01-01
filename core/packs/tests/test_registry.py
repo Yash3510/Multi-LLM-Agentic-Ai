@@ -7,7 +7,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from sqlalchemy import event, select
+from sqlalchemy import event, select, update
 
 from fource.common import new_id
 from fource.db import Database
@@ -287,6 +287,24 @@ async def test_versions_are_newest_first_with_their_entries(orgs: Orgs, tmp_path
             "active": True,
         },
     ]
+
+
+async def test_a_version_column_that_is_no_number_is_still_listed_as_the_oldest(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
+    await install(database, first, load(tmp_path, DEPARTMENT), newer)
+    async with database.org_session(first) as session:
+        statement = update(PackVersion).where(PackVersion.version == "0.4.0")
+        await session.execute(statement.values(version="tampered"))
+    [found] = await listed(database, first)
+    assert (found.version, found.versions_installed) == ("0.3.0", 2)
+    detail = await detailed(database, first, DEPARTMENT)
+    assert [each.version for each in detail.versions] == ["0.3.0", "tampered"]
+    async with database.org_session(first) as session:
+        rows = await installed_versions(session)
+    assert [row.version for row in rows] == ["tampered", "0.3.0"]
 
 
 async def test_a_pack_not_installed_here_is_not_found(orgs: Orgs, tmp_path: Path) -> None:
