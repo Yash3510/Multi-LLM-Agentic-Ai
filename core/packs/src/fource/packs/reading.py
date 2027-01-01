@@ -107,7 +107,7 @@ def _read_folder(
     if not isinstance(manifest, dict):
         raise _refused(_MANIFEST, "is not a mapping")
     found = cast("dict[str, object]", manifest)
-    folders, rules = _contents(found)
+    folders, rules = contents_folders(found)
     files: list[PackFile] = []
     size = 0
     for path, disk, walked in _walk(top, folders, rules, caps):
@@ -131,7 +131,7 @@ def case_twin(names: Iterable[str]) -> str | None:
     return None
 
 
-def _contents(manifest: dict[str, object]) -> tuple[set[str], str | None]:
+def contents_folders(manifest: dict[str, object]) -> tuple[set[str], str | None]:
     """The folders `contents` names, and which of them holds the rules. The schema isn't
     checked yet: a name no folder has lets nothing in."""
     contents = manifest.get("contents", {})
