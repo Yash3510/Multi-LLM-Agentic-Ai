@@ -23,7 +23,7 @@ At commit `1dac3f62`, which this record starts from, the server has no route for
 
 The master plan splits the same ground into work packages: WP-RT-01 (run store, stage contract, durable execution, events; what it depends on, F-07, F-11 and LG-01, is built), WP-RT-02 (the Planner, with the conversation fast path), WP-SO-01 (sign-off) and WP-RT-07 (release and receipt). Its ADR-0013, on durable runs, the stage contract and workflows, is not written.
 
-The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point is for the owner to decide, it says "proposed" and names the [question](#questions-for-the-owner).
+The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point was the owner's to decide, it says so and names the question in [the owner's answers](#the-owners-answers-of-2027-01-02).
 
 ## Decision
 
@@ -65,7 +65,7 @@ The later steps build on the same tables:
 
 **Options.** Keep and show it, as proposed; keep and show it marked as unconfirmed; show it live and take it away on an error; or send the answer only once the call has ended well, with no streaming.
 
-**Decision (proposed, question 3).** Show it live and take it away on an error. When a run ends with `error`, no route gives its `delta`s again, the client drops the text it showed, and the next question's history leaves the run out. The rows stay, served to nobody.
+**Decision (the owner chose it on 2027-01-02, question 3).** Show it live and take it away on an error. When a run ends with `error`, no route gives its `delta`s again, the client drops the text it showed, and the next question's history leaves the run out. The rows stay, served to nobody.
 
 After a person's Stop the text is kept and shown: the gateway records such a stream as `stopped`, with the hash of the text given so far. That holds only if the runner ends the read inside the stream block. A cancellation that leaves the block records nothing ([`gateway.py`](../../core/models/src/fource/models/gateway.py), by reading; a test must show both).
 
@@ -77,7 +77,7 @@ After a person's Stop the text is kept and shown: the gateway records such a str
 
 **Options.** A task in the server process; a job in the worker; or a third process for runs.
 
-**Decision (proposed, question 2).** A task in the server process. The `POST` commits the chat and the run, then starts a task that the server's lifespan owns. The run store is the only source of what was written: a follower reads `GET /api/runs/{id}?after=`.
+**Decision (the owner chose it on 2027-01-02, question 2).** A task in the server process. The `POST` commits the chat and the run, then starts a task that the server's lifespan owns. The run store is the only source of what was written: a follower reads `GET /api/runs/{id}?after=`.
 
 - **Stop:** `cancel` marks the unfinished run as asked to stop, commits, and signals the task when it is in the same process. The runner also reads its run at least once a second, so a cancel served by another process takes effect too.
 - **Before the stream has opened,** the runner abandons the request, and no `model.call` is written. After, it leaves the stream block, so the call is recorded as `stopped`.
@@ -91,7 +91,7 @@ After a person's Stop the text is kept and shown: the gateway records such a str
 
 **Options.** Answer every question, always; answer every question while no tier 3 pack is active, the master plan's one explicit bar; answer every question while no tier 2 or 3 pack is active; answer only small talk, by word lists; or build no chat until the Planner exists.
 
-**Decision (proposed, question 1).** Answer every question while no tier 2 or 3 pack is active. Barring tier 2 as well reads "kept for tier 1" (§7.11) as "tier 1 only": under tier 2 every deliverable needs approval (§4.5), and a direct answer gets none. This is an interim plain chat, labelled as a direct reply by the `direct` event. While an active pack version has risk tier 2 or 3, both `POST`s answer 409 `direct_answers_off` and keep nothing; earlier chats stay readable. WP-RT-02's Planner replaces this rule with the fast path of §7.11.
+**Decision (the owner chose it on 2027-01-02, question 1).** Answer every question while no tier 2 or 3 pack is active. Barring tier 2 as well reads "kept for tier 1" (§7.11) as "tier 1 only": under tier 2 every deliverable needs approval (§4.5), and a direct answer gets none. This is an interim plain chat, labelled as a direct reply by the `direct` event. While an active pack version has risk tier 2 or 3, both `POST`s answer 409 `direct_answers_off` and keep nothing; earlier chats stay readable. WP-RT-02's Planner replaces this rule with the fast path of §7.11.
 
 Any approved account may ask, which [ADR-0048](0048-managing-accounts.md) leaves to the work that builds an endpoint. Starting a run of the agents (the third step) needs Author, as proposed.
 
@@ -143,7 +143,7 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 **Options.** `run.start` and `run.cancel`; or `run.start` and a `run.end` that records every ending with its outcome.
 
-**Decision (proposed, question 4).**
+**Decision (the owner chose it on 2027-01-02, question 4).**
 
 | Type | Actor | Records | Written |
 | --- | --- | --- | --- |
@@ -213,13 +213,15 @@ What the frontend owner would adjust, if this record is accepted. Everything els
 
 The run calls can move to the server with the first step, following by `GET` until the socket exists, before the generated client, with shapes written by hand ([ADR-0046](0046-connect-screens-to-the-server-one-at-a-time.md) point 5).
 
-## Questions for the owner
+## The owner's answers of 2027-01-02
 
-1. **Which questions get a direct answer?** Recommended: every one, while no tier 2 or 3 pack is active, reading the master plan's "kept for tier 1" as "tier 1 only" (point 4). Others: every one, while no tier 3 pack is active, its one explicit bar; every one, always; only small talk; none until the Planner exists.
-2. **Where does a direct answer run?** Recommended: a task in the server process, lost by a restart (points 3 and 6). Others: a job in the worker, which outlives a server restart and needs heartbeats and a way to pass events between processes; or a process of its own.
-3. **What happens to text streamed before an error?** Recommended: taken away (point 2). Others: kept and marked unconfirmed; kept as it is; or no streaming.
-4. **What does the ledger record for a run?** Recommended: `run.start` and `run.cancel` (point 7.3). Other: `run.start` and `run.end` with the outcome, which also records errors.
-5. **May an Admin read another person's chat?** Recommended: no, only the starter (point 7.4). Others: yes, each read written to the ledger; or an Admin and an Auditor, likewise.
+| Question | Answer | Settles |
+| --- | --- | --- |
+| 1. Which questions get a direct answer? | Every one unless a tier 2 or 3 pack is active, then 409 `direct_answers_off`, as recommended | point 4 |
+| 2. Where does a direct answer run? | A task in the API server process, as recommended. A restart loses an answer in progress (`run_lost`) and the person asks again | points 3 and 6 |
+| 3. What happens to text streamed before an error? | It is removed when the run ends in `error`. Only `done`, or a person's Stop, keeps it, as recommended | point 2 |
+| 4. Which ledger types record a run? | `run.start` and `run.cancel`, as recommended and as point 7.3 describes them. `model.call` carries the run's id | point 7.3 |
+| 5. May an Admin read another person's chat? | Yes, Admins too, with each read written to the ledger. The recommendation had been the starter only | point 7.4 |
 
 ## Alternatives considered
 
