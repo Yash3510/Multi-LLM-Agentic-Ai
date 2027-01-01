@@ -192,6 +192,25 @@ The run calls can move to the server with the first step, following by `GET` unt
 4. **What does the ledger record for a run?** Recommended: `run.start` and `run.cancel` (point 7.3). Other: `run.start` and `run.end` with the outcome, which also records errors.
 5. **May an Admin read another person's chat?** Recommended: no, only the starter (point 7.4). Others: yes, each read written to the ledger; or an Admin and an Auditor, likewise.
 
+## Alternatives considered
+
+The options for each point are with it. For the record as a whole:
+
+| Option | Why not |
+| --- | --- |
+| Build WP-RT-01 whole before any chat | The home page's Send does nothing until then, and the gateway can already stream a chat |
+| A messages table beside the runs | A second copy of the same text, which could disagree with the events |
+| The answer as one column on the run, with no events | The socket and agent runs need numbered events (ADR-0035 §3), and a follower would have nothing to resume from |
+| Streaming the answer as the `POST`'s response | Closing the page would lose the run, and the run is to go on by itself |
+
+## Consequences
+
+- **The first step is the first endpoint that calls a model.** The sentences on the [API](../architecture/api.md#errors) and [model gateway](../architecture/models.md#errors) pages saying none does are updated with the code, as are the [ledger](../architecture/ledger.md#entries) page's types.
+- **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL`, the run's id passed to `model.call`, and two entry types.
+- **Questions and answers are kept in the database,** per organisation, with no route yet to delete or archive a chat. The ledger holds hashes only.
+- **Known limits:** a restart loses a direct answer; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
+- **Agent runs** wait for ADR-0013. Moving them to the worker means followers learn of new events across processes, by Redis or by reading the run store.
+
 ## Status
 
 Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first; the decisions above are not accepted yet. To be accepted by R1, with the questions answered, and by the frontend owner (R3) for the changes to the contract.
