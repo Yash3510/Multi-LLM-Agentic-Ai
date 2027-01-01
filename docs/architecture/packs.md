@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions and [installs](#installing) into them. No command or route installs a pack yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions and [installs](#installing) into them. A server's operator installs and lists packs [from the command line](#from-the-command-line); no route reads them yet.
 
 ## Public interface
 
@@ -33,6 +33,7 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `PackVersion`, `PackVersionFile` | The rows of [the tables](#the-tables): an installed version and one of its files |
 | `install_pack(session, pack, by=)` | [Installs](#installing) a `LoadedPack`, as an `Installed` |
 | `Installed` | `version` (the `PackVersion`), `change` (`new`, `signatures` or `none`) and `added` (whose signatures were added) |
+| `installed_versions(session)` | Every installed `PackVersion` of the session's organisation, by pack id and then by version number |
 | `PackVersionConflict`, `PackSignatureConflict` | `pack_version_conflict` and `pack_signature_conflict` (409), [refusals to install](#installing) |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 | `PackInvalid` | `pack_invalid` (422). `problems` holds every one as `<path>: <where>: <problem>` |
@@ -171,9 +172,13 @@ What happens when the version (`pack_id` and `version`) is already installed:
 
 `install_pack` takes the organisation's lock first (`lock_org`), so installs at once take turns and the second finds what the first stored. So call it first in its session.
 
+### From the command line
+
+`fource-server packs install <folder>` reads and checks a folder on the server's machine with `load_pack`, before any database is opened, then installs it in the organisation `FOURCE_ORG` as the system. `fource-server packs list` shows what is installed. What both print is under [running the server](api.md#running-it). There is no install route: sending a pack to the server is the signed bundle's work (WP-PK-03).
+
 ## Not built yet
 
-- WP-PK-02: the install command, the registry, activation and retirement.
+- WP-PK-02: the registry, activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
@@ -182,7 +187,7 @@ As WP-PK-02 is designed: no pack activates on a real server until signatures can
 
 ## Decisions
 
-The reading rules will be recorded in ADR-0019, the pack spec, written during WP-PK-02. The rule pack spec and pack signing (ADR-0012) move to WP-PK-03, as the owner decided on 2026-12-27.
+[ADR-0019](../adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) records the pack spec: reading and checking a pack, namespacing, the hash, versions, installing, and what activation will ask for. The rule pack spec and pack signing (ADR-0012) move to WP-PK-03, as the owner decided on 2026-12-27.
 
 ## Acceptance
 

@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions and installs into them; the install command, the registry and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them and lists them; the registry and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -19,6 +19,7 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `PackVersion`, `PackVersionFile` | The rows of [the tables](../../docs/architecture/packs.md#the-tables): an installed version and one of its files |
 | `install_pack(session, pack, by=)` | [Installs](../../docs/architecture/packs.md#installing) a `LoadedPack` in the session's organisation, with its files and its ledger entry |
 | `Installed` | What `install_pack` gives: `version`, `change` (`new`, `signatures` or `none`) and `added` |
+| `installed_versions(session)` | Every installed `PackVersion` of the organisation, by pack id and then by version number |
 | `PackVersionConflict` | The version is installed with other content (`pack_version_conflict`) |
 | `PackSignatureConflict` | The version is installed with another signature for the same role (`pack_signature_conflict`) |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |
@@ -42,7 +43,7 @@ pack = load_pack(Path("path/to/a-pack"))
 - **Pack manifest** ([`pack.schema.json`](src/fource/packs/schemas/pack.schema.json)): id, title, semantic version, kind (`sector` or `cross`), risk tier, summary, locales, dependencies with version ranges, minimum profile, subjects and roles with per-locale labels, the content folders it ships, signed code, and signatures. Signatures may be absent while authoring; activation will require them.
 - **Rule Pack** ([`rule-pack.schema.json`](src/fource/packs/schemas/rule-pack.schema.json)): the rulebook it cites (clause references and limits, never its text), author, approver, effective date, parameters with units, rules, the verdict for a missing reading (never `PASS`), and tests (at least one). Rule types: `band`, `enum`, `presence` / `absence`, `expression`, `date` and `authority`, each with an exact shape; every outcome names its clause.
 
-Decided in ADR-0019 (to be written with WP-PK-02) and ADR-0012 (to be written with WP-PK-03, the signing work). Open points are listed in [the work log](../../docs/log/README.md).
+Decided in [ADR-0019](../../docs/adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) and ADR-0012 (to be written with WP-PK-03, the signing work). Open points are listed in [the work log](../../docs/log/README.md).
 
 ## Tests
 
