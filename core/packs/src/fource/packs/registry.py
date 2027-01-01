@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.packs.checks import FILE_TESTED_KINDS, kinds_to_test
 from fource.packs.errors import PackNotFound
-from fource.packs.ids import qualified
+from fource.packs.ids import namespaced, qualified
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.versions import Version
 
@@ -116,6 +116,37 @@ class PackDetail(PackSummary):
     sha256: str
     rule_packs: tuple[RulePackSummary, ...]
     versions: tuple[VersionSummary, ...]  # newest first
+
+
+@dataclass(frozen=True)
+class ActivePack:
+    """A pack that is on, for the code that uses packs. It holds no file's bytes: `manifest`
+    and `rule_packs` are the columns, which activation matched against the files."""
+
+    id: str
+    version: str
+    sha256: str
+    manifest: dict[str, object]  # without `signatures`
+    rule_packs: tuple[dict[str, object], ...]  # in path order
+
+    @property
+    def subjects(self) -> tuple[dict[str, object], ...]:
+        """The manifest's subjects, each id namespaced."""
+        return namespaced(self.id, self.manifest, "subjects")
+
+    @property
+    def roles(self) -> tuple[dict[str, object], ...]:
+        """The manifest's roles, each id namespaced."""
+        return namespaced(self.id, self.manifest, "roles")
+
+
+async def active_packs(session: AsyncSession) -> list[ActivePack]:
+    """The active packs of the session's organisation, by id."""
+    columns = select(PackVersion).where(PackVersion.active).order_by(PackVersion.pack_id)
+    return [
+        ActivePack(row.pack_id, row.version, row.sha256, row.manifest, tuple(row.rule_packs))
+        for row in await session.scalars(columns)
+    ]
 
 
 async def installed_versions(session: AsyncSession) -> list[PackVersion]:

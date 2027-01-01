@@ -15,7 +15,7 @@ from fource.ledger import MAX_REF_LENGTH
 from fource.packs.data import DATA_ENDINGS, load_data
 from fource.packs.errors import PackInvalid
 from fource.packs.hashing import pack_sha256
-from fource.packs.ids import qualified
+from fource.packs.ids import namespaced
 from fource.packs.reading import Caps, PackFile, read_folder
 from fource.packs.schemas import schema
 from fource.packs.versions import parse_range
@@ -67,17 +67,12 @@ class LoadedPack:
     @property
     def subjects(self) -> tuple[dict[str, object], ...]:
         """The manifest's subjects, each id namespaced."""
-        return self._namespaced("subjects")
+        return namespaced(cast("str", self.manifest["id"]), self.manifest, "subjects")
 
     @property
     def roles(self) -> tuple[dict[str, object], ...]:
         """The manifest's roles, each id namespaced."""
-        return self._namespaced("roles")
-
-    def _namespaced(self, key: str) -> tuple[dict[str, object], ...]:
-        pack_id = cast("str", self.manifest["id"])
-        declared = cast("list[dict[str, str]]", self.manifest.get(key, []))
-        return tuple({**item, "id": qualified(pack_id, item["id"])} for item in declared)
+        return namespaced(cast("str", self.manifest["id"]), self.manifest, "roles")
 
 
 def manifest_problems(manifest: object) -> list[str]:

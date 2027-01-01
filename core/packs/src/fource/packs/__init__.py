@@ -3,7 +3,8 @@ strict reader of a pack's YAML and JSON and of a pack folder, the pack hash, the
 of a pack against the specs, of its manifest and of its files against one another,
 namespaced ids, versions and their ranges, the tables of installed versions,
 installing into them, the registry's reads of
-installed packs, their activation, with the checks it asks for, and retirement."""
+installed packs and of the active ones, activation, with the checks it asks for, and
+retirement."""
 
 from fource.packs.activation import (
     MAY_ACTIVATE,
@@ -44,8 +45,10 @@ from fource.packs.install import Installed, install_pack
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import Caps, PackFile, read_folder
 from fource.packs.registry import (
+    ActivePack,
     PackDetail,
     PackSummary,
+    active_packs,
     installed_versions,
     list_packs,
     pack_detail,
@@ -58,6 +61,7 @@ __all__ = [
     "MAX_DATA_BYTES",
     "MAY_ACTIVATE",
     "SCHEMAS",
+    "ActivePack",
     "Caps",
     "Changed",
     "Installed",
@@ -91,6 +95,7 @@ __all__ = [
     "Verified",
     "Version",
     "activate_pack",
+    "active_packs",
     "install_pack",
     "installed_versions",
     "list_packs",
