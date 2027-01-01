@@ -56,6 +56,7 @@ class EntryType(StrEnum):
     KNOWLEDGE_DOCUMENT_REMOVE = "knowledge.document.remove"
     PACK_INSTALL = "pack.install"
     PACK_ACTIVATE = "pack.activate"
+    PACK_RETIRE = "pack.retire"
 
 
 @dataclass(frozen=True)
