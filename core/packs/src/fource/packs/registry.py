@@ -9,14 +9,11 @@ from typing import Any, Literal, cast
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fource.packs.checks import FILE_TESTED_KINDS, kinds_to_test
 from fource.packs.errors import PackNotFound
 from fource.packs.ids import qualified
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.versions import Version
-
-# The kinds the master plan names tests for, besides rules. They have no test format yet, so
-# any file of one needs a runner.
-_TESTED_KINDS = ("calculators", "documents", "workflows")
 
 
 @dataclass(frozen=True)
@@ -170,8 +167,8 @@ async def _paths_to_test(
     session: AsyncSession, rows: list[PackVersion]
 ) -> dict[uuid.UUID, list[str]]:
     """The file paths, never their bytes, of the versions whose `contents` names a
-    kind in `_TESTED_KINDS`, by version."""
-    wanted = [row.id for row in rows if set(_TESTED_KINDS) & set(_contents(row))]
+    kind in `FILE_TESTED_KINDS`, by version."""
+    wanted = [row.id for row in rows if set(FILE_TESTED_KINDS) & set(_contents(row))]
     found: dict[uuid.UUID, list[str]] = {}
     if wanted:
         columns = select(PackVersionFile.version_id, PackVersionFile.path)
@@ -187,8 +184,7 @@ def _contents(row: PackVersion) -> dict[str, str]:
 
 
 def _tests(row: PackVersion, paths: list[str]) -> PackTests:
-    folders = tuple(f for kind, f in _contents(row).items() if kind in _TESTED_KINDS)
-    if not row.rule_packs and not any(path.startswith(folders) for path in paths):
+    if not kinds_to_test(_contents(row), bool(row.rule_packs), paths):
         return PackTests(0, "none")
     total = sum(len(cast("list[object]", rules["tests"])) for rules in row.rule_packs)
     return PackTests(total, "passed" if row.active else "not_run")

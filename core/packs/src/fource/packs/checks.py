@@ -15,7 +15,7 @@ from fource.packs.reading import PackFile
 
 # The kinds besides rules that the master plan names tests for. They have no test format yet,
 # so any file of one needs a runner.
-_FILE_TESTED_KINDS = ("calculators", "documents", "workflows")
+FILE_TESTED_KINDS = ("calculators", "documents", "workflows")
 
 
 def kinds_to_test(
@@ -27,7 +27,7 @@ def kinds_to_test(
     needed = ["rules"] if has_rule_packs else []
     return needed + [
         kind
-        for kind in _FILE_TESTED_KINDS
+        for kind in FILE_TESTED_KINDS
         if kind in contents and any(path.startswith(contents[kind]) for path in found)
     ]
 
