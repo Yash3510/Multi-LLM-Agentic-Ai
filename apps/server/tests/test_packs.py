@@ -1,5 +1,7 @@
-"""The registry's routes: every approved account reads the installed packs."""
+"""The pack routes: every approved account reads the installed packs, and an Admin or a Pack
+Approver turns one on or off."""
 
+import importlib.util
 import shutil
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -13,22 +15,39 @@ from fastapi import FastAPI
 from fource.common import Settings
 from fource.db import Database, Org
 from fource.identity import Role, create_user
-from fource.packs import LoadedPack, install_pack, installed_versions, load_pack
+from fource.ledger import read_entries
+from fource.packs import LoadedPack, PackChecks, install_pack, installed_versions, load_pack
 from fource.server.main import create_app
 from fource.server.migrate import downgrade
 
 pytestmark = pytest.mark.anyio
 PASSWORD = "correct horse battery"
 PACKS = "/api/packs"
-FIXTURES = Path(__file__).parents[3] / "core/packs/tests/fixtures/packs"
+TEST_DATA = Path(__file__).parents[3] / "core/packs/tests/fixtures"
+FIXTURES = TEST_DATA / "packs"
+_SPEC = importlib.util.spec_from_file_location("fake_checks", TEST_DATA / "fake_checks.py")
+assert _SPEC is not None and _SPEC.loader is not None
+fakes = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(fakes)
 DEPARTMENT, SECTOR = "example-department", "example-sector"
 
 
 @pytest.fixture
-async def app(settings: Settings) -> AsyncIterator[FastAPI]:
+def runner():
+    return fakes.FakeRunner("rules")
+
+
+@pytest.fixture
+def checks(runner) -> PackChecks:
+    """Stand-ins that pass, so that the routes can turn a pack on."""
+    return PackChecks(verifier=fakes.FakeVerifier(), runners={"rules": runner})
+
+
+@pytest.fixture
+async def app(settings: Settings, checks: PackChecks) -> AsyncIterator[FastAPI]:
     """Zoe, an Admin; Pam, a Pack Approver; Ada, a Viewer; Bo, with no role. The in-process
     transport sends no lifespan events, so the engine is closed here."""
-    app = create_app(settings)
+    app = create_app(settings, packs=checks)
     database: Database = app.state.database
     org_id = await database.org_id(settings.org)
     assert org_id is not None
@@ -230,3 +249,84 @@ async def test_the_contract_declares_the_error_envelope_for_the_pack_routes(
         for status in statuses:
             schema = responses[status]["content"]["application/json"]["schema"]
             assert schema["$ref"] == "#/components/schemas/ErrorOut"
+
+
+async def set_active(
+    client: httpx.AsyncClient, pack_id: str, active: object, version: str | None = None
+) -> httpx.Response:
+    body = {"active": active} | ({} if version is None else {"version": version})
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    return await client.patch(f"{PACKS}/{pack_id}", json=body, headers=headers)
+
+
+async def written(app: FastAPI, settings: Settings) -> list[tuple[int, str]]:
+    """The number and type of every ledger entry about a pack."""
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        return [
+            (entry.seq, entry.type)
+            async for entry in read_entries(session)
+            if entry.type.startswith("pack.")
+        ]
+
+
+async def test_an_admin_activates_and_a_pack_approver_retires(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await install(app, settings, example(DEPARTMENT), example(SECTOR))
+    await sign_in(client, "zoe")
+    first = await set_active(client, DEPARTMENT, True)
+    assert first.status_code == 200
+    # The pack as the registry now reads it, and the number of the entry.
+    assert first.json()["pack"] == (await client.get(PACKS)).json()["packs"][0]
+    assert first.json()["pack"]["active"] is True
+    assert (first.json()["ledger"], "pack.activate") == (await written(app, settings))[-1]
+    again = await set_active(client, DEPARTMENT, True, "0.3.0")
+    assert (again.status_code, again.json()["ledger"]) == (200, None)
+    assert (await set_active(client, SECTOR, True)).json()["pack"]["tests"]["state"] == "passed"
+    await sign_in(client, "pam")
+    retired = (await set_active(client, SECTOR, False)).json()
+    assert retired["pack"]["active"] is False
+    assert (retired["ledger"], "pack.retire") == (await written(app, settings))[-1]
+    assert (await set_active(client, SECTOR, False)).json()["ledger"] is None
+
+
+async def test_only_an_admin_or_a_pack_approver_turns_a_pack_on_or_off(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await install(app, settings, example(DEPARTMENT))
+    await sign_in(client, "ada")
+    for active in (True, False):
+        response = await set_active(client, DEPARTMENT, active)
+        assert refusal(response) == (403, "forbidden")
+        assert response.json()["error"]["role"] == "Admin, Pack Approver"
+    await sign_in(client, "bo")
+    assert refusal(await set_active(client, DEPARTMENT, True)) == (403, "approval_pending")
+    client.cookies.clear()
+    signed_out = await client.patch(f"{PACKS}/{DEPARTMENT}", json={"active": True})
+    assert refusal(signed_out) == (401, "not_authenticated")
+    assert [kind for _, kind in await written(app, settings)] == ["pack.install"]
+
+
+async def test_turning_a_pack_on_needs_the_csrf_header(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await install(app, settings, example(DEPARTMENT))
+    await sign_in(client, "zoe")
+    response = await client.patch(f"{PACKS}/{DEPARTMENT}", json={"active": True})
+    assert refusal(response) == (403, "csrf_failed")
+    assert [kind for _, kind in await written(app, settings)] == ["pack.install"]
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"active": None}, {"active": True, "version": "1.2"}, {"version": "0.3.0"}]
+)
+async def test_a_body_that_says_no_state_or_no_version_is_refused(
+    client: httpx.AsyncClient, body: dict[str, object]
+) -> None:
+    await sign_in(client, "zoe")
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    response = await client.patch(f"{PACKS}/{SECTOR}", json=body, headers=headers)
+    assert refusal(response) == (422, "validation_failed")
