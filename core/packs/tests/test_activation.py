@@ -18,8 +18,12 @@ from fource.packs import (
     LoadedPack,
     PackAltered,
     PackChecks,
+    PackNeeds,
     PackNotFound,
     PackNotSigned,
+    PackRulesNotApproved,
+    PackTestsCannotRun,
+    PackTestsFailed,
     PackVersion,
     PackVersionActive,
     PackVersionFile,
@@ -310,3 +314,125 @@ async def test_an_added_signature_is_not_an_alteration(orgs: Orgs, tmp_path: Pat
     await install(database, first, load(tmp_path, DEPARTMENT, AUTHOR_ONLY), load(tmp_path))
     admin = await person(database, first, Role.ADMIN)
     assert (await activate(database, first, admin)).ledger is not None
+
+
+def checking(*kinds: str) -> PackChecks:
+    """A verifier that accepts, and a runner that passes for each of `kinds`."""
+    runners = {kind: fakes.FakeRunner(kind) for kind in kinds}
+    return PackChecks(verifier=fakes.FakeVerifier(), runners=runners)
+
+
+async def test_two_packs_with_clashing_ids_activate_side_by_side(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    department, sector = load(tmp_path), load(tmp_path, SECTOR)
+    # Both declare a `record` and a `preparer`.
+    assert [subject["id"] for subject in department.subjects] == [f"{DEPARTMENT}/record"]
+    assert [subject["id"] for subject in sector.subjects] == [f"{SECTOR}/record"]
+    await install(database, first, department, sector)
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    await activate(database, first, admin, SECTOR, checks=checking("rules"))
+    assert await active(database, first) == [(DEPARTMENT, "0.3.0"), (SECTOR, "0.3.0")]
+    written = [e for e in await entries(database, first) if e.type == "pack.activate"]
+    assert [(e.refs["pack"], e.refs["tests"]) for e in written] == [
+        (DEPARTMENT, "0"),
+        (SECTOR, "2"),
+    ]
+
+
+async def refused(database: Database, org_id: uuid.UUID) -> None:
+    """Nothing was turned on and nothing written beyond the installs."""
+    assert await active(database, org_id) == []
+    assert {entry.type for entry in await entries(database, org_id)} == {"pack.install"}
+
+
+async def test_a_rule_pack_without_an_approver_is_refused(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    unapproved = ("approved_by: approver@site", "")
+    await install(database, first, load(tmp_path, SECTOR, unapproved, file=RULES))
+    admin = await person(database, first, Role.ADMIN)
+    verifier, runner = fakes.FakeVerifier(), fakes.FakeRunner("rules")
+    checks = PackChecks(verifier=verifier, runners={"rules": runner})
+    with pytest.raises(PackRulesNotApproved, match="Rule pack example-rules has no approver") as e:
+        await activate(database, first, admin, SECTOR, checks=checks)
+    assert (e.value.code, e.value.status) == ("pack_rules_not_approved", 409)
+    assert verifier.asked == [] and runner.asked == []
+    await refused(database, first)
+
+
+async def test_rule_tests_with_no_runner_block_activation(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path, SECTOR))
+    admin = await person(database, first, Role.ADMIN)
+    with pytest.raises(PackTestsCannotRun, match="rule engine is built .WP-RL-01.") as caught:
+        await activate(database, first, admin, SECTOR)
+    assert (caught.value.code, caught.value.status) == ("pack_tests_cannot_run", 409)
+    await refused(database, first)
+
+
+@pytest.mark.parametrize(
+    ("kind", "package"),
+    [("calculators", "WP-CA-01"), ("documents", "WP-RD-01"), ("workflows", "WP-RT-03")],
+)
+async def test_another_tested_kind_needs_its_runner(
+    orgs: Orgs, tmp_path: Path, kind: str, package: str
+) -> None:
+    database, first, _ = orgs
+    contents = ("signatures:", f"contents:\n  {kind}: {kind}/\nsignatures:")
+    source = Path(shutil.copytree(FIXTURES / "packs" / DEPARTMENT, tmp_path / DEPARTMENT))
+    (source / kind).mkdir()
+    (source / kind / "notes.md").write_bytes(b"Made up.\n")
+    manifest = source / "pack.yaml"
+    manifest.write_bytes(manifest.read_bytes().replace(*(each.encode() for each in contents)))
+    await install(database, first, load_pack(source))
+    admin = await person(database, first, Role.ADMIN)
+    with pytest.raises(PackTestsCannotRun, match=package):
+        await activate(database, first, admin)
+    await refused(database, first)
+    assert (await activate(database, first, admin, checks=checking(kind))).ledger is not None
+    assert (await entries(database, first))[-1].refs["tests"] == "1"
+
+
+async def test_a_runner_that_gives_no_result_blocks_activation(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path, SECTOR))
+    admin = await person(database, first, Role.ADMIN)
+    runners = {"rules": fakes.FakeRunner("rules", silent=True)}
+    checks = PackChecks(verifier=fakes.FakeVerifier(), runners=runners)
+    with pytest.raises(PackTestsCannotRun, match="rule tests gave no result"):
+        await activate(database, first, admin, SECTOR, checks=checks)
+    await refused(database, first)
+
+
+async def test_a_failing_test_is_refused(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path, SECTOR))
+    admin = await person(database, first, Role.ADMIN)
+    runners = {"rules": fakes.FakeRunner("rules", failing=(2,))}
+    checks = PackChecks(verifier=fakes.FakeVerifier(), runners=runners)
+    failure = "This pack fails 1 of its 2 tests: example-rules test 2."
+    with pytest.raises(PackTestsFailed, match=failure) as caught:
+        await activate(database, first, admin, SECTOR, checks=checks)
+    assert (caught.value.code, caught.value.status) == ("pack_tests_failed", 409)
+    await refused(database, first)
+
+
+async def test_a_dependency_must_be_active_and_in_range(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 1.2.0"))
+    await install(database, first, newer, load(tmp_path, SECTOR))
+    admin = await person(database, first, Role.ADMIN)
+    # Active in another organisation, which counts for nothing here.
+    await install(database, second, load(tmp_path))
+    await activate(database, second, await person(database, second, Role.ADMIN))
+    needs = "Activate example-department >=0.2 <1.0 first."
+    with pytest.raises(PackNeeds, match=needs) as caught:
+        await activate(database, first, admin, SECTOR, checks=checking("rules"))
+    assert (caught.value.code, caught.value.status) == ("pack_needs", 409)
+    await refused(database, first)
+    await activate(database, first, admin)  # 1.2.0, outside the range
+    with pytest.raises(PackNeeds, match=needs):
+        await activate(database, first, admin, SECTOR, checks=checking("rules"))
+    assert await active(database, first) == [(DEPARTMENT, "1.2.0")]
