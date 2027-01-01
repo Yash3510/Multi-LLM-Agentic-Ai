@@ -533,6 +533,20 @@ async def test_retiring_an_inactive_pack_writes_nothing(orgs: Orgs, tmp_path: Pa
     assert len(await entries(database, first)) == 2
 
 
+async def test_retiring_an_inactive_pack_reads_no_version_number(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, _ = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
+    await install(database, first, newer, load(tmp_path))
+    statement = update(PackVersion).where(PackVersion.version == "0.4.0")
+    await run_sql(database, first, statement.values(version="tampered"))
+    changed = await retire(database, first, await person(database, first, Role.ADMIN))
+    # Nothing is turned off, so no column can refuse it: the answer is the one installed last.
+    assert (changed.ledger, changed.version.version) == (None, "0.3.0")
+    assert len(await entries(database, first)) == 2
+
+
 async def test_a_retired_pack_activates_again_and_its_tests_run_again(
     orgs: Orgs, tmp_path: Path
 ) -> None:
