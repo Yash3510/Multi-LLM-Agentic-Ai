@@ -142,20 +142,32 @@ def _wanted(pack_id: str, versions: Sequence[PackVersion], version: str | None) 
     if not versions:
         raise PackNotFound("That pack is not installed.")
     if version is None:
-        return max(versions, key=lambda row: Version.parse(row.version))
+        return max(versions, key=lambda row: _number(row.pack_id, row.version))
     for row in versions:
         if row.version == version:
             return row
     raise PackVersionNotFound(f"{pack_id} {version} is not installed.")
 
 
+def _altered(pack_id: str, version: str, so: str = "it can't be activated") -> PackAltered:
+    return PackAltered(
+        f"The stored copy of {pack_id} {version} has changed since it was installed, so {so}."
+    )
+
+
+def _number(pack_id: str, version: str, so: str = "it can't be activated") -> Version:
+    """A row's `version` column as a version. The server may update the column, so one that
+    is no version was changed after installing: `PackAltered`."""
+    try:
+        return Version.parse(version)
+    except ValueError:
+        raise _altered(pack_id, version, so) from None
+
+
 async def _unaltered(session: AsyncSession, row: PackVersion) -> StoredPack:
     """The version's stored files, once they still hash to its hash and every column taken
     from them still says what they say. `PackAltered` otherwise."""
-    altered = PackAltered(
-        f"The stored copy of {row.pack_id} {row.version} has changed since it was installed, "
-        "so it can't be activated."
-    )
+    altered = _altered(row.pack_id, row.version)
     try:
         stored = await read_stored(session, row)
     except PackUnreadable:
@@ -218,12 +230,15 @@ async def _require_dependencies(session: AsyncSession, pack: StoredPack) -> None
     since each pack of it waits for another."""
     columns = select(PackVersion.pack_id, PackVersion.version).where(PackVersion.active)
     found = await session.execute(columns)
-    active = {pack_id: Version.parse(version) for pack_id, version in found}
+    active = {pack_id: version for pack_id, version in found}
+    held = "a pack that needs it can't be activated"
     unmet = [
         f"{needed['id']} {needed['version']}"
         for needed in cast("list[dict[str, str]]", pack.manifest.get("depends", []))
         if needed["id"] not in active
-        or not parse_range(needed["version"]).accepts(active[needed["id"]])
+        or not parse_range(needed["version"]).accepts(
+            _number(needed["id"], active[needed["id"]], held)
+        )
     ]
     if unmet:
         raise PackNeeds(f"Activate {' and '.join(unmet)} first.")
