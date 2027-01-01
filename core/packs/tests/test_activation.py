@@ -10,14 +10,17 @@ from sqlalchemy import select
 
 from fource.common import new_id
 from fource.db import Database
-from fource.identity import Role, User
+from fource.identity import Forbidden, Role, User
 from fource.ledger import Entry, read_entries, user_actor
 from fource.packs import (
     Changed,
     LoadedPack,
     PackChecks,
+    PackNotFound,
     PackNotSigned,
     PackVersion,
+    PackVersionActive,
+    PackVersionNotFound,
     activate_pack,
     install_pack,
     load_pack,
@@ -149,3 +152,79 @@ async def test_the_verifier_is_awaited_with_the_activation_session(
     )
     assert "signatures" not in stored.manifest and stored.manifest["title"] == "Example Department"
     assert [file.path for file in stored.files] == ["README.md", "pack.yaml"]
+
+
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.PACK_APPROVER])
+async def test_an_admin_or_a_pack_approver_activates(
+    orgs: Orgs, tmp_path: Path, role: Role
+) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path))
+    assert (await activate(database, first, await person(database, first, role))).ledger == 2
+
+
+async def test_the_actor_is_read_again_and_must_hold_the_role(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    await install(database, first, load(tmp_path))
+    demoted = await person(database, first, Role.ADMIN)
+    gone = await person(database, first, Role.ADMIN)
+    async with database.org_session(first) as session:
+        users = {user.id: user for user in await session.scalars(select(User))}
+        users[demoted].roles = [Role.VIEWER]
+        users[gone].is_active = False
+    viewer = await person(database, first, Role.VIEWER)
+    elsewhere = await person(database, second, Role.ADMIN)
+    verifier = fakes.FakeVerifier()
+    for who in (viewer, demoted, gone, elsewhere):
+        with pytest.raises(Forbidden, match="Admin or Pack Approver role") as caught:
+            await activate(database, first, who, checks=PackChecks(verifier=verifier))
+        assert caught.value.role == "Admin, Pack Approver"
+    assert verifier.asked == [] and await active(database, first) == []
+
+
+async def test_a_pack_or_version_not_installed_is_not_found(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    with pytest.raises(PackNotFound, match="That pack is not installed"):
+        await activate(database, first, admin, SECTOR)
+    with pytest.raises(PackNotFound):
+        await activate(database, second, await person(database, second, Role.ADMIN))
+    with pytest.raises(PackVersionNotFound, match="0.4.0 is not installed") as caught:
+        await activate(database, first, admin, version="0.4.0")
+    assert (caught.value.code, caught.value.status) == ("pack_version_not_found", 404)
+
+
+async def test_the_newest_version_is_activated_by_default(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.10.0"))
+    older = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.9.0"))
+    await install(database, first, newer, older)
+    await activate(database, first, await person(database, first, Role.ADMIN))
+    assert await active(database, first) == [(DEPARTMENT, "0.10.0")]
+
+
+async def test_activating_the_active_version_writes_nothing(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    # Even with nothing to check signatures: there is nothing to turn on.
+    again = await activate(database, first, admin, checks=PackChecks())
+    assert (again.ledger, again.version.version) == (None, "0.3.0")
+    assert len(await entries(database, first)) == 2
+
+
+async def test_another_version_while_one_is_active_is_refused(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
+    await install(database, first, load(tmp_path))
+    admin = await person(database, first, Role.ADMIN)
+    await activate(database, first, admin)
+    await install(database, first, newer)
+    refusal = "0.3.0 is active. Retire it first, then activate 0.4.0."
+    with pytest.raises(PackVersionActive, match=refusal) as caught:
+        await activate(database, first, admin)
+    assert (caught.value.code, caught.value.status) == ("pack_version_active", 409)
+    assert await active(database, first) == [(DEPARTMENT, "0.3.0")]
+    assert len(await entries(database, first)) == 3
