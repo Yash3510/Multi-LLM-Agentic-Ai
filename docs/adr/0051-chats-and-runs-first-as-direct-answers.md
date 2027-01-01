@@ -147,10 +147,12 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 | Type | Actor | Records | Written |
 | --- | --- | --- | --- |
-| `run.start` | `user:<asker>` | `run`; refs `chat`, `model`; `inputs_sha256` of the question | in the transaction that creates the run |
+| `run.start` | `user:<asker>` | `run`; refs `chat`, `model`; `inputs_sha256`, a keyed hash of the question | in the transaction that creates the run |
 | `run.cancel` | `user:<id>` | `run`; ref `chat` | when a stop is first accepted on an unfinished run |
 
 `run.cancel` records the request, not how the run then ended. A run that ends in error writes no entry of its own. No question or answer text is in any entry. The sign-off and release types come with the work packages that build them.
+
+The question's hash is keyed, as an unknown email's is ([ADR-0039](0039-every-action-writes-a-ledger-entry.md) point 5): HMAC-SHA256 of the trimmed question, under a key derived from `FOURCE_SECRET_KEY` with a label of its own. A plain hash would let anyone holding the ledger confirm a guessed question. `model.call`'s plain hash of the request already allows that for an answered first question, but not in practice for a follow-up, whose request holds the earlier turns, and not for a failed run, which writes no `model.call`.
 
 #### 7.4 Only the starter reads a chat, for now
 
