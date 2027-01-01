@@ -181,7 +181,7 @@ As with `pack.install`'s key refs, a ref with nothing to name is empty. No title
 | `POST /api/chats/{id}/runs` and `POST /api/runs/{id}/cancel` | 404: asking and stopping stay the starter's | none |
 
 - A starter's own reads are never recorded, an Admin's of their own chats included, also with `?user=` and their own id.
-- A request that is refused, or finds nothing, records nothing.
+- A request answered with an error (a refusal, or a chat or person that isn't found) records nothing. Another person's list is recorded even when it is empty.
 - The entry is committed before anything is sent. If it can't be written, nothing is shown.
 - Both answers carry `ledger`: the entry's number, or null for one's own, as the role change's answer does. A chat also names its `owner` (`id`, `name`), as a collection does.
 
