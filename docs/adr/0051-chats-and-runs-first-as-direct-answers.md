@@ -89,9 +89,9 @@ After a person's Stop the text is kept and shown: the gateway records such a str
 
 **Context.** The proposal has every approved account ask anything and be answered by the model alone. The master plan keeps the conversation fast path for tier 1 (§7.11, from the fork's ADR-0008) and bars it for questions about a subject in tier 3 (§4.5); tier 2 needs approval for every deliverable; and its Chat persona sends work requests back into the run. The fork's ADR-0008, which is not in this repository, answered directly only short messages that are social or about the assistant. 4CE has no Planner to tell those from work (WP-RT-02). No pack can be activated yet ([state](../state.md)).
 
-**Options.** Answer every question, always; answer every question while no tier 2 or 3 pack is active; answer only small talk, by word lists; or build no chat until the Planner exists.
+**Options.** Answer every question, always; answer every question while no tier 3 pack is active, the master plan's one explicit bar; answer every question while no tier 2 or 3 pack is active; answer only small talk, by word lists; or build no chat until the Planner exists.
 
-**Decision (proposed, question 1).** Answer every question while no tier 2 or 3 pack is active. This is an interim plain chat, labelled as a direct reply by the `direct` event. While an active pack version has risk tier 2 or 3, both `POST`s answer 409 `direct_answers_off` and keep nothing; earlier chats stay readable. WP-RT-02's Planner replaces this rule with the fast path of §7.11.
+**Decision (proposed, question 1).** Answer every question while no tier 2 or 3 pack is active. Barring tier 2 as well reads "kept for tier 1" (§7.11) as "tier 1 only": under tier 2 every deliverable needs approval (§4.5), and a direct answer gets none. This is an interim plain chat, labelled as a direct reply by the `direct` event. While an active pack version has risk tier 2 or 3, both `POST`s answer 409 `direct_answers_off` and keep nothing; earlier chats stay readable. WP-RT-02's Planner replaces this rule with the fast path of §7.11.
 
 Any approved account may ask, which [ADR-0048](0048-managing-accounts.md) leaves to the work that builds an endpoint. Starting a run of the agents (the third step) needs Author, as proposed.
 
@@ -186,7 +186,7 @@ The run calls can move to the server with the first step, following by `GET` unt
 
 ## Questions for the owner
 
-1. **Which questions get a direct answer?** Recommended: every one, while no tier 2 or 3 pack is active (point 4). Others: every one, always; only small talk; none until the Planner exists.
+1. **Which questions get a direct answer?** Recommended: every one, while no tier 2 or 3 pack is active, reading the master plan's "kept for tier 1" as "tier 1 only" (point 4). Others: every one, while no tier 3 pack is active, its one explicit bar; every one, always; only small talk; none until the Planner exists.
 2. **Where does a direct answer run?** Recommended: a task in the server process, lost by a restart (points 3 and 6). Others: a job in the worker, which outlives a server restart and needs heartbeats and a way to pass events between processes; or a process of its own.
 3. **What happens to text streamed before an error?** Recommended: taken away (point 2). Others: kept and marked unconfirmed; kept as it is; or no streaming.
 4. **What does the ledger record for a run?** Recommended: `run.start` and `run.cancel` (point 7.3). Other: `run.start` and `run.end` with the outcome, which also records errors.
