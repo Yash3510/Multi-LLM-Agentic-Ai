@@ -13,14 +13,14 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import update
 
-from fource.common import Settings
+from fource.common import Settings, new_id
 from fource.db import Database, Org
 from fource.identity import Role, create_user
 from fource.ledger import read_entries
 from fource.packs import (
     LoadedPack,
     PackChecks,
-    PackVersionFile,
+    PackVersion,
     install_pack,
     installed_versions,
     load_pack,
@@ -310,6 +310,10 @@ async def test_only_an_admin_or_a_pack_approver_turns_a_pack_on_or_off(
         response = await set_active(client, DEPARTMENT, active)
         assert refusal(response) == (403, "forbidden")
         assert response.json()["error"]["role"] == "Admin, Pack Approver"
+    # Refused by the route's guard, before the body is looked at.
+    headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
+    unread = await client.patch(f"{PACKS}/{DEPARTMENT}", json={}, headers=headers)
+    assert refusal(unread) == (403, "forbidden")
     await sign_in(client, "bo")
     assert refusal(await set_active(client, DEPARTMENT, True)) == (403, "approval_pending")
     client.cookies.clear()
@@ -342,7 +346,7 @@ async def test_a_body_that_says_no_state_or_no_version_is_refused(
 
 def changed_copy(tmp_path: Path, name: str, file: str, old: str, new: str) -> LoadedPack:
     """A copy of an example pack, with text changed in one of its files."""
-    copy = Path(shutil.copytree(FIXTURES / name, tmp_path / new / name))
+    copy = Path(shutil.copytree(FIXTURES / name, tmp_path / str(new_id()) / name))
     changed = copy / file
     text = changed.read_bytes().decode()
     assert old in text
@@ -447,8 +451,8 @@ async def test_a_pack_changed_since_it_was_installed_stays_off(
     org_id = await database.org_id(settings.org)
     assert org_id is not None
     async with database.org_session(org_id) as session:
-        statement = update(PackVersionFile).where(PackVersionFile.path == "README.md")
-        await session.execute(statement.values(content=b"Changed.\n"))
+        # A column the server may update, so that it no longer says what the files do.
+        await session.execute(update(PackVersion).values(risk_tier=3))
     await sign_in(client, "zoe")
     assert await refused(client, DEPARTMENT, True) == (
         409,
