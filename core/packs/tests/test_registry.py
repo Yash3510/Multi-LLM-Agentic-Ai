@@ -7,22 +7,27 @@ from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from fource.common import new_id
 from fource.db import Database
 from fource.packs import (
     LoadedPack,
+    PackDetail,
+    PackNotFound,
     PackSummary,
     PackVersion,
     install_pack,
+    installed_versions,
     list_packs,
     load_pack,
+    pack_detail,
 )
 
 pytestmark = pytest.mark.anyio
 Orgs = tuple[Database, uuid.UUID, uuid.UUID]
-PACKS = Path(__file__).parent / "fixtures" / "packs"
+FIXTURES = Path(__file__).parent / "fixtures"
+PACKS = FIXTURES / "packs"
 DEPARTMENT, SECTOR = "example-department", "example-sector"
 OLDER = ("version: 0.3.0", "version: 0.9.0")
 NEWER = ("version: 0.3.0", "version: 0.10.0")
@@ -67,6 +72,11 @@ async def activate(database: Database, org_id: uuid.UUID, pack_id: str, version:
 async def listed(database: Database, org_id: uuid.UUID) -> list[PackSummary]:
     async with database.org_session(org_id) as session:
         return await list_packs(session)
+
+
+async def detailed(database: Database, org_id: uuid.UUID, pack_id: str) -> PackDetail:
+    async with database.org_session(org_id) as session:
+        return await pack_detail(session, pack_id)
 
 
 async def test_one_summary_per_pack_by_id_with_the_newest_version(
@@ -197,3 +207,111 @@ async def test_another_organisation_lists_nothing(orgs: Orgs, tmp_path: Path) ->
     database, first, second = orgs
     await install(database, first, load(tmp_path, DEPARTMENT))
     assert await listed(database, second) == []
+
+
+async def test_detail_adds_what_the_list_leaves_out(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    # Every rule type there is. JSON reads as YAML too, so it can stand in the YAML file.
+    rules = (FIXTURES / "rule-pack.json").read_bytes().decode()
+    pack = load(
+        tmp_path,
+        SECTOR,
+        ("locales: [en-IN]", "locales: [en-IN]\nmin_profile: workstation-24gb"),
+        files={"rules/example-rules.yaml": rules},
+    )
+    await install(database, first, pack)
+    found = await detailed(database, first, SECTOR)
+    [summary] = await listed(database, first)
+    full = asdict(found)
+    assert {key: full[key] for key in asdict(summary)} == asdict(summary)
+    assert (found.locales, found.min_profile, found.sha256) == (
+        ("en-IN",),
+        "workstation-24gb",
+        pack.sha256,
+    )
+    [rule_pack] = full["rule_packs"]
+    listed_rules = rule_pack.pop("rules")
+    assert rule_pack == {
+        "id": f"{SECTOR}/example-rules",
+        "title": "Example rule pack",
+        "effective_from": "2026-10-01",
+        "approved": True,
+        "missing_reading": "NO DATA",
+        "tests": 2,
+    }
+    assert [(r["id"], r["type"], r["parameter"], r["clauses"]) for r in listed_rules] == [
+        ("R1", "band", "length", ("1.1", "1.2", "1.3")),
+        ("R2", "expression", "length", ("2.1",)),
+        ("R3", "enum", "grade", ("3.1", "3.2", "3.3")),
+        ("R4", "presence", "signature", ("4.1",)),
+        ("R5", "date", "valid_until", ("5.1",)),
+        ("R6", "authority", "amount", ("6.1", "6.2", "6.3")),
+    ]
+
+
+async def test_a_rule_pack_nobody_approved_says_so(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    rules = (PACKS / SECTOR / "rules" / "example-rules.yaml").read_bytes().decode()
+    unapproved = {"rules/example-rules.yaml": rules.replace("approved_by: approver@site", "")}
+    await install(database, first, load(tmp_path, SECTOR, files=unapproved))
+    found = await detailed(database, first, SECTOR)
+    assert [rule_pack.approved for rule_pack in found.rule_packs] == [False]
+    assert found.min_profile is None
+
+
+async def test_versions_are_newest_first_with_their_entries(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    older, newer = load(tmp_path, DEPARTMENT, OLDER), load(tmp_path, DEPARTMENT, NEWER)
+    await install(database, first, older, newer)
+    await activate(database, first, DEPARTMENT, "0.9.0")
+    async with database.org_session(first) as session:
+        old_row, new_row = await installed_versions(session)
+    found = await detailed(database, first, DEPARTMENT)
+    assert (found.version, found.sha256) == ("0.9.0", older.sha256)
+    assert old_row.install_seq is not None and new_row.install_seq is not None
+    assert [asdict(version) for version in found.versions] == [
+        {
+            "version": "0.10.0",
+            "sha256": newer.sha256,
+            "installed_at": new_row.created_at,
+            "ledger": new_row.install_seq,
+            "active": False,
+        },
+        {
+            "version": "0.9.0",
+            "sha256": older.sha256,
+            "installed_at": old_row.created_at,
+            "ledger": old_row.install_seq,
+            "active": True,
+        },
+    ]
+
+
+async def test_a_pack_not_installed_here_is_not_found(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, second = orgs
+    await install(database, first, load(tmp_path, DEPARTMENT))
+    for org_id, pack_id in ((second, DEPARTMENT), (first, SECTOR)):
+        with pytest.raises(PackNotFound, match="That pack is not installed") as caught:
+            await detailed(database, org_id, pack_id)
+        assert (caught.value.code, caught.value.status) == ("pack_not_found", 404)
+
+
+async def test_the_reads_load_no_file_bytes(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    pack = load(
+        tmp_path,
+        DEPARTMENT,
+        ("signatures:", "contents:\n  calculators: calculators/\nsignatures:"),
+        files={"calculators/notes.md": "Made up.\n"},
+    )
+    await install(database, first, pack)
+    statements: list[str] = []
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(database.engine.sync_engine, "before_cursor_execute", seen)
+    await listed(database, first)
+    await detailed(database, first, DEPARTMENT)
+    assert any("pack_files.path" in statement for statement in statements)
+    assert not any("pack_files.content" in statement for statement in statements)
