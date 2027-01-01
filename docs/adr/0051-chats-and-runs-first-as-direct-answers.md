@@ -23,7 +23,7 @@ At commit `1dac3f62`, which this record starts from, the server has no route for
 
 The master plan splits the same ground into work packages: WP-RT-01 (run store, stage contract, durable execution, events; what it depends on, F-07, F-11 and LG-01, is built), WP-RT-02 (the Planner, with the conversation fast path), WP-SO-01 (sign-off) and WP-RT-07 (release and receipt). Its ADR-0013, on durable runs, the stage contract and workflows, is not written.
 
-The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point was the owner's to decide, it says so and names the question in [the owner's answers](#the-owners-answers-of-2027-01-02). Where a choice is still the owner's, the point says it is proposed and names the question in [still for the owner](#still-for-the-owner).
+The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point was the owner's to decide, it says so and names the question in [the owner's answers](#the-owners-answers-of-2027-01-02).
 
 ## Decision
 
@@ -160,7 +160,7 @@ The question's hash is keyed, as an unknown email's is ([ADR-0039](0039-every-ac
 
 **Decision (the owner chose it on 2027-01-02, question 5).** The starter and any Admin of the same organisation may read a chat, and the ledger records each time an Admin is shown another person's. A direct answer has nothing to review, so a Reviewer's and an Auditor's access comes with WP-SO-01.
 
-That answer doesn't cover three things below, which are proposed, for the owner's approval: the entry's name and refs (question 6), which requests write it (question 7) and titles in another person's list (question 8), all [still for the owner](#still-for-the-owner).
+The owner also chose, on 2027-01-02, the three things that answer left open: the entry's name and refs (question 6), which requests write it (question 7) and titles in another person's list (question 8), all as recommended.
 
 **The entry.** It is the third new type (point 7.3 has the other two):
 
@@ -228,14 +228,9 @@ The run calls can move to the server with the first step, following by `GET` unt
 | 3. What happens to text streamed before an error? | It is removed when the run ends in `error`. Only `done`, or a person's Stop, keeps it, as recommended | point 2 |
 | 4. Which ledger types record a run? | `run.start` and `run.cancel`, as recommended and as point 7.3 describes them. `model.call` carries the run's id | point 7.3 |
 | 5. May an Admin read another person's chat? | Yes, Admins too, with each read written to the ledger. The recommendation had been the starter only | point 7.4 |
-
-## Still for the owner
-
-All three come from point 7.4 and are to be approved with the record.
-
-6. **The read entry's name and refs.** Recommended: `chat.read`, with `chat` and `owner`, and `chat` empty for a list. Others: the same with the name `chat.open`; or a second type, `chat.list`, with `owner` alone, so that no ref is ever empty.
-7. **What counts as one read?** Recommended: each response of the chat route or the list route, with the run routes and the socket kept for the starter. Others: every route, one entry for an Admin and a chat in a stretch of time such as 15 minutes, so that an Admin can follow an answer live; or an entry for every request, polls included.
-8. **Does another person's list of chats show titles?** Recommended: yes, and showing the list is recorded. Others: no titles and no entry for the list, so only opening a chat is recorded; or no list of another's chats yet, so an Admin needs the chat's id.
+| 6. The read entry's name and refs | `chat.read`, with the refs `chat` and `owner`, `chat` empty for a list, as recommended | point 7.4 |
+| 7. What counts as one read? | Each response of the chat route or the list route; the run routes and the socket stay the starter's, as recommended | point 7.4 |
+| 8. Does another person's list of chats show titles? | Yes, and showing the list is recorded, as recommended | point 7.4 |
 
 ## Alternatives considered
 
@@ -259,6 +254,9 @@ For who reads a chat, and what records it (point 7.4):
 | One entry for an Admin, a chat and a stretch of time, whatever the route | An Admin could follow an answer live, but the server would keep when it last recorded each pair, and one entry would stand for several openings |
 | Another's list without titles, and no entry for it | An Admin would pick a chat by its time and outcome alone |
 | Another's list with titles, and no entry for it | A title is the first line of a question, so it is content |
+| `chat.open` as the name, with the same refs | The owner chose `chat.read` on 2027-01-02 |
+| A second type, `chat.list`, with `owner` alone, so that no ref is ever empty | The owner chose one type; an empty ref is how `pack.install` writes a key that isn't there ([ADR-0019](0019-pack-spec-namespacing-and-versioning.md)) |
+| No list of another person's chats yet, so an Admin needs the chat's id | The owner chose the list with titles, each showing of it recorded |
 
 ## Consequences
 
@@ -272,4 +270,4 @@ For who reads a chat, and what records it (point 7.4):
 
 ## Status
 
-Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first, and answered its five questions the same day; the record as a whole is not accepted yet. It still needs the project lead's (R1) acceptance of all of it, the name and refs of `chat.read` included ([still for the owner](#still-for-the-owner)), and the frontend owner's (R3) acceptance of the changes to the contract.
+Proposed on 2027-01-02. The same day the project lead (R1) accepted that this work comes next, with this record first, answered its eight questions, the name and refs of `chat.read` included, and accepted the record as a whole. It stays proposed until the frontend owner (R3) accepts the changes to the contract, and is marked accepted then.
