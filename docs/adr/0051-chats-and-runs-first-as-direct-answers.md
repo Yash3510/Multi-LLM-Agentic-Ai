@@ -85,6 +85,40 @@ After a person's Stop the text is kept and shown: the gateway records such a str
 
 **Changes:** none to ADR-0040 or live state: a direct answer is not a job. Agent runs are durable stages in the worker, which ADR-0013 is to settle.
 
+### 4. Direct answers only while no tier 2 or 3 pack is active
+
+**Context.** The proposal has every approved account ask anything and be answered by the model alone. The master plan keeps the conversation fast path for tier 1 (§7.11, from the fork's ADR-0008) and bars it for questions about a subject in tier 3 (§4.5); tier 2 needs approval for every deliverable; and its Chat persona sends work requests back into the run. The fork's ADR-0008, which is not in this repository, answered directly only short messages that are social or about the assistant. 4CE has no Planner to tell those from work (WP-RT-02). No pack can be activated yet ([state](../state.md)).
+
+**Options.** Answer every question, always; answer every question while no tier 2 or 3 pack is active; answer only small talk, by word lists; or build no chat until the Planner exists.
+
+**Decision (proposed, question 1).** Answer every question while no tier 2 or 3 pack is active. This is an interim plain chat, labelled as a direct reply by the `direct` event. While an active pack version has risk tier 2 or 3, both `POST`s answer 409 `direct_answers_off` and keep nothing; earlier chats stay readable. WP-RT-02's Planner replaces this rule with the fast path of §7.11.
+
+Any approved account may ask, which [ADR-0048](0048-managing-accounts.md) leaves to the work that builds an endpoint. Starting a run of the agents (the third step) needs Author, as proposed.
+
+**Changes:** a new refusal in the proposed contract.
+
+### 5. A decision names what it approves
+
+**Context.** The proposed decision sends `{"outcome", "reason"}`. The master plan has each approval record "the fingerprint of exactly what was approved and the review that was shown" (§7.15). A second try between showing and approving would release text the person never saw, and under the two-person rule two people could approve different drafts.
+
+**Options.** As proposed, where the server takes whatever is waiting; send the `seq` of the `sign-off` event; or send a fingerprint of what is under review.
+
+**Decision.** The fingerprint, in the third step. The `sign-off` event carries `fingerprint`, and the decision sends `{"outcome", "reason", "fingerprint"}`. A fingerprint other than the one waiting is 409 `review_changed`, and `approval.decision` records the one decided on. What goes into it is WP-SO-01's to define, with WP-RT-07's release fingerprint.
+
+**Changes:** the proposed event, request and refusals.
+
+### 6. A direct answer lost to a restart ends with error; agent runs resume
+
+**Context.** The proposal ends a run the server lost with `error`, so its chat can be asked again. The master plan says runs are durable and a crash "never loses work", and accepts the runtime only if a run resumes after the worker is killed (§7.11). A direct answer is one model call: a broken stream can't be continued, and the gateway never retries one.
+
+**Options.** End it with `error`; ask the model again unprompted; or leave it unfinished, which blocks its chat.
+
+**Decision.** End it with `error`, for direct answers only. Agent runs resume from the last saved stage (WP-RT-01, ADR-0013).
+
+A runner holds its run under an id of its own and a time 60 seconds ahead, moved on every 10 seconds, and writes only while it still holds the run, as the job queue does with its holder. The server ends a run whose time has passed, at start-up and when the run or its chat is next read or asked in, with code `run_lost`; a clean shutdown ends its own runs the same way. `run_lost` appears only in events.
+
+**Changes:** one new code. The master plan's durability holds for agent runs, not for direct answers, where the person asks again.
+
 ## Status
 
 Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first; the decisions above are not accepted yet. To be accepted by R1, with the questions answered, and by the frontend owner (R3) for the changes to the contract.
