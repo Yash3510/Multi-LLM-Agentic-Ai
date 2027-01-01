@@ -3,6 +3,7 @@
 import shutil
 import uuid
 from collections.abc import Mapping
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,8 @@ PACKS = Path(__file__).parent / "fixtures" / "packs"
 DEPARTMENT, SECTOR = "example-department", "example-sector"
 OLDER = ("version: 0.3.0", "version: 0.9.0")
 NEWER = ("version: 0.3.0", "version: 0.10.0")
+# Each line of the signature blocks becomes a comment.
+UNSIGNED = (("signatures:", "#"), ("  author:", "#"), ("  approver:", "#"))
 
 
 def load(
@@ -101,6 +104,93 @@ async def test_the_active_version_is_the_one_described(orgs: Orgs, tmp_path: Pat
         True,
         2,
     )
+
+
+async def test_a_summary_says_what_its_version_declares(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    await install(database, first, load(tmp_path, SECTOR))
+    [found] = await listed(database, first)
+    assert asdict(found) == {
+        "id": SECTOR,
+        "title": "Example Sector",
+        "summary": "Decisions about example records against an example rulebook.",
+        "kind": "sector",
+        "risk_tier": 2,
+        "version": "0.3.0",
+        "active": False,
+        "versions_installed": 1,
+        "depends": ({"id": DEPARTMENT, "version": ">=0.2 <1.0"},),
+        "locale": "en-IN",
+        "subjects": ({"id": f"{SECTOR}/record", "label": "Record"},),
+        "roles": ({"id": f"{SECTOR}/preparer", "label": "Preparer", "core_role": "Author"},),
+        "signatures": {
+            "author": {"key": "ed25519:example-author", "signed_at": "2026-10-12T10:00:00Z"},
+            "approver": {"key": "ed25519:example-approver", "signed_at": "2026-10-12T11:00:00Z"},
+        },
+        "verified": False,
+        "tests": {"total": 2, "state": "not_run"},
+    }
+    await activate(database, first, SECTOR, "0.3.0")
+    [active] = await listed(database, first)
+    # Activation needs every test to pass, so an active version's have.
+    assert (active.tests.total, active.tests.state) == (2, "passed")
+
+
+async def test_a_label_is_in_the_packs_first_locale(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    pack = load(
+        tmp_path,
+        DEPARTMENT,
+        ("locales: [en-IN]", "locales: [hi-IN, en-IN]"),
+        ("label: Record", "label: { en-IN: Record, hi-IN: Abhilekh }"),
+        # Nothing in the first locale, so the first label given.
+        ("label: Preparer", "label: { en-IN: Preparer }"),
+    )
+    await install(database, first, pack)
+    [found] = await listed(database, first)
+    assert (found.locale, found.subjects[0].label, found.roles[0].label) == (
+        "hi-IN",
+        "Abhilekh",
+        "Preparer",
+    )
+
+
+async def test_signatures_are_those_in_the_column(orgs: Orgs, tmp_path: Path) -> None:
+    database, first, _ = orgs
+    unsigned = load(tmp_path, DEPARTMENT, *UNSIGNED)
+    author_only = load(tmp_path, SECTOR, ("  approver:", "  # "))
+    await install(database, first, unsigned, author_only, load(tmp_path, SECTOR))
+    department, sector = await listed(database, first)
+    assert (department.signatures.author, department.signatures.approver) == (None, None)
+    # The stored files are still the author's copy: only the column has the approver's block.
+    assert sector.signatures.approver is not None
+    assert sector.signatures.approver.key == "ed25519:example-approver"
+
+
+@pytest.mark.parametrize(
+    ("kind", "has_a_file", "state"),
+    [
+        ("calculators", True, "not_run"),
+        ("documents", True, "not_run"),
+        ("workflows", True, "not_run"),
+        ("vocabulary", True, "none"),
+        ("calculators", False, "none"),
+    ],
+)
+async def test_a_kind_with_tests_to_run_needs_a_runner(
+    orgs: Orgs, tmp_path: Path, kind: str, has_a_file: bool, state: str
+) -> None:
+    database, first, _ = orgs
+    pack = load(
+        tmp_path,
+        DEPARTMENT,
+        ("signatures:", f"contents:\n  {kind}: {kind}/\nsignatures:"),
+        files={f"{kind}/notes.md": "Made up.\n"} if has_a_file else None,
+    )
+    await install(database, first, pack)
+    [found] = await listed(database, first)
+    # Only rule packs have tests that can be counted before a runner exists.
+    assert (found.tests.total, found.tests.state) == (0, state)
 
 
 async def test_another_organisation_lists_nothing(orgs: Orgs, tmp_path: Path) -> None:
