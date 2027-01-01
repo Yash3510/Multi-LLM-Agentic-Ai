@@ -261,7 +261,7 @@ Otherwise the version is marked inactive, its `activated_at` and `activated_by` 
 
 ## Known limits of the design
 
-As WP-PK-02 is designed: no pack activates on a real server until signatures can be checked (WP-PK-03), and none with rules until the rule engine exists (WP-RL-01); test results aren't stored; upgrading an active pack waits for Phase 3; and a pack id isn't tied to its author until WP-PK-03, so another author's higher version of the same id could be installed. Reading a folder compares the file itself with what the walk saw, not the folders above it: someone who can write in the folder while it is read could swap one for a link at the right instant.
+As WP-PK-02 is designed: no pack activates on a real server until signatures can be checked (WP-PK-03), and none with rules until the rule engine exists (WP-RL-01); test results aren't stored; upgrading an active pack waits for Phase 3; and a pack id isn't tied to its author until WP-PK-03, so another author's higher version of the same id could be installed, and activated once the installed one is retired. Reading a folder compares the file itself with what the walk saw, not the folders above it: someone who can write in the folder while it is read could swap one for a link at the right instant.
 
 ## Decisions
 
