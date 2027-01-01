@@ -77,5 +77,5 @@ The pack loader's eighth branch, `wp/WP-PK-02-install`, adds `install_pack`, whi
 ## Next up
 
 1. **The accounts backend (WP-ID-02, part 1),** in progress above; then **the model gateway (WP-MD-01),** then **ingest (WP-KN-01),** which now has storage and the job queue.
-2. **The pack loader (WP-PK-02),** then **the first chat routes** (a chat answered directly, from WP-RT-01), by the project lead's decision of 2027-01-02, once [ADR-0051](adr/0051-chats-and-runs-first-as-direct-answers.md) (proposed) and its five questions are settled. Then the rest of **route guards per role (WP-ID-02)** and **the domain model (WP-DM-01),** which depend on the pack loader.
+2. **The pack loader (WP-PK-02),** then **the first chat routes** (a chat answered directly, from WP-RT-01), by the project lead's decision of 2027-01-02, once [ADR-0051](adr/0051-chats-and-runs-first-as-direct-answers.md) (proposed) is accepted; its five questions were answered on 2027-01-02, and the ledger entry for an Admin's read of a chat still needs the project lead's approval. Then the rest of **route guards per role (WP-ID-02)** and **the domain model (WP-DM-01),** which depend on the pack loader.
 3. **Licence gate (R4):** prefer a package's SPDX `License` field over its classifiers; until then certifi and httpx are approved as pinned exact versions.
