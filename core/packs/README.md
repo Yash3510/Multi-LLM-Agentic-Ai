@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them and reads them for the registry; the registry's routes and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them and reads them for the registry, which the server's API serves; activation follows in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 

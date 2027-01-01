@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them and reads them back for [the registry](#the-registry). A server's operator installs and lists packs [from the command line](#from-the-command-line); no route reads them yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them and reads them back for [the registry](#the-registry). A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API reads them back.
 
 ## Public interface
 
@@ -181,7 +181,7 @@ What happens when the version (`pack_id` and `version`) is already installed:
 
 ## The registry
 
-Two reads of the session's organisation, for the web app's pack screens; the routes that will serve them are not built yet. Neither loads a file's bytes: file paths are read, and only for a version that names a `calculators`, `documents` or `workflows` folder.
+Two reads of the session's organisation, for the web app's pack screens. [`GET /api/packs` and `GET /api/packs/{id}`](api.md#packs) serve them to any approved account. Neither loads a file's bytes: file paths are read, and only for a version that names a `calculators`, `documents` or `workflows` folder.
 
 `list_packs(session)` gives one `PackSummary` for each installed pack, by id. It says what the active version says, or the newest installed when none is active.
 
@@ -206,7 +206,7 @@ Two reads of the session's organisation, for the web app's pack screens; the rou
 
 ## Not built yet
 
-- WP-PK-02: the registry's routes, activation and retirement.
+- WP-PK-02: activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design

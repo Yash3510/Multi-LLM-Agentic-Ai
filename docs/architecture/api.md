@@ -37,6 +37,8 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `POST /api/collections/{id}/documents?name=` | the collection's owner or an Admin, plus the CSRF header | sends the file as the raw body; answers 201 `{"document", "duplicate"}`, or 200 when the collection already holds it ([below](#collections)) |
 | `POST /api/collections/{id}/documents/{document_id}/retry` | the collection's owner or an Admin, plus the CSRF header | tries a failed document again; answers 202 with no body ([below](#collections)) |
 | `DELETE /api/collections/{id}/documents/{document_id}` | the collection's owner or an Admin, plus the CSRF header | removes the document; answers 204 ([below](#collections)) |
+| `GET /api/packs` | signed in to an approved account | `{"packs", "may_activate"}`: the organisation's installed [packs](#packs) |
+| `GET /api/packs/{id}` | signed in to an approved account | one installed pack, with its rule packs and versions ([below](#packs)) |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -122,6 +124,45 @@ A collection is a named set of documents ([knowledge](knowledge.md)). Every appr
 - **A document id** is looked up in the collection in the path: one that is removed, unknown or another collection's is 404 `document_not_found`.
 - **An id** of another organisation's collection, or of none, is 404 `collection_not_found`; one that isn't a UUID is 422 `validation_failed`.
 
+### Packs
+
+The installed [packs](packs.md) of the organisation, which every approved account reads, whatever its role. There is no install route: the server's operator installs a pack [from the command line](#running-it). Reading writes no ledger entry.
+
+`GET /api/packs` answers `{"packs", "may_activate"}`, the packs by id. `may_activate` is true for an Admin and a Pack Approver, who will be the ones to turn a pack on or off; no route does that yet. A pack is described as its active version says it, or its newest installed version when none is active:
+
+```json
+{
+  "id": "example-sector",
+  "title": "Example Sector",
+  "summary": "Decisions about example records against an example rulebook.",
+  "kind": "sector",
+  "risk_tier": 2,
+  "version": "0.3.0",
+  "active": false,
+  "versions_installed": 1,
+  "depends": [{ "id": "example-department", "version": ">=0.2 <1.0" }],
+  "locale": "en-IN",
+  "subjects": [{ "id": "example-sector/record", "label": "Record" }],
+  "roles": [{ "id": "example-sector/preparer", "label": "Preparer", "core_role": "Author" }],
+  "signatures": {
+    "author": { "key": "ed25519:example-author", "signed_at": "2026-10-12T10:00:00Z" },
+    "approver": null
+  },
+  "verified": false,
+  "tests": { "total": 2, "state": "not_run" }
+}
+```
+
+[The registry](packs.md#the-registry) says what each field holds. `signed_at` is the text the pack gave, so it may have no seconds or offset. `verified` is false: no signature is checked yet, so show none as checked.
+
+`GET /api/packs/{id}` answers those fields, then:
+
+- `locales`, `min_profile` (`null` when the pack names none) and `sha256`, the [pack hash](packs.md#the-pack-hash).
+- `rule_packs`, each with `id`, `title`, `effective_from`, `approved`, `missing_reading`, `tests` (how many) and `rules`, each rule with `id`, `type`, `parameter` and `clauses`.
+- `versions`, newest first, each with `version`, `sha256`, `installed_at`, `ledger` (the number of the entry that installed it) and `active`.
+
+An id that is not installed in the organisation is 404 `pack_not_found`.
+
 ## Roles and the guard
 
 - **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, or `requires(role)` when only one role may use it. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
@@ -181,6 +222,7 @@ A 403 `forbidden` also names the role the request needs, and no other code sends
 | `document_not_failed` | 409 | the message: only a failed document can be tried again; reload the collection |
 | `document_refused` | 409 | the message: the malware scan refused the file, so it can only be removed |
 | `duplicate_document` | 409 | the message: the collection already holds this content |
+| `pack_not_found` | 404 | the not-found screen: no such pack installed in this organisation |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |
