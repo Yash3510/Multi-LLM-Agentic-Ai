@@ -611,11 +611,12 @@ async def test_the_active_packs_are_listed_by_id_without_reading_a_file(
     department, sector = load(tmp_path), load(tmp_path, SECTOR)
     other = load(tmp_path, DEPARTMENT, ("id: example-department", "id: example-other"))
     newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
-    await install(database, first, department, newer, other, sector)
+    # Installed out of id order, so the order of the rows is not the order of the list.
+    await install(database, first, sector, other, department, newer)
     admin = await person(database, first, Role.ADMIN)
     async with database.org_session(first) as session:
         assert await active_packs(session) == []
-    # Turned on out of id order, and the department not at its newest version.
+    # The department is not at its newest version.
     await activate(database, first, admin, version="0.3.0")
     await activate(database, first, admin, SECTOR, checks=checking("rules"))
     await activate(database, first, admin, "example-other")
