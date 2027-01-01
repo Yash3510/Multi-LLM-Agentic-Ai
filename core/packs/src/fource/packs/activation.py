@@ -45,6 +45,7 @@ from fource.packs.versions import Version, parse_range
 
 # Who may turn a pack on or off, as the owner decided on 2026-12-27.
 MAY_ACTIVATE = (Role.ADMIN, Role.PACK_APPROVER)
+_NOT_INSTALLED = "That pack is not installed."
 # For each kind that is tested: what its tests are called, and what brings their runner.
 _TESTS = {
     "rules": ("rule", "the rule engine is built (WP-RL-01)"),
@@ -104,15 +105,18 @@ async def activate_pack(
 async def retire_pack(session: AsyncSession, pack_id: str, *, by: uuid.UUID) -> Changed:
     """Turns off the active version of `pack_id`, for the user `by`, who is read again as for
     activation. Refused while an active pack depends on it (`PackNeededBy`). A pack with no
-    active version writes nothing. Call it first in its session: it takes the organisation's
-    lock."""
+    active version writes nothing and gives the one installed last. Call it first in its
+    session: it takes the organisation's lock."""
     await lock_org(session)
     await _require_activator(session, by)
     found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
     versions = list(found)
     row = next((each for each in versions if each.active), None)
     if row is None:
-        return Changed(_wanted(pack_id, versions, None), None)
+        if not versions:
+            raise PackNotFound(_NOT_INSTALLED)
+        # Not the highest number: a changed `version` column would then refuse a retire.
+        return Changed(max(versions, key=lambda each: each.install_seq or 0), None)
     # Nothing is compared with the stored files: damage to them never keeps a pack on.
     await _require_no_dependents(session, pack_id)
     row.active, row.activated_at, row.activated_by = False, None, None
@@ -161,7 +165,7 @@ async def _require_activator(session: AsyncSession, by: uuid.UUID) -> None:
 
 def _wanted(pack_id: str, versions: Sequence[PackVersion], version: str | None) -> PackVersion:
     if not versions:
-        raise PackNotFound("That pack is not installed.")
+        raise PackNotFound(_NOT_INSTALLED)
     if version is None:
         return max(versions, key=lambda row: _number(row.pack_id, row.version))
     for row in versions:

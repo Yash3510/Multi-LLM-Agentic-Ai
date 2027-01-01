@@ -244,7 +244,7 @@ Nothing can check a signature or run a test yet, so activation is handed what do
 
 ## Retiring
 
-`retire_pack(session, pack_id, by=)` turns off a pack's active version. The same roles may do it as may activate, under the same lock, so call it first in its session. A pack not installed is `pack_not_found`. A pack with no active version writes nothing (`ledger` is None, and `version` is the newest installed, so a `version` column that isn't a version is `pack_altered` there).
+`retire_pack(session, pack_id, by=)` turns off a pack's active version. The same roles may do it as may activate, under the same lock, so call it first in its session. A pack not installed is `pack_not_found`. A pack with no active version writes nothing (`ledger` is None, and `version` is the one installed last, whatever its number, so no `version` column is read as a number and none can refuse the call).
 
 It is refused while an active pack names this one in `depends` (`pack_needed_by`, "example-sector needs it. Retire that first."), so no active pack is left without what it needs. That is read from the `manifest` column of each active version, which activation matched against its files. The pack being retired is not compared with its stored files: damage to a stored version never keeps it on.
 
