@@ -172,7 +172,7 @@ It answers `{"pack", "ledger"}`: the pack as `GET /api/packs` now lists it, and 
 
 Each refusal writes nothing, and its `message` is a whole sentence to show as it is:
 
-- 403 `forbidden` for anyone else, before the body is looked at.
+- 403 `forbidden` for anyone else, before the body's fields are checked. A body sent as JSON that doesn't parse is decoded before the guard runs, so it is 422 `validation_failed` for any caller, signed in or not.
 - 404 `pack_not_found`, or `pack_version_not_found` for a version that isn't installed.
 - 409 from activating: `pack_version_active`, `pack_altered`, `pack_rules_not_approved`, `pack_not_signed`, `pack_tests_cannot_run`, `pack_tests_failed` and `pack_needs` ([what each checks](packs.md#activating)).
 - 409 from retiring: `pack_needed_by`.

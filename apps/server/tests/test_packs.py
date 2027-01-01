@@ -310,7 +310,7 @@ async def test_only_an_admin_or_a_pack_approver_turns_a_pack_on_or_off(
         response = await set_active(client, DEPARTMENT, active)
         assert refusal(response) == (403, "forbidden")
         assert response.json()["error"]["role"] == "Admin, Pack Approver"
-    # Refused by the route's guard, before the body is looked at.
+    # Refused by the route's guard, before the body's fields are checked.
     headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
     unread = await client.patch(f"{PACKS}/{DEPARTMENT}", json={}, headers=headers)
     assert refusal(unread) == (403, "forbidden")
