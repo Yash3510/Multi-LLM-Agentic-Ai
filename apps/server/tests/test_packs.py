@@ -11,12 +11,20 @@ import anyio
 import httpx
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import update
 
 from fource.common import Settings
 from fource.db import Database, Org
 from fource.identity import Role, create_user
 from fource.ledger import read_entries
-from fource.packs import LoadedPack, PackChecks, install_pack, installed_versions, load_pack
+from fource.packs import (
+    LoadedPack,
+    PackChecks,
+    PackVersionFile,
+    install_pack,
+    installed_versions,
+    load_pack,
+)
 from fource.server.main import create_app
 from fource.server.migrate import downgrade
 
@@ -32,15 +40,15 @@ _SPEC.loader.exec_module(fakes)
 DEPARTMENT, SECTOR = "example-department", "example-sector"
 
 
-@pytest.fixture
-def runner():
-    return fakes.FakeRunner("rules")
-
-
-@pytest.fixture
-def checks(runner) -> PackChecks:
-    """Stand-ins that pass, so that the routes can turn a pack on."""
+def checking(failing: tuple[int, ...] = (), silent: bool = False) -> PackChecks:
+    """Stand-ins for the verifier and the rules runner: they pass unless told otherwise."""
+    runner = fakes.FakeRunner("rules", failing, silent)
     return PackChecks(verifier=fakes.FakeVerifier(), runners={"rules": runner})
+
+
+@pytest.fixture
+def checks() -> PackChecks:
+    return checking()
 
 
 @pytest.fixture
@@ -330,3 +338,143 @@ async def test_a_body_that_says_no_state_or_no_version_is_refused(
     headers = {"X-CSRF-Token": client.cookies["fource_csrf"]}
     response = await client.patch(f"{PACKS}/{SECTOR}", json=body, headers=headers)
     assert refusal(response) == (422, "validation_failed")
+
+
+def changed_copy(tmp_path: Path, name: str, file: str, old: str, new: str) -> LoadedPack:
+    """A copy of an example pack, with text changed in one of its files."""
+    copy = Path(shutil.copytree(FIXTURES / name, tmp_path / new / name))
+    changed = copy / file
+    text = changed.read_bytes().decode()
+    assert old in text
+    changed.write_bytes(text.replace(old, new).encode())
+    return load_pack(copy)
+
+
+async def refused(
+    client: httpx.AsyncClient, pack_id: str, active: bool, version: str | None = None
+) -> tuple[int, str, str]:
+    response = await set_active(client, pack_id, active, version)
+    error = response.json()["error"]
+    return response.status_code, error["code"], error["message"]
+
+
+async def test_the_server_as_shipped_activates_no_pack(app: FastAPI, settings: Settings) -> None:
+    await install(app, settings, example(DEPARTMENT))
+    shipped = create_app(settings)  # no checks of its own
+    transport = httpx.ASGITransport(app=shipped)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        await sign_in(client, "zoe")
+        assert await refused(client, DEPARTMENT, True) == (
+            409,
+            "pack_not_signed",
+            "Pack signatures can't be checked until signing is built (WP-PK-03).",
+        )
+    await shipped.state.database.dispose()
+    assert [kind for _, kind in await written(app, settings)] == ["pack.install"]
+
+
+async def test_each_refusal_says_why_in_a_sentence(
+    app: FastAPI,
+    settings: Settings,
+    client: httpx.AsyncClient,
+    tmp_path: Path,
+) -> None:
+    await install(app, settings, example(DEPARTMENT), example(SECTOR))
+    await sign_in(client, "zoe")
+    assert await refused(client, "example-other", True) == (
+        404,
+        "pack_not_found",
+        "That pack is not installed.",
+    )
+    assert await refused(client, SECTOR, True, "9.9.9") == (
+        404,
+        "pack_version_not_found",
+        "example-sector 9.9.9 is not installed.",
+    )
+    assert await refused(client, SECTOR, True) == (
+        409,
+        "pack_needs",
+        "Activate example-department >=0.2 <1.0 first.",
+    )
+    assert (await set_active(client, DEPARTMENT, True)).status_code == 200
+    app.state.packs = checking(failing=(2,))
+    assert await refused(client, SECTOR, True) == (
+        409,
+        "pack_tests_failed",
+        "This pack fails 1 of its 2 tests: example-rules test 2.",
+    )
+    app.state.packs = checking(silent=True)
+    assert await refused(client, SECTOR, True) == (
+        409,
+        "pack_tests_cannot_run",
+        "This pack's rule tests gave no result, so it can't be activated.",
+    )
+    app.state.packs = checking()
+    assert (await set_active(client, SECTOR, True)).status_code == 200
+    assert await refused(client, DEPARTMENT, False) == (
+        409,
+        "pack_needed_by",
+        "example-sector needs it. Retire that first.",
+    )
+    newer = changed_copy(tmp_path, DEPARTMENT, "pack.yaml", "version: 0.3.0", "version: 0.4.0")
+    await install(app, settings, newer)
+    assert await refused(client, DEPARTMENT, True) == (
+        409,
+        "pack_version_active",
+        "example-department 0.3.0 is active. Retire it first, then activate 0.4.0.",
+    )
+
+
+async def test_a_rule_pack_with_no_approver_keeps_its_pack_off(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    rules = "rules/example-rules.yaml"
+    unapproved = changed_copy(tmp_path, SECTOR, rules, "approved_by: approver@site", "")
+    await install(app, settings, unapproved)
+    await sign_in(client, "zoe")
+    assert await refused(client, SECTOR, True) == (
+        409,
+        "pack_rules_not_approved",
+        "Rule pack example-rules has no approver yet, so this pack can't be activated.",
+    )
+
+
+async def test_a_pack_changed_since_it_was_installed_stays_off(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await install(app, settings, example(DEPARTMENT))
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        statement = update(PackVersionFile).where(PackVersionFile.path == "README.md")
+        await session.execute(statement.values(content=b"Changed.\n"))
+    await sign_in(client, "zoe")
+    assert await refused(client, DEPARTMENT, True) == (
+        409,
+        "pack_altered",
+        "The stored copy of example-department 0.3.0 has changed since it was installed,"
+        " so it can't be activated.",
+    )
+
+
+async def test_before_the_pack_tables_exist_turning_one_on_says_so(
+    settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await sign_in(client, "zoe")
+    url = settings.database_url.get_secret_value()
+    await anyio.to_thread.run_sync(downgrade, url, "0011")
+    for active in (True, False):
+        response = await set_active(client, SECTOR, active)
+        assert refusal(response) == (503, "setup_incomplete")
+
+
+async def test_the_contract_declares_the_error_envelope_for_turning_a_pack_on_or_off(
+    app: FastAPI,
+) -> None:
+    responses = app.openapi()["paths"][PACKS + "/{pack_id}"]["patch"]["responses"]
+    statuses = ["401", "403", "404", "409", "422", "503"]
+    assert sorted(responses) == ["200", *statuses]
+    for status in statuses:
+        schema = responses[status]["content"]["application/json"]["schema"]
+        assert schema["$ref"] == "#/components/schemas/ErrorOut"
