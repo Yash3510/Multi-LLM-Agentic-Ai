@@ -1,12 +1,13 @@
 """Installed packs: every approved account reads them. Installing is the command line's."""
 
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from fource.identity import Role
-from fource.packs import list_packs
+from fource.packs import list_packs, pack_detail
 from fource.server.deps import Approved, database_of
 from fource.server.errors import declared
 from fource.server.routes.auth import migrated
@@ -73,6 +74,41 @@ class PackList(BaseModel):
     may_activate: bool
 
 
+class PackRuleOut(BaseModel):
+    id: str  # local to its rule pack
+    type: str
+    parameter: str
+    clauses: list[str]  # every clause its outcomes name
+
+
+class RulePackOut(BaseModel):
+    id: str  # namespaced
+    title: str
+    effective_from: str
+    approved: bool  # whether it names an approver
+    missing_reading: str
+    tests: int
+    rules: list[PackRuleOut]
+
+
+class PackVersionOut(BaseModel):
+    version: str
+    sha256: str
+    installed_at: datetime
+    ledger: int | None  # the number of the entry that installed it
+    active: bool
+
+
+class PackDetailOut(PackOut):
+    """One pack in full."""
+
+    locales: list[str]
+    min_profile: str | None
+    sha256: str
+    rule_packs: list[RulePackOut]
+    versions: list[PackVersionOut]  # newest first
+
+
 @router.get("", response_model=PackList, responses=declared(401, 403, 503))
 async def list_packs_route(auth: Approved, request: Request) -> PackList:
     """The organisation's installed packs, by id."""
@@ -83,3 +119,12 @@ async def list_packs_route(auth: Approved, request: Request) -> PackList:
         packs=[PackOut.model_validate(each, from_attributes=True) for each in found],
         may_activate=any(role in auth.user.roles for role in MAY_ACTIVATE),
     )
+
+
+@router.get("/{pack_id}", response_model=PackDetailOut, responses=declared(401, 403, 404, 422, 503))
+async def view_pack_route(pack_id: str, auth: Approved, request: Request) -> PackDetailOut:
+    """One installed pack, with its rule packs and versions."""
+    with migrated():
+        async with database_of(request).org_session(auth.payload.org_id) as session:
+            found = await pack_detail(session, pack_id)
+    return PackDetailOut.model_validate(found, from_attributes=True)
