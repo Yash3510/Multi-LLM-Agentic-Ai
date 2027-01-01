@@ -152,7 +152,7 @@ async def active_packs(session: AsyncSession) -> list[ActivePack]:
 async def installed_versions(session: AsyncSession) -> list[PackVersion]:
     """Every installed version in the session's organisation, by pack id and then by version."""
     found = await session.scalars(select(PackVersion))
-    return sorted(found, key=lambda row: (row.pack_id, Version.parse(row.version)))
+    return sorted(found, key=lambda row: (row.pack_id, _order(row)))
 
 
 async def list_packs(session: AsyncSession) -> list[PackSummary]:
@@ -170,7 +170,7 @@ async def list_packs(session: AsyncSession) -> list[PackSummary]:
 async def pack_detail(session: AsyncSession, pack_id: str) -> PackDetail:
     """One pack of the session's organisation, or `PackNotFound`."""
     found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
-    versions = sorted(found, key=lambda row: Version.parse(row.version))
+    versions = sorted(found, key=_order)
     if not versions:
         raise PackNotFound("That pack is not installed.")
     row = _shown(versions)
@@ -187,6 +187,15 @@ async def pack_detail(session: AsyncSession, pack_id: str) -> PackDetail:
             for v in reversed(versions)
         ),
     )
+
+
+def _order(row: PackVersion) -> Version:
+    """Where a row comes among its pack's versions. The server may update the column, so one
+    that is no version comes first, as the oldest, rather than failing the read."""
+    try:
+        return Version.parse(row.version)
+    except ValueError:
+        return Version(-1)
 
 
 def _shown(versions: list[PackVersion]) -> PackVersion:
