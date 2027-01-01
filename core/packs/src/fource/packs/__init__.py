@@ -2,16 +2,29 @@
 strict reader of a pack's YAML and JSON and of a pack folder, the pack hash, the checks
 of a pack against the specs, of its manifest and of its files against one another,
 namespaced ids, versions and their ranges, the tables of installed versions,
-installing into them and the registry's reads of
-installed packs."""
+installing into them, the registry's reads of
+installed packs and their activation, with the checks it asks for."""
 
+from fource.packs.activation import MAY_ACTIVATE, Changed, activate_pack, read_stored
+from fource.packs.checks import (
+    NoVerifier,
+    PackChecks,
+    SignatureVerifier,
+    StoredPack,
+    TestOutcome,
+    TestRunner,
+    Verified,
+)
 from fource.packs.data import MAX_DATA_BYTES, load_data
 from fource.packs.errors import (
     PackInvalid,
     PackNotFound,
+    PackNotSigned,
     PackSignatureConflict,
     PackUnreadable,
+    PackVersionActive,
     PackVersionConflict,
+    PackVersionNotFound,
 )
 from fource.packs.hashing import pack_sha256
 from fource.packs.ids import qualified
@@ -31,22 +44,35 @@ from fource.packs.versions import Range, Version, parse_range
 
 __all__ = [
     "MAX_DATA_BYTES",
+    "MAY_ACTIVATE",
     "SCHEMAS",
     "Caps",
+    "Changed",
     "Installed",
     "LoadedPack",
+    "NoVerifier",
+    "PackChecks",
     "PackDetail",
     "PackFile",
     "PackInvalid",
     "PackNotFound",
+    "PackNotSigned",
     "PackSignatureConflict",
     "PackSummary",
     "PackUnreadable",
     "PackVersion",
+    "PackVersionActive",
     "PackVersionConflict",
     "PackVersionFile",
+    "PackVersionNotFound",
     "Range",
+    "SignatureVerifier",
+    "StoredPack",
+    "TestOutcome",
+    "TestRunner",
+    "Verified",
     "Version",
+    "activate_pack",
     "install_pack",
     "installed_versions",
     "list_packs",
@@ -58,5 +84,6 @@ __all__ = [
     "parse_range",
     "qualified",
     "read_folder",
+    "read_stored",
     "schema",
 ]

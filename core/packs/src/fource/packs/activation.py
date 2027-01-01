@@ -1,17 +1,79 @@
-"""Reads an installed version back from its stored files, for activation to check."""
+"""Activating an installed version, in one transaction under the organisation's lock, with its
+ledger entry. A refusal writes nothing."""
 
 import hashlib
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fource.packs.checks import StoredPack
+from fource.common import now
+from fource.db import lock_org
+from fource.identity import Forbidden, Role, User
+from fource.ledger import EntryType, append, user_actor
+from fource.packs.checks import PackChecks, SignatureVerifier, StoredPack, Verified
 from fource.packs.data import load_data
-from fource.packs.errors import PackUnreadable
+from fource.packs.errors import (
+    PackNotFound,
+    PackNotSigned,
+    PackUnreadable,
+    PackVersionActive,
+    PackVersionNotFound,
+)
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import PackFile, contents_folders
 from fource.packs.validate import rule_pack_paths
+from fource.packs.versions import Version
+
+# Who may turn a pack on or off, as the owner decided on 2026-12-27.
+MAY_ACTIVATE = (Role.ADMIN, Role.PACK_APPROVER)
+
+
+@dataclass(frozen=True)
+class Changed:
+    version: PackVersion
+    ledger: int | None  # the entry's number, or None when there was nothing to change
+
+
+async def activate_pack(
+    session: AsyncSession,
+    pack_id: str,
+    *,
+    version: str | None,
+    by: uuid.UUID,
+    checks: PackChecks,
+) -> Changed:
+    """Turns on `version` of `pack_id`, or the newest installed, for the user `by`, who is read
+    again and must be an active Admin or Pack Approver (`Forbidden`). The active version again
+    writes nothing. Call it first in its session: it takes the organisation's lock."""
+    await lock_org(session)
+    await _require_activator(session, by)
+    found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
+    versions = list(found)
+    row = _wanted(pack_id, versions, version)
+    if row.active:
+        return Changed(row, None)
+    current = next((each for each in versions if each.active), None)
+    if current:
+        raise PackVersionActive(
+            f"{pack_id} {current.version} is active. Retire it first, then activate {row.version}."
+        )
+    stored = await read_stored(session, row)
+    verified = await _verified(session, stored, checks.verifier)
+    row.active, row.activated_at, row.activated_by = True, now(), by
+    refs = {
+        "pack": pack_id,
+        "pack_version": row.version,
+        "pack_sha256": row.sha256,
+        "author_key": verified.author_key,
+        "approver_key": verified.approver_key,
+        "tests": "0",
+    }
+    entry = await append(session, EntryType.PACK_ACTIVATE, actor=user_actor(by), refs=refs)
+    return Changed(row, entry.seq)
 
 
 async def read_stored(session: AsyncSession, version: PackVersion) -> StoredPack:
@@ -42,3 +104,31 @@ async def read_stored(session: AsyncSession, version: PackVersion) -> StoredPack
         manifest=manifest,
         rule_packs=tuple(cast("dict[str, object]", load_data(p, by_path[p])) for p in paths),
     )
+
+
+async def _require_activator(session: AsyncSession, by: uuid.UUID) -> None:
+    """Reads the acting user afresh, under the lock, as a role change reads its Admin."""
+    acting = await session.get(User, by, populate_existing=True)
+    if acting is None or not acting.is_active or not set(acting.roles) & set(MAY_ACTIVATE):
+        names = [role.value for role in MAY_ACTIVATE]
+        raise Forbidden(f"This needs the {' or '.join(names)} role.", role=", ".join(names))
+
+
+def _wanted(pack_id: str, versions: Sequence[PackVersion], version: str | None) -> PackVersion:
+    if not versions:
+        raise PackNotFound("That pack is not installed.")
+    if version is None:
+        return max(versions, key=lambda row: Version.parse(row.version))
+    for row in versions:
+        if row.version == version:
+            return row
+    raise PackVersionNotFound(f"{pack_id} {version} is not installed.")
+
+
+async def _verified(
+    session: AsyncSession, pack: StoredPack, verifier: SignatureVerifier
+) -> Verified:
+    # A pack is installable only with both (master plan), whatever the verifier would say.
+    if not {"author", "approver"} <= pack.signatures.keys():
+        raise PackNotSigned("This pack isn't signed by its author and an approver.")
+    return await verifier.verify(session, pack)
