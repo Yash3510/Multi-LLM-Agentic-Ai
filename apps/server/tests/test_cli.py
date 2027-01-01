@@ -1144,3 +1144,45 @@ def test_packs_install_refuses_a_bad_folder_before_any_database_is_opened(
     assert subject == "pack.yaml: subjects/1/id: 'record' is used twice"
     assert cli.main(["packs", "install", str(tmp_path / "nothing")]) == 1
     assert "is not a folder" in capsys.readouterr().out
+
+
+def test_packs_list_gives_one_line_for_each_version(
+    env: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli.main(["migrate"])
+    capsys.readouterr()
+    assert cli.main(["packs", "list"]) == 0
+    assert capsys.readouterr().out == "No pack is installed.\n"
+    folders = [example(tmp_path, "example-sector")]
+    for version in ("0.10.0", "0.9.0"):  # installed out of order, and "0.10.0" < "0.9.0" as text
+
+        def renumbered(manifest: str, new: str = version) -> str:
+            return manifest.replace("0.3.0", new)
+
+        folders.append(example(tmp_path / version, edit=renumbered))
+    for folder in folders:
+        assert cli.main(["packs", "install", folder]) == 0
+    connection = sqlite3.connect(env)  # nothing activates a pack yet
+    connection.execute("UPDATE pack_versions SET active = 1 WHERE version = '0.9.0'")
+    connection.commit()
+    connection.close()
+    sector, later, earlier = (load_pack(Path(folder)).sha256[:12] for folder in folders)
+    capsys.readouterr()
+    assert cli.main(["packs", "list"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"example-department  0.9.0  active  {earlier}",
+        f"example-department  0.10.0  inactive  {later}",
+        f"example-sector  0.3.0  inactive  {sector}",
+    ]
+
+
+@pytest.mark.parametrize("command", [["install", str(PACKS / "example-department")], ["list"]])
+@pytest.mark.parametrize("revision", [None, "0011"])
+def test_the_packs_commands_without_the_pack_tables_say_it_is_not_set_up(
+    env: Path, capsys: pytest.CaptureFixture[str], command: list[str], revision: str | None
+) -> None:
+    """Never migrated, or migrated before the pack tables existed."""
+    if revision is not None:
+        upgrade(f"sqlite+aiosqlite:///{env.as_posix()}", revision)
+    assert cli.main(["packs", *command]) == 1
+    assert capsys.readouterr().out == "The database isn't set up yet: run `just migrate` first.\n"
