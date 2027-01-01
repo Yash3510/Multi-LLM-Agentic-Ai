@@ -2,11 +2,12 @@ import asyncio
 import base64
 import json
 import os
+import shutil
 import socket
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -28,10 +29,12 @@ from fource.db import Database
 from fource.identity import create_user
 from fource.ledger import key_id, load_public_key
 from fource.models import Gateway, open_gateway
+from fource.packs import load_pack
 from fource.server import cli, loops
 from fource.server.migrate import upgrade
 
 PASSWORD = "correct horse battery"
+PACKS = Path(__file__).parents[3] / "core/packs/tests/fixtures/packs"
 
 
 @pytest.fixture
@@ -1072,3 +1075,72 @@ def test_models_says_when_the_model_server_is_down_without_its_url(
     assert cli.main(["models"]) == 1
     printed = capsys.readouterr().out
     assert "can't be reached" in printed and "models.test" not in printed
+
+
+def example(
+    folder: Path, name: str = "example-department", edit: Callable[[str], str] = str
+) -> str:
+    """A copy of an example pack under `folder`, its `pack.yaml` changed by `edit`."""
+    root = Path(shutil.copytree(PACKS / name, folder / name))
+    manifest = root / "pack.yaml"
+    manifest.write_bytes(edit(manifest.read_bytes().decode()).encode())
+    return str(root)
+
+
+def unsigned(manifest: str) -> str:
+    return manifest.split("signatures:")[0]
+
+
+def author_only(manifest: str) -> str:
+    return "".join(line for line in manifest.splitlines(True) if "approver:" not in line)
+
+
+@pytest.mark.parametrize(
+    ("first", "added"),
+    [(author_only, "approver's signature"), (unsigned, "author's and approver's signatures")],
+)
+def test_packs_install_says_what_it_did(
+    env: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    first: Callable[[str], str],
+    added: str,
+) -> None:
+    cli.main(["migrate"])
+    folder = example(tmp_path / "first", edit=first)
+    capsys.readouterr()
+    assert cli.main(["packs", "install", folder]) == 0
+    assert cli.main(["packs", "install", folder]) == 0
+    assert cli.main(["packs", "install", example(tmp_path / "signed")]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"Installed example-department 0.3.0 (sha256 {load_pack(Path(folder)).sha256[:12]}).",
+        "example-department 0.3.0 is already installed.",
+        f"Added the {added} to example-department 0.3.0.",
+    ]
+    last = "SELECT type, actor FROM ledger_entries ORDER BY seq DESC LIMIT 1"
+    assert sqlite3.connect(env).execute(last).fetchone() == ("pack.install", "system")
+
+
+def test_packs_install_refuses_a_bad_folder_before_any_database_is_opened(
+    env: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def two_problems(manifest: str) -> str:
+        twice = "label: Record }\n  - { id: record, label: Again }"
+        return manifest.replace("core_role: Author", "core_role: Wizard").replace(
+            "label: Record }", twice
+        )
+
+    def never(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("no database may be opened")
+
+    folder = example(tmp_path, edit=two_problems)
+    monkeypatch.setattr("fource.server.cli.Database", never)
+    assert cli.main(["packs", "install", folder]) == 1
+    role, subject = capsys.readouterr().out.splitlines()
+    assert role.startswith("pack.yaml: roles/0/core_role: 'Wizard' is not a core role")
+    assert subject == "pack.yaml: subjects/1/id: 'record' is used twice"
+    assert cli.main(["packs", "install", str(tmp_path / "nothing")]) == 1
+    assert "is not a folder" in capsys.readouterr().out
