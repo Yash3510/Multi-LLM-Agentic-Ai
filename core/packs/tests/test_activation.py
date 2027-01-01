@@ -380,12 +380,12 @@ async def test_another_tested_kind_needs_its_runner(
     orgs: Orgs, tmp_path: Path, kind: str, package: str
 ) -> None:
     database, first, _ = orgs
-    contents = ("signatures:", f"contents:\n  {kind}: {kind}/\nsignatures:")
+    contents = f"contents:\n  {kind}: {kind}/\nsignatures:"
     source = Path(shutil.copytree(FIXTURES / "packs" / DEPARTMENT, tmp_path / DEPARTMENT))
     (source / kind).mkdir()
     (source / kind / "notes.md").write_bytes(b"Made up.\n")
     manifest = source / "pack.yaml"
-    manifest.write_bytes(manifest.read_bytes().replace(*(each.encode() for each in contents)))
+    manifest.write_bytes(manifest.read_bytes().replace(b"signatures:", contents.encode()))
     await install(database, first, load_pack(source))
     admin = await person(database, first, Role.ADMIN)
     with pytest.raises(PackTestsCannotRun, match=package):
