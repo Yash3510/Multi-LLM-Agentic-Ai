@@ -1,8 +1,8 @@
 """The pack system: the published Pack and Rule Pack specs and the pack loader, so far the
 strict reader of a pack's YAML and JSON and of a pack folder, the pack hash, the checks
 of a pack against the specs, of its manifest and of its files against one another,
-namespaced ids, versions and their ranges, the tables of installed versions and
-installing into them."""
+namespaced ids, versions and their ranges, the tables of installed versions,
+installing into them and listing them."""
 
 from fource.packs.data import MAX_DATA_BYTES, load_data
 from fource.packs.errors import (
@@ -16,6 +16,7 @@ from fource.packs.ids import qualified
 from fource.packs.install import Installed, install_pack
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import Caps, PackFile, read_folder
+from fource.packs.registry import installed_versions
 from fource.packs.schemas import SCHEMAS, schema
 from fource.packs.validate import LoadedPack, load_pack, manifest_problems
 from fource.packs.versions import Range, Version, parse_range
@@ -36,6 +37,7 @@ __all__ = [
     "Range",
     "Version",
     "install_pack",
+    "installed_versions",
     "load_data",
     "load_pack",
     "manifest_problems",
