@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them, reads them for the registry, which the server's API serves, and activates a version; retirement follows in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them, reads them for the registry, which the server's API serves, activates and retires a version, and lists the active packs; signing follows in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -24,6 +24,9 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `pack_detail(session, pack_id)` | One pack in full, as a `PackDetail` |
 | `activate_pack(session, pack_id, version=, by=, checks=)` | [Activates](../../docs/architecture/packs.md#activating) an installed version, as a `Changed` |
 | `Changed` | `version` (the `PackVersion`) and `ledger` (None when nothing was to change) |
+| `retire_pack(session, pack_id, by=)` | [Retires](../../docs/architecture/packs.md#retiring) the active version, as a `Changed` |
+| `active_packs(session)` | [The active packs](../../docs/architecture/packs.md#the-active-packs), as `ActivePack`s, without any file |
+| `PackNeededBy` | An active pack depends on the one to retire (`pack_needed_by`) |
 | `read_stored(session, version)` | A version as its stored files say it, as a `StoredPack` |
 | `MAY_ACTIVATE` | The roles that may turn a pack on or off |
 | `PackChecks` | The signature `verifier` and the test `runners`, [both refusing by default](../../docs/architecture/packs.md#signatures-and-tests) |

@@ -67,7 +67,7 @@ PostgreSQL, Redis, MinIO, Prometheus, Grafana and ClamAV run as unmodified separ
 | --- | --- | --- |
 | [`core/common`](../../core/common/README.md) | Typed settings, UUIDv7 ids, the clock and the base error | built |
 | [`core/db`](database.md) | Engines, sessions, organisation scoping, row-level security | built |
-| [`core/packs`](packs.md) | Pack spec, loader, validator, signing, registry, namespacing | draft specs built; packs are loaded, checked and installed from the command line; the rest _planned_ |
+| [`core/packs`](packs.md) | Pack spec, loader, validator, signing, registry, namespacing | draft specs built; packs are loaded, checked and installed from the command line, and activating and retiring them is built (activation is refused until signing); the rest _planned_ |
 | [`apps/server`](api.md) | The API, the `fource-server` command, migrations | built |
 | [`apps/web`](frontend.md) | The web UI; Pack Studio later | built: sign-in, the session and sign-out on the server, every other screen on stand-in data ([ADR-0046](../adr/0046-connect-screens-to-the-server-one-at-a-time.md), proposed) |
 | `core/domain` | Subjects, cases, evidence, observations, assessments | _planned_ |

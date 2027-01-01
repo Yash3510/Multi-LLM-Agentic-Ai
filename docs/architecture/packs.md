@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them, reads them back for [the registry](#the-registry) and [activates](#activating) a version. A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API reads them back.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them, reads them back for [the registry](#the-registry), [activates](#activating) and [retires](#retiring) a version and lists [the active packs](#the-active-packs). A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API reads them back.
 
 ## Public interface
 
@@ -40,6 +40,9 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `PackVersionConflict`, `PackSignatureConflict` | `pack_version_conflict` and `pack_signature_conflict` (409), [refusals to install](#installing) |
 | `activate_pack(session, pack_id, version=, by=, checks=)` | [Activates](#activating) an installed version, as a `Changed` |
 | `Changed` | `version` (the `PackVersion`) and `ledger`, the entry's number or None when nothing was to change |
+| `retire_pack(session, pack_id, by=)` | [Retires](#retiring) the active version, as a `Changed` |
+| `active_packs(session)` | [The active packs](#the-active-packs) of the organisation, as `ActivePack`s, by id |
+| `PackNeededBy` | `pack_needed_by` (409), an active pack depends on the one to retire |
 | `read_stored(session, version)` | A `PackVersion` as its stored files say it, as a `StoredPack`. It compares nothing with the row |
 | `MAY_ACTIVATE` | The roles that may turn a pack on or off: Admin and Pack Approver |
 | `PackChecks` | What activation checks with: a `verifier` and `runners` by content kind, [both refusing by default](#signatures-and-tests) |
@@ -239,9 +242,21 @@ Nothing can check a signature or run a test yet, so activation is handed what do
 - **The verifier** is `async verify(session, pack)`, and answers with the key ids it checked (`Verified`) or raises `PackNotSigned`. It gets the activation's own session, inside its transaction and after the lock, so that WP-PK-03 can read the trusted keys there and see a key revoked before; it only reads. It is asked only for a version that has both signature blocks. The default, `NoVerifier`, refuses every pack, so **no pack activates on a real server** before WP-PK-03.
 - **The runners** are one for each content kind. A version needs the `rules` runner when it has a rule pack, and the `calculators`, `documents` or `workflows` runner when a file sits in that kind's folder. A kind that is needed and has no runner, or whose runner gives no result, is `pack_tests_cannot_run`: a test that couldn't run never counts as a pass. None is shipped: the rule engine (WP-RL-01), calculators (WP-CA-01), evidence reading (WP-RD-01) and workflows (WP-RT-03) bring them. The other kinds don't block. Tests run on every activation and no result is stored.
 
+## Retiring
+
+`retire_pack(session, pack_id, by=)` turns off a pack's active version. The same roles may do it as may activate, under the same lock, so call it first in its session. A pack not installed is `pack_not_found`. A pack with no active version writes nothing (`ledger` is None, and `version` is the newest installed, so a `version` column that isn't a version is `pack_altered` there).
+
+It is refused while an active pack names this one in `depends` (`pack_needed_by`, "example-sector needs it. Retire that first."), so no active pack is left without what it needs. That is read from the `manifest` column of each active version, which activation matched against its files. The pack being retired is not compared with its stored files: damage to a stored version never keeps it on.
+
+Otherwise the version is marked inactive, its `activated_at` and `activated_by` are cleared (the ledger has them), and a [`pack.retire` entry](ledger.md) is written. A retired version can be activated again, which runs every check and test again. So can another version of the pack, which is how its active version is changed until upgrades are built.
+
+## The active packs
+
+`active_packs(session)` gives the organisation's active packs by id, for the work that will use them, such as the domain model and the rule engine. Each `ActivePack` has `id`, `version`, `sha256`, `manifest` (without `signatures`), `rule_packs`, and `subjects` and `roles` with [namespaced ids](#namespacing). It reads no file: `manifest` and `rule_packs` are the columns, which activation matched against the files, and nothing compares them again afterwards.
+
 ## Not built yet
 
-- WP-PK-02: retirement, and the route that activates over the API.
+- WP-PK-02: the route that activates and retires over the API.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
@@ -250,7 +265,7 @@ As WP-PK-02 is designed: no pack activates on a real server until signatures can
 
 ## Decisions
 
-[ADR-0019](../adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) records the pack spec: reading and checking a pack, namespacing, the hash, versions, installing and activating. The rule pack spec and pack signing (ADR-0012) move to WP-PK-03, as the owner decided on 2026-12-27.
+[ADR-0019](../adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) records the pack spec: reading and checking a pack, namespacing, the hash, versions, installing, activating and retiring. The rule pack spec and pack signing (ADR-0012) move to WP-PK-03, as the owner decided on 2026-12-27.
 
 ## Acceptance
 
