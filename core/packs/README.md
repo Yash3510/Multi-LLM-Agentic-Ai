@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them and reads them for the registry, which the server's API serves; activation follows in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them, reads them for the registry, which the server's API serves, and activates a version; retirement follows in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -22,7 +22,18 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `installed_versions(session)` | Every installed `PackVersion` of the organisation, by pack id and then by version number |
 | `list_packs(session)` | [The registry's](../../docs/architecture/packs.md#the-registry) list, a `PackSummary` for each installed pack |
 | `pack_detail(session, pack_id)` | One pack in full, as a `PackDetail` |
+| `activate_pack(session, pack_id, version=, by=, checks=)` | [Activates](../../docs/architecture/packs.md#activating) an installed version, as a `Changed` |
+| `Changed` | `version` (the `PackVersion`) and `ledger` (None when nothing was to change) |
+| `read_stored(session, version)` | A version as its stored files say it, as a `StoredPack` |
+| `MAY_ACTIVATE` | The roles that may turn a pack on or off |
+| `PackChecks` | The signature `verifier` and the test `runners`, [both refusing by default](../../docs/architecture/packs.md#signatures-and-tests) |
+| `SignatureVerifier`, `Verified`, `NoVerifier` | The verifier's protocol, its answer, and the one that refuses every pack |
+| `TestRunner`, `TestOutcome` | A kind's test runner and one test's outcome |
 | `PackNotFound` | No such pack in the organisation (`pack_not_found`) |
+| `PackVersionNotFound` | Not that version of the pack (`pack_version_not_found`) |
+| `PackAltered`, `PackRulesNotApproved`, `PackNotSigned` | Stored files or columns changed since the install, a rule pack with no approver, signatures missing or not checkable |
+| `PackTestsCannotRun`, `PackTestsFailed` | Tests that nothing can run, and tests that fail |
+| `PackNeeds`, `PackVersionActive` | A dependency not active in range, and another version already active |
 | `PackVersionConflict` | The version is installed with other content (`pack_version_conflict`) |
 | `PackSignatureConflict` | The version is installed with another signature for the same role (`pack_signature_conflict`) |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |

@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them and reads them back for [the registry](#the-registry). A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API reads them back.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them, reads them back for [the registry](#the-registry) and [activates](#activating) a version. A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API reads them back.
 
 ## Public interface
 
@@ -38,6 +38,16 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `pack_detail(session, pack_id)` | [The registry's](#the-registry) reading of one pack, as a `PackDetail` |
 | `PackNotFound` | `pack_not_found` (404), no such pack in the organisation |
 | `PackVersionConflict`, `PackSignatureConflict` | `pack_version_conflict` and `pack_signature_conflict` (409), [refusals to install](#installing) |
+| `activate_pack(session, pack_id, version=, by=, checks=)` | [Activates](#activating) an installed version, as a `Changed` |
+| `Changed` | `version` (the `PackVersion`) and `ledger`, the entry's number or None when nothing was to change |
+| `read_stored(session, version)` | A `PackVersion` as its stored files say it, as a `StoredPack`. It compares nothing with the row |
+| `MAY_ACTIVATE` | The roles that may turn a pack on or off: Admin and Pack Approver |
+| `PackChecks` | What activation checks with: a `verifier` and `runners` by content kind, [both refusing by default](#signatures-and-tests) |
+| `SignatureVerifier`, `Verified`, `NoVerifier` | The verifier's protocol, the key ids it checked, and the verifier that refuses every pack |
+| `TestRunner`, `TestOutcome` | A kind's runner, and one test's `name`, `passed` and `detail` |
+| `StoredPack` | `id` (the row's), `pack_id`, `version`, `sha256`, `signatures`, `files`, `manifest` and `rule_packs` |
+| `PackVersionNotFound` | `pack_version_not_found` (404), the pack is installed but not that version |
+| `PackAltered`, `PackRulesNotApproved`, `PackNotSigned`, `PackTestsCannotRun`, `PackTestsFailed`, `PackNeeds`, `PackVersionActive` | 409, [the refusals to activate](#activating) |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 | `PackInvalid` | `pack_invalid` (422). `problems` holds every one as `<path>: <where>: <problem>` |
 
@@ -156,13 +166,13 @@ The database refuses:
 
 A row is never deleted, because ledger entries name a version by its pack id, version and hash, and past work must still find the content it was checked against. A file is never changed: its bytes are what the hash and the signatures cover. The database holds both: the server's PostgreSQL role has no `DELETE` on either table and no `UPDATE` on `pack_files`, and on SQLite triggers refuse the same.
 
-Of an installed version only signatures may be added, and `active` and its times flipped. The database does not hold this one: the server may update any column of `pack_versions`, so only the code that writes a version keeps it.
+Of an installed version only signatures may be added, and `active` and its times flipped. The database does not hold this one: the server may update any column of `pack_versions`, so only the code that writes a version keeps it, and [activation compares the columns with the files](#activating).
 
 ## Installing
 
 `install_pack(session, pack, by=)` installs a loaded pack in the session's organisation, in the caller's transaction: the version's row, a row for each file with its bytes, and a [`pack.install` entry](ledger.md) whose number the row keeps as `install_seq`. `by` is the user who installs, or None for the server's operator, whose entry has the actor `system`.
 
-Any pack that loads installs, signed or not and with its rule packs approved or not: an installed pack changes nothing until it is activated, which will ask for both. The owner decided this on 2026-12-27. No signature is verified (WP-PK-03): the `signatures` column holds what the copies said.
+Any pack that loads installs, signed or not and with its rule packs approved or not: an installed pack changes nothing until it is [activated](#activating), which asks for both. The owner decided this on 2026-12-27. No signature is verified (WP-PK-03): the `signatures` column holds what the copies said.
 
 What happens when the version (`pack_id` and `version`) is already installed:
 
@@ -196,7 +206,7 @@ Two reads of the session's organisation, for the web app's pack screens. [`GET /
 | `verified` | False: nothing checks a signature before WP-PK-03 |
 | `tests` | `total` and `state` |
 
-`total` counts the tests in the rule packs, the only tests with a format so far. `state` is `none` for a version with no rule pack and no file in a `calculators`, `documents` or `workflows` folder. Otherwise it is `passed` for the active version, since activation will take every test passing, and `not_run` for the rest: no result is stored.
+`total` counts the tests in the rule packs, the only tests with a format so far. `state` is `none` for a version with no rule pack and no file in a `calculators`, `documents` or `workflows` folder. Otherwise it is `passed` for the active version, since activating it took every test passing, and `not_run` for the rest: no result is stored.
 
 `pack_detail(session, pack_id)` gives the same fields and these, or `PackNotFound` for a pack not installed in the organisation:
 
@@ -204,9 +214,34 @@ Two reads of the session's organisation, for the web app's pack screens. [`GET /
 - `rule_packs`: each with its `id` (namespaced), `title`, `effective_from`, `approved` (whether it names an `approved_by`), `missing_reading`, `tests` (how many) and `rules`. A rule is its `id` (local to its rule pack), `type`, `parameter` and `clauses`: every clause its outcomes name, each once.
 - `versions`, newest first: `version`, `sha256`, `installed_at`, `ledger` (the number of the entry that installed it) and `active`.
 
+## Activating
+
+`activate_pack(session, pack_id, version=, by=, checks=)` turns on an installed version, the newest when `version` is None, for the user `by`. It runs in the caller's transaction under the organisation's lock, so call it first in its session. The user is read again there and must be an active Admin or Pack Approver (`forbidden`), as the owner decided on 2026-12-27.
+
+Activating the active version writes nothing (`ledger` is None). One version of a pack is active at a time, so another is refused while one is (`pack_version_active`, "Retire it first"); upgrades wait for Phase 3. Then these checks run, in order, and the first that fails refuses:
+
+| Check | Refusal |
+| --- | --- |
+| The stored files still hash to the version's hash, and its `pack_id`, `version`, `kind`, `risk_tier`, `manifest` and `rule_packs` columns say what those files say. A stored file that no longer reads is the same refusal | `pack_altered` |
+| Every rule pack names `approved_by` | `pack_rules_not_approved` |
+| The version has the author's and an approver's signature, and the verifier accepts them | `pack_not_signed` |
+| Every tested kind has a runner, and every test it runs passes | `pack_tests_cannot_run`, `pack_tests_failed` |
+| Each pack in `depends` is active in the organisation at a version in its range. A dependency cycle never activates, since each pack of it waits for another | `pack_needs` |
+
+A refusal writes nothing. Otherwise the version is marked active, with when and by whom, and a [`pack.activate` entry](ledger.md) is written.
+
+**Why the columns are compared.** Signatures cover the files, and the server may update any column of a stored version. So `read_stored` parses `pack.yaml` (without `signatures`, which have their own column) and the rule packs from the stored bytes, activation refuses columns that say anything else, and every later check reads that parsed copy. Equal means the same canonical JSON, so `1` is not `true`. The pack signing design (WP-PK-03) asked for this.
+
+### Signatures and tests
+
+Nothing can check a signature or run a test yet, so activation is handed what does, in `PackChecks`, and both fail closed.
+
+- **The verifier** is `async verify(session, pack)`, and answers with the key ids it checked (`Verified`) or raises `PackNotSigned`. It gets the activation's own session, inside its transaction and after the lock, so that WP-PK-03 can read the trusted keys there and see a key revoked before; it only reads. It is asked only for a version that has both signature blocks. The default, `NoVerifier`, refuses every pack, so **no pack activates on a real server** before WP-PK-03.
+- **The runners** are one for each content kind. A version needs the `rules` runner when it has a rule pack, and the `calculators`, `documents` or `workflows` runner when a file sits in that kind's folder. A kind that is needed and has no runner, or whose runner gives no result, is `pack_tests_cannot_run`: a test that couldn't run never counts as a pass. None is shipped: the rule engine (WP-RL-01), calculators (WP-CA-01), evidence reading (WP-RD-01) and workflows (WP-RT-03) bring them. The other kinds don't block. Tests run on every activation and no result is stored.
+
 ## Not built yet
 
-- WP-PK-02: activation and retirement.
+- WP-PK-02: retirement, and the route that activates over the API.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
@@ -215,7 +250,7 @@ As WP-PK-02 is designed: no pack activates on a real server until signatures can
 
 ## Decisions
 
-[ADR-0019](../adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) records the pack spec: reading and checking a pack, namespacing, the hash, versions, installing, and what activation will ask for. The rule pack spec and pack signing (ADR-0012) move to WP-PK-03, as the owner decided on 2026-12-27.
+[ADR-0019](../adr/0019-pack-spec-namespacing-and-versioning.md) (proposed) records the pack spec: reading and checking a pack, namespacing, the hash, versions, installing and activating. The rule pack spec and pack signing (ADR-0012) move to WP-PK-03, as the owner decided on 2026-12-27.
 
 ## Acceptance
 
