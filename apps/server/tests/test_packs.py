@@ -482,3 +482,25 @@ async def test_the_contract_declares_the_error_envelope_for_turning_a_pack_on_or
     for status in statuses:
         schema = responses[status]["content"]["application/json"]["schema"]
         assert schema["$ref"] == "#/components/schemas/ErrorOut"
+
+
+async def test_a_pack_whose_version_column_is_damaged_can_still_be_turned_off(
+    app: FastAPI, settings: Settings, client: httpx.AsyncClient
+) -> None:
+    await install(app, settings, example(DEPARTMENT))
+    await sign_in(client, "zoe")
+    assert (await set_active(client, DEPARTMENT, True)).status_code == 200
+    database: Database = app.state.database
+    org_id = await database.org_id(settings.org)
+    assert org_id is not None
+    async with database.org_session(org_id) as session:
+        await session.execute(update(PackVersion).values(version="tampered"))
+    retired = await set_active(client, DEPARTMENT, False)
+    assert retired.status_code == 200
+    assert (retired.json()["pack"]["version"], retired.json()["pack"]["active"]) == (
+        "tampered",
+        False,
+    )
+    [listed] = (await client.get(PACKS)).json()["packs"]
+    assert listed == retired.json()["pack"]
+    assert (await client.get(f"{PACKS}/{DEPARTMENT}")).status_code == 200
