@@ -33,15 +33,15 @@ A person asks, the configured model answers, and the chat is kept. There are no 
 
 | Method and path | Answer |
 | --- | --- |
-| `GET /api/chats` | 200 `{"chats"}`: the person's own, the most recently updated first, not paged yet |
+| `GET /api/chats` | 200 `{"chats", "ledger"}`: the person's own, the most recently updated first, not paged yet; an Admin may ask for another person's with `?user=` (point 7.4) |
 | `POST /api/chats` | sends `{"question"}`; 201 `{"chat", "run"}` |
-| `GET /api/chats/{id}` | 200 `{"chat", "runs"}`, the runs oldest first |
+| `GET /api/chats/{id}` | 200 `{"chat", "runs", "ledger"}`, the runs oldest first |
 | `POST /api/chats/{id}/runs` | sends `{"question"}`; 201 with the run |
 | `GET /api/runs/{id}?after=` | 200 with the run and its events numbered above `after` |
 | `POST /api/runs/{id}/cancel` | 204 |
 
-- **Shapes** are the proposal's. A chat is `id`, `title`, `updated_at` and `outcome`; a run is `id`, `chat_id`, `question`, `asked_at`, `finished` and `events`. The title is the first line of the first question, cut to 100 characters. `outcome` is `direct`, `interrupted` (stopped, or an error) or null while the run is unfinished.
-- **Every route takes an approved account,** and each write by cookie takes the CSRF header ([guard](../architecture/api.md#roles-and-the-guard)). A chat is read with its owner in the query's filter, so nothing of another person's is loaded first. Another's chat or run, and one that doesn't exist, are both 404 `chat_not_found` or `run_not_found`.
+- **Shapes** are the proposal's, with `owner` and `ledger` added for point 7.4. A chat is `id`, `title`, `updated_at`, `outcome` and `owner`; a run is `id`, `chat_id`, `question`, `asked_at`, `finished` and `events`. The title is the first line of the first question, cut to 100 characters. `outcome` is `direct`, `interrupted` (stopped, or an error) or null while the run is unfinished.
+- **Every route takes an approved account,** and each write by cookie takes the CSRF header ([guard](../architecture/api.md#roles-and-the-guard)). A chat is read with its starter in the query's filter, so nothing of another person's is loaded first; only the two reads of point 7.4 drop that filter, and only for an Admin. To anyone not let in, another's chat or run, and one that doesn't exist, are both 404 `chat_not_found` or `run_not_found`.
 - **A question** is 1 to 32,000 characters once trimmed, line breaks allowed, no NUL; else 422 `validation_failed`. A chat with an unfinished run takes no new one: 409 `run_in_progress`. Trying again after a stop or an error is a new run in the same chat.
 - **Kept, per organisation, under forced row-level security:** `chats` (owner, title, times), `runs` (chat, question, model, times, how it ended, and what points 3 and 6 need) and `run_events` (run, `seq`, time, type, data). `seq` counts from 1 in each run and is unique in it. A partial unique index allows one unfinished run a chat. The app role gets no `DELETE` on any of the three, because ledger entries name runs and chats, and no `UPDATE` on events: an event is never rewritten.
 - **No messages are kept apart from these.** A question and its answer are a run's `question` and its `delta`s joined.
@@ -137,7 +137,7 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 **Decision.** `/api/ws`. **Changes:** this amends the path in ADR-0035 §2, which still waits for R1's agreement; no accepted record changes.
 
-#### 7.3 Two new ledger types
+#### 7.3 Two ledger types for a run
 
 **Context.** The proposal has starting, stopping and deciding a run each write an entry. A new type needs an ADR ([ADR-0039](0039-every-action-writes-a-ledger-entry.md) point 6). The master plan's Appendix B has `run.start`, `release`, `export`, `approval.request` and `approval.decision`, and none for a stop.
 
@@ -150,7 +150,7 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 | `run.start` | `user:<asker>` | `run`; refs `chat`, `model`; `inputs_sha256`, a keyed hash of the question | in the transaction that creates the run |
 | `run.cancel` | `user:<id>` | `run`; ref `chat` | when a stop is first accepted on an unfinished run |
 
-`run.cancel` records the request, not how the run then ended. A run that ends in error writes no entry of its own. No question or answer text is in any entry. The sign-off and release types come with the work packages that build them.
+`run.cancel` records the request, not how the run then ended. A run that ends in error writes no entry of its own. No question or answer text is in any entry. The record's third new type, `chat.read`, is in point 7.4. The sign-off and release types come with the work packages that build them.
 
 The question's hash is keyed, as an unknown email's is ([ADR-0039](0039-every-action-writes-a-ledger-entry.md) point 5): HMAC-SHA256 of the trimmed question, under a key derived from `FOURCE_SECRET_KEY` with a label of its own. A plain hash would let anyone holding the ledger confirm a guessed question. `model.call`'s plain hash of the request already allows that for an answered first question, but not in practice for a follow-up, whose request holds the earlier turns, and not for a failed run, which writes no `model.call`.
 
@@ -249,10 +249,11 @@ For who reads a chat, and what records it (point 7.4):
 ## Consequences
 
 - **The first step is the first endpoint that calls a model.** The sentences on the [API](../architecture/api.md#errors) and [model gateway](../architecture/models.md#errors) pages saying none does are updated with the code, as are the [ledger](../architecture/ledger.md#entries) page's types.
-- **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL` and the reason `no_chat_model`, an optional `run` argument on the gateway's `stream` and `complete` for `model.call`, and two entry types.
+- **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL` and the reason `no_chat_model`, an optional `run` argument on the gateway's `stream` and `complete` for `model.call`, and three entry types.
 - **It replaces the endpoints proposed in [WP-UI-05, part 1](../architecture/frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event),** where a new run was answered with its id alone and a decision carried only the outcome. That list is updated when the routes are built.
-- **Questions and answers are kept in the database,** per organisation, with no route yet to delete or archive a chat. The ledger holds hashes only.
-- **Known limits:** a restart loses a direct answer; after a crash, the lost run's chat answers 409 `run_in_progress` until the run's hold has passed, at most 60 seconds; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
+- **Questions and answers are kept in the database,** per organisation, with no route yet to delete or archive a chat. The ledger holds ids and hashes, no text.
+- **An Admin's reads grow the ledger,** by one entry each time another's chat or list is shown, reloads included, with no cap or rate limit, and the ledger is never pruned. Each takes the organisation's ledger lock in turn, and a read whose entry can't be written fails.
+- **Known limits:** an Admin can't follow or stop another's answer; the starter isn't told of an Admin's read, which only the ledger shows, and no route serves the ledger yet; whoever can query the database reads with no entry; a restart loses a direct answer; after a crash, the lost run's chat answers 409 `run_in_progress` until the run's hold has passed, at most 60 seconds; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
 - **Agent runs** wait for ADR-0013. Moving them to the worker means followers learn of new events across processes, by Redis or by reading the run store.
 
 ## Status
