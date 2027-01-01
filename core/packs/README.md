@@ -1,6 +1,6 @@
 # fource-packs
 
-The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them and lists them; the registry and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
+The pack system: how a pack declares itself and how it authors rules. Today it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, models the tables of installed versions, installs into them and reads them for the registry; the registry's routes and activation follow in WP-PK-02, and signing in WP-PK-03. [The pack system](../../docs/architecture/packs.md) says what each step does.
 
 **Owner:** R1
 
@@ -20,6 +20,9 @@ The pack system: how a pack declares itself and how it authors rules. Today it p
 | `install_pack(session, pack, by=)` | [Installs](../../docs/architecture/packs.md#installing) a `LoadedPack` in the session's organisation, with its files and its ledger entry |
 | `Installed` | What `install_pack` gives: `version`, `change` (`new`, `signatures` or `none`) and `added` |
 | `installed_versions(session)` | Every installed `PackVersion` of the organisation, by pack id and then by version number |
+| `list_packs(session)` | [The registry's](../../docs/architecture/packs.md#the-registry) list, a `PackSummary` for each installed pack |
+| `pack_detail(session, pack_id)` | One pack in full, as a `PackDetail` |
+| `PackNotFound` | No such pack in the organisation (`pack_not_found`) |
 | `PackVersionConflict` | The version is installed with other content (`pack_version_conflict`) |
 | `PackSignatureConflict` | The version is installed with another signature for the same role (`pack_signature_conflict`) |
 | `PackUnreadable` | A folder or file that was refused (`pack_unreadable`), with each problem in `problems` |

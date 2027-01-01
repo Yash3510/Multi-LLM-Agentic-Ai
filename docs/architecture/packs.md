@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions and [installs](#installing) into them. A server's operator installs and lists packs [from the command line](#from-the-command-line); no route reads them yet.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them and reads them back for [the registry](#the-registry). A server's operator installs and lists packs [from the command line](#from-the-command-line); no route reads them yet.
 
 ## Public interface
 
@@ -34,6 +34,9 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `install_pack(session, pack, by=)` | [Installs](#installing) a `LoadedPack`, as an `Installed` |
 | `Installed` | `version` (the `PackVersion`), `change` (`new`, `signatures` or `none`) and `added` (whose signatures were added) |
 | `installed_versions(session)` | Every installed `PackVersion` of the session's organisation, by pack id and then by version number |
+| `list_packs(session)` | [The registry's](#the-registry) list: a `PackSummary` for each installed pack, by id |
+| `pack_detail(session, pack_id)` | [The registry's](#the-registry) reading of one pack, as a `PackDetail` |
+| `PackNotFound` | `pack_not_found` (404), no such pack in the organisation |
 | `PackVersionConflict`, `PackSignatureConflict` | `pack_version_conflict` and `pack_signature_conflict` (409), [refusals to install](#installing) |
 | `PackUnreadable` | `pack_unreadable` (422). `problems` holds each as `<path>: <problem>`, with the line where PyYAML gives one |
 | `PackInvalid` | `pack_invalid` (422). `problems` holds every one as `<path>: <where>: <problem>` |
@@ -176,9 +179,34 @@ What happens when the version (`pack_id` and `version`) is already installed:
 
 `fource-server packs install <folder>` reads and checks a folder on the server's machine with `load_pack`, before any database is opened, then installs it in the organisation `FOURCE_ORG` as the system. `fource-server packs list` shows what is installed. What both print is under [running the server](api.md#running-it). There is no install route: sending a pack to the server is the signed bundle's work (WP-PK-03).
 
+## The registry
+
+Two reads of the session's organisation, for the web app's pack screens; the routes that will serve them are not built yet. Neither loads a file's bytes: file paths are read, and only for a version that names a `calculators`, `documents` or `workflows` folder.
+
+`list_packs(session)` gives one `PackSummary` for each installed pack, by id. It says what the active version says, or the newest installed when none is active.
+
+| Field | What it is |
+| --- | --- |
+| `id`, `version`, `kind`, `risk_tier`, `active` | The described version's |
+| `title`, `summary`, `depends` | From its manifest; each dependency is an `id` and a range |
+| `versions_installed` | How many versions of the pack are installed |
+| `locale` | The manifest's first locale |
+| `subjects`, `roles` | Each with its [namespaced id](#namespacing) and its label in `locale`, or the first label written when it has none in that one. A role also has its `core_role` |
+| `signatures` | `author` and `approver`, each a `key` and `signed_at` or None, from the `signatures` column |
+| `verified` | False: nothing checks a signature before WP-PK-03 |
+| `tests` | `total` and `state` |
+
+`total` counts the tests in the rule packs, the only tests with a format so far. `state` is `none` for a version with no rule pack and no file in a `calculators`, `documents` or `workflows` folder. Otherwise it is `passed` for the active version, since activation will take every test passing, and `not_run` for the rest: no result is stored.
+
+`pack_detail(session, pack_id)` gives the same fields and these, or `PackNotFound` for a pack not installed in the organisation:
+
+- `locales`, `min_profile` (None when the manifest names none) and `sha256`.
+- `rule_packs`: each with its `id` (namespaced), `title`, `effective_from`, `approved` (whether it names an `approved_by`), `missing_reading`, `tests` (how many) and `rules`. A rule is its `id` (local to its rule pack), `type`, `parameter` and `clauses`: every clause its outcomes name, each once.
+- `versions`, newest first: `version`, `sha256`, `installed_at`, `ledger` (the number of the entry that installed it) and `active`.
+
 ## Not built yet
 
-- WP-PK-02: the registry, activation and retirement.
+- WP-PK-02: the registry's routes, activation and retirement.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
