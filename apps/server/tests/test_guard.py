@@ -13,17 +13,27 @@ from fource.common import Settings
 from fource.db import Database
 from fource.identity import Role, User, create_user, issue_token
 from fource.ledger import read_entries
-from fource.server.deps import Approved, Auth, SignedIn, approved, requires, signed_in
+from fource.server.deps import (
+    Approved,
+    Auth,
+    SignedIn,
+    approved,
+    requires,
+    requires_any,
+    signed_in,
+)
 from fource.server.main import create_app
 
 pytestmark = pytest.mark.anyio
 PASSWORD = "correct horse battery"
 FOR_ADMINS = "/api/test/admins"
 FOR_APPROVED = "/api/test/approved"
+FOR_EITHER = "/api/test/either"
 
 
 def guarded(settings: Settings) -> FastAPI:
-    """The app with two routes of its own: one for any approved account, one for Admins."""
+    """The app with three routes of its own: one for any approved account, one for Admins,
+    one for Admins and Pack Approvers."""
     app = create_app(settings)
 
     async def for_admins(auth: Annotated[Auth, Depends(requires(Role.ADMIN))]) -> str:
@@ -32,7 +42,13 @@ def guarded(settings: Settings) -> FastAPI:
     async def for_approved(auth: Approved) -> str:
         return auth.user.email
 
+    async def for_either(
+        auth: Annotated[Auth, Depends(requires_any(Role.ADMIN, Role.PACK_APPROVER))],
+    ) -> str:
+        return auth.user.email
+
     app.add_api_route(FOR_ADMINS, for_admins)
+    app.add_api_route(FOR_EITHER, for_either)
     app.add_api_route(FOR_APPROVED, for_approved)
     return app
 
@@ -114,6 +130,29 @@ async def test_without_the_role_the_answer_is_forbidden_and_names_it(settings: S
     assert (allowed.status_code, allowed.json()) == (200, "alan@example.com")
 
 
+async def test_a_route_for_several_roles_lets_each_in_and_names_them_to_others(
+    settings: Settings,
+) -> None:
+    app = guarded(settings)
+    admin = await bearer(app, settings, "ada@example.com", [Role.ADMIN])
+    approver = await bearer(app, settings, "pia@example.com", [Role.PACK_APPROVER])
+    viewer = await bearer(app, settings, "vic@example.com", [Role.VIEWER])
+    async with client_of(app) as client:
+        answers = [await client.get(FOR_EITHER, headers=who) for who in (admin, approver)]
+        refused = await client.get(FOR_EITHER, headers=viewer)
+    await app.state.database.dispose()
+    assert [(answer.status_code, answer.json()) for answer in answers] == [
+        (200, "ada@example.com"),
+        (200, "pia@example.com"),
+    ]
+    expected = {
+        "code": "forbidden",
+        "message": "This needs the Admin or Pack Approver role.",
+        "role": "Admin, Pack Approver",
+    }
+    assert (refused.status_code, refused.json()) == (403, {"error": expected})
+
+
 async def test_a_role_taken_away_applies_to_the_next_request(settings: Settings) -> None:
     app = guarded(settings)
     admin = await bearer(app, settings, "ada@example.com", [Role.ADMIN])
@@ -175,7 +214,7 @@ async def test_every_route_needs_an_approved_account_unless_it_is_listed(
 ) -> None:
     app = create_app(settings)
     assert unguarded(app) == []
-    assert unguarded(guarded(settings)) == []  # requires(role) goes through the check too
+    assert unguarded(guarded(settings)) == []  # both role guards go through the check
 
 
 async def test_a_route_that_skips_the_check_is_caught(settings: Settings) -> None:
