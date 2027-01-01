@@ -227,6 +227,14 @@ The run calls can move to the server with the first step, following by `GET` unt
 | 4. Which ledger types record a run? | `run.start` and `run.cancel`, as recommended and as point 7.3 describes them. `model.call` carries the run's id | point 7.3 |
 | 5. May an Admin read another person's chat? | Yes, Admins too, with each read written to the ledger. The recommendation had been the starter only | point 7.4 |
 
+## Still for the owner
+
+The three come from point 7.4 and are to approve with the record.
+
+6. **The read entry's name and refs.** Recommended: `chat.read`, with `chat` and `owner`, and `chat` empty for a list. Others: the same with the name `chat.open`; or a second type, `chat.list`, with `owner` alone, so that no ref is ever empty.
+7. **What counts as one read?** Recommended: each answer of the chat route or the list route, with the run routes and the socket kept for the starter. Others: every route, one entry for an Admin and a chat in a stretch of time such as 15 minutes, so that an Admin can follow an answer live; or an entry for every request, polls included.
+8. **Does another person's list show titles?** Recommended: yes, and showing the list is recorded. Others: no titles and no entry for the list, so only opening a chat is recorded; or no list of another's chats yet, so an Admin needs the chat's id.
+
 ## Alternatives considered
 
 The options for each point are with it. For the record as a whole:
@@ -262,4 +270,4 @@ For who reads a chat, and what records it (point 7.4):
 
 ## Status
 
-Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first; the decisions above are not accepted yet. To be accepted by R1, with the questions answered, and by the frontend owner (R3) for the changes to the contract.
+Proposed on 2027-01-02. The project lead has accepted that this work comes next, with this record first, and answered its five questions the same day; the record as a whole is not accepted yet. It still needs the project lead's (R1) acceptance of all of it, the name and refs of `chat.read` included ([still for the owner](#still-for-the-owner)), and the frontend owner's (R3) acceptance of the changes to the contract.
