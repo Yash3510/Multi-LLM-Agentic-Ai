@@ -23,7 +23,7 @@ At commit `1dac3f62`, which this record starts from, the server has no route for
 
 The master plan splits the same ground into work packages: WP-RT-01 (run store, stage contract, durable execution, events; what it depends on, F-07, F-11 and LG-01, is built), WP-RT-02 (the Planner, with the conversation fast path), WP-SO-01 (sign-off) and WP-RT-07 (release and receipt). Its ADR-0013, on durable runs, the stage contract and workflows, is not written.
 
-The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point was the owner's to decide, it says so and names the question in [the owner's answers](#the-owners-answers-of-2027-01-02).
+The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point was the owner's to decide, it says so and names the question in [the owner's answers](#the-owners-answers-of-2027-01-02). Where a choice is still the owner's, the point says it is proposed and names the question in [still for the owner](#still-for-the-owner).
 
 ## Decision
 
@@ -159,6 +159,8 @@ The question's hash is keyed, as an unknown email's is ([ADR-0039](0039-every-ac
 **Context.** The proposal lets in the starter, a Reviewer who may decide the run and an Auditor, and leaves Admins to the owner. [Web screens](../architecture/web-screens.md#chatchatid-conversation) also has sharing by policy. On the proposal's branch, People already lists a person's chats to an Admin by title, on stand-in data, each a link to the chat.
 
 **Decision (the owner chose it on 2027-01-02, question 5).** The starter and any Admin of the same organisation may read a chat, and the ledger records each time an Admin is shown another person's. A direct answer has nothing to review, so a Reviewer's and an Auditor's access comes with WP-SO-01.
+
+That answer doesn't cover three things below, which are proposed, for the owner's approval: the entry's name and refs (question 6), which requests write it (question 7) and titles in another person's list (question 8), all [still for the owner](#still-for-the-owner).
 
 **The entry.** It is the third new type (point 7.3 has the other two):
 
