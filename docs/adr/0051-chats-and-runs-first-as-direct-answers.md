@@ -207,6 +207,7 @@ The options for each point are with it. For the record as a whole:
 
 - **The first step is the first endpoint that calls a model.** The sentences on the [API](../architecture/api.md#errors) and [model gateway](../architecture/models.md#errors) pages saying none does are updated with the code, as are the [ledger](../architecture/ledger.md#entries) page's types.
 - **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL`, the run's id passed to `model.call`, and two entry types.
+- **It replaces the endpoints proposed in [WP-UI-05, part 1](../architecture/frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event),** where a new run was answered with its id alone and a decision carried only the outcome. That list is updated when the routes are built.
 - **Questions and answers are kept in the database,** per organisation, with no route yet to delete or archive a chat. The ledger holds hashes only.
 - **Known limits:** a restart loses a direct answer; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
 - **Agent runs** wait for ADR-0013. Moving them to the worker means followers learn of new events across processes, by Redis or by reading the run store.
