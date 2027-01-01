@@ -73,7 +73,7 @@ After a person's Stop the text is kept and shown: the gateway records such a str
 
 ### 3. A direct answer runs in the server process; Stop is a flag on the run
 
-**Context.** The proposal's `POST` answers at once and closing the page stops nothing. A job's work and its completion commit together, jobs run at least once, there are no heartbeats and a lease must outlast the longest run ([ADR-0040](0040-job-queue-on-postgresql.md)), while a streamed answer has no limit on its whole length ([ADR-0045](0045-model-gateway.md) point 8). A worker runs one job at a time, so an answer would wait behind an ingest. [Live events](../architecture/live.md#rules-for-code-that-uses-it) have no replay, and without Redis they stay in one process.
+**Context.** The proposal's `POST` answers at once and closing the page stops nothing. A job's work and its completion commit together, jobs run at least once, there are no heartbeats and a lease must outlast the longest run ([ADR-0040](0040-job-queue-on-postgresql.md)), while a streamed answer has no time limit as a whole ([ADR-0045](0045-model-gateway.md) point 8). A worker runs one job at a time, so an answer would wait behind an ingest. [Live events](../architecture/live.md#rules-for-code-that-uses-it) have no replay, and without Redis they stay in one process.
 
 **Options.** A task in the server process; a job in the worker; or a third process for runs.
 
