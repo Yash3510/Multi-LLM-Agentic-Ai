@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Executable, select, update
+from sqlalchemy import Executable, event, select, update
 
 from fource.common import new_id
 from fource.db import Database
@@ -31,6 +31,7 @@ from fource.packs import (
     PackVersionFile,
     PackVersionNotFound,
     activate_pack,
+    active_packs,
     install_pack,
     load_pack,
     retire_pack,
@@ -601,3 +602,44 @@ async def test_a_pack_altered_since_it_was_activated_can_still_be_retired(
     assert (await retire(database, first, admin)).ledger is not None
     assert await active(database, first) == []
     assert (await entries(database, first))[-1].refs["pack_version"] == "tampered"
+
+
+async def test_the_active_packs_are_listed_by_id_without_reading_a_file(
+    orgs: Orgs, tmp_path: Path
+) -> None:
+    database, first, second = orgs
+    department, sector = load(tmp_path), load(tmp_path, SECTOR)
+    other = load(tmp_path, DEPARTMENT, ("id: example-department", "id: example-other"))
+    newer = load(tmp_path, DEPARTMENT, ("version: 0.3.0", "version: 0.4.0"))
+    await install(database, first, department, newer, other, sector)
+    admin = await person(database, first, Role.ADMIN)
+    async with database.org_session(first) as session:
+        assert await active_packs(session) == []
+    # Turned on out of id order, and the department not at its newest version.
+    await activate(database, first, admin, version="0.3.0")
+    await activate(database, first, admin, SECTOR, checks=checking("rules"))
+    await activate(database, first, admin, "example-other")
+    statements: list[str] = []
+
+    def seen(connection: object, cursor: object, statement: str, *rest: object) -> None:
+        statements.append(statement)
+
+    event.listen(database.engine.sync_engine, "before_cursor_execute", seen)
+    async with database.org_session(first) as session:
+        packs = await active_packs(session)
+    event.remove(database.engine.sync_engine, "before_cursor_execute", seen)
+    assert statements and not any("pack_files" in statement for statement in statements)
+    assert [pack.id for pack in packs] == [DEPARTMENT, "example-other", SECTOR]
+    found = packs[-1]
+    assert (found.version, found.sha256) == ("0.3.0", sector.sha256)
+    assert found.manifest == {k: v for k, v in sector.manifest.items() if k != "signatures"}
+    assert found.rule_packs == sector.rule_packs
+    assert (found.subjects, found.roles) == (sector.subjects, sector.roles)
+    assert [subject["id"] for subject in found.subjects] == [f"{SECTOR}/record"]
+    assert [role["id"] for role in found.roles] == [f"{SECTOR}/preparer"]
+    assert packs[0].version == "0.3.0" and packs[0].rule_packs == ()
+    await retire(database, first, admin, SECTOR)
+    async with database.org_session(first) as session:
+        assert [pack.id for pack in await active_packs(session)] == [DEPARTMENT, "example-other"]
+    async with database.org_session(second) as session:
+        assert await active_packs(session) == []
