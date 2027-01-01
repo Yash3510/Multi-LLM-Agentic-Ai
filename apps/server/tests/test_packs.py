@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 
 from fource.common import Settings
-from fource.db import Database
+from fource.db import Database, Org
 from fource.identity import Role, create_user
 from fource.packs import LoadedPack, install_pack, installed_versions, load_pack
 from fource.server.main import create_app
@@ -198,6 +198,22 @@ async def test_a_pack_that_is_not_installed_is_not_found(client: httpx.AsyncClie
     response = await client.get(f"{PACKS}/{SECTOR}")
     expected = {"code": "pack_not_found", "message": "That pack is not installed."}
     assert (response.status_code, response.json()) == (404, {"error": expected})
+
+
+async def test_another_organisations_packs_are_never_shown(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    database: Database = app.state.database
+    async with database.session() as session:
+        other = Org(slug="other", name="Other")
+        session.add(other)
+        await session.commit()
+    async with database.org_session(other.id) as session:
+        await install_pack(session, example(SECTOR), by=None)
+    await sign_in(client, "ada")
+    listed = await client.get(PACKS)
+    assert (listed.status_code, listed.json()) == (200, {"packs": [], "may_activate": False})
+    assert refusal(await client.get(f"{PACKS}/{SECTOR}")) == (404, "pack_not_found")
 
 
 async def test_the_contract_declares_the_error_envelope_for_the_pack_routes(
