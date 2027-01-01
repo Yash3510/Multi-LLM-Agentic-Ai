@@ -211,7 +211,7 @@ The options for each point are with it. For the record as a whole:
 - **It needs** a migration, the `core/runtime` package, `FOURCE_CHAT_MODEL` and the reason `no_chat_model`, an optional `run` argument on the gateway's `stream` and `complete` for `model.call`, and two entry types.
 - **It replaces the endpoints proposed in [WP-UI-05, part 1](../architecture/frontend.md#wp-ui-05-part-1-runs-in-the-fake-source-followed-from-the-last-event),** where a new run was answered with its id alone and a decision carried only the outcome. That list is updated when the routes are built.
 - **Questions and answers are kept in the database,** per organisation, with no route yet to delete or archive a chat. The ledger holds hashes only.
-- **Known limits:** a restart loses a direct answer; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
+- **Known limits:** a restart loses a direct answer; after a crash, the lost run's chat answers 409 `run_in_progress` until the run's hold has passed, at most 60 seconds; a person may have any number of chats running at once; a thinking block the model's template opened can show in a `delta` ([context](../architecture/models.md#context-and-thinking)); and a stopped answer is not checked for a cut prompt.
 - **Agent runs** wait for ADR-0013. Moving them to the worker means followers learn of new events across processes, by Redis or by reading the run store.
 
 ## Status
