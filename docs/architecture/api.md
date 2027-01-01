@@ -39,6 +39,7 @@ The canonical contract between the 4CE server and its clients, the web UI first.
 | `DELETE /api/collections/{id}/documents/{document_id}` | the collection's owner or an Admin, plus the CSRF header | removes the document; answers 204 ([below](#collections)) |
 | `GET /api/packs` | signed in to an approved account | `{"packs", "may_activate"}`: the organisation's installed [packs](#packs) |
 | `GET /api/packs/{id}` | signed in to an approved account | one installed pack, with its rule packs and versions ([below](#packs)) |
+| `PATCH /api/packs/{id}` | Admin or Pack Approver, plus the CSRF header | sends `{"active", "version"}`; turns the pack on or off and answers `{"pack", "ledger"}` ([below](#turning-a-pack-on-or-off)) |
 | `GET /api/openapi.json` | nothing | the full contract |
 
 Details the table leaves out:
@@ -128,7 +129,7 @@ A collection is a named set of documents ([knowledge](knowledge.md)). Every appr
 
 The installed [packs](packs.md) of the organisation, which every approved account reads, whatever its role. There is no install route: the server's operator installs a pack [from the command line](#running-it). Reading writes no ledger entry.
 
-`GET /api/packs` answers `{"packs", "may_activate"}`, the packs by id. `may_activate` is true for an Admin and a Pack Approver, who will be the ones to turn a pack on or off; no route does that yet. A pack is described as its active version says it, or its newest installed version when none is active:
+`GET /api/packs` answers `{"packs", "may_activate"}`, the packs by id. `may_activate` is true for an Admin and a Pack Approver, who may [turn a pack on or off](#turning-a-pack-on-or-off). A pack is described as its active version says it, or its newest installed version when none is active:
 
 ```json
 {
@@ -161,13 +162,29 @@ The installed [packs](packs.md) of the organisation, which every approved accoun
 - `rule_packs`, each with `id`, `title`, `effective_from`, `approved`, `missing_reading`, `tests` (how many) and `rules`, each rule with `id`, `type`, `parameter` and `clauses`.
 - `versions`, newest first, each with `version`, `sha256`, `installed_at`, `ledger` (the number of the entry that installed it) and `active`.
 
-An id that is not installed in the organisation is 404 `pack_not_found`. Before the database has the [pack tables](#running-it), both routes answer 503 `setup_incomplete`.
+An id that is not installed in the organisation is 404 `pack_not_found`. Before the database has the [pack tables](#running-it), the three pack routes answer 503 `setup_incomplete`.
+
+#### Turning a pack on or off
+
+`PATCH /api/packs/{id}` is for an Admin or a Pack Approver. It sends `{"active": true}` to [activate](packs.md#activating) a version or `{"active": false}` to [retire](packs.md#retiring) the active one. `version` (`x.y.z`) picks which installed version to activate, the newest when it is absent or `null`; turning a pack off reads no `version`.
+
+It answers `{"pack", "ledger"}`: the pack as `GET /api/packs` now lists it, and the number of the [`pack.activate` or `pack.retire` entry](ledger.md) the change wrote, or `null` when the pack already was as asked, so nothing was written. The pack is read after the change has committed.
+
+Each refusal writes nothing, and its `message` is a whole sentence to show as it is:
+
+- 403 `forbidden` for anyone else, before the body is looked at.
+- 404 `pack_not_found`, or `pack_version_not_found` for a version that isn't installed.
+- 409 from activating: `pack_version_active`, `pack_altered`, `pack_rules_not_approved`, `pack_not_signed`, `pack_tests_cannot_run`, `pack_tests_failed` and `pack_needs` ([what each checks](packs.md#activating)).
+- 409 from retiring: `pack_needed_by`.
+- 422 `validation_failed` for a body with no `active`, or a `version` that isn't `x.y.z`.
+
+**The server as shipped activates no pack:** nothing can check a signature before WP-PK-03, so a version that passes the earlier checks is 409 `pack_not_signed`. Retiring works.
 
 ## Roles and the guard
 
 - **Every signed-in endpoint but the session and sign-out needs an approved account,** one with at least one role ([ADR-0048](../adr/0048-managing-accounts.md), point 6). Such a route takes `Approved` (in `deps.py`) where those two take `SignedIn`, `requires(role)` when only one role may use it, or `requires_any(*roles)` when any one of several may. An account waiting for an Admin's approval (a sign-up, which has no role yet) gets 403 `approval_pending` from every other endpoint, and can still read its own session and sign out.
 - **`requires(role)`** builds on `Approved`: an approved account without the role gets 403 `forbidden`, which names the role in `role`. Both read the person's roles from the database on that request ([identity](identity.md#users-and-roles)), so a role taken away applies to the next call, and both refuse before the route reads any data, writing no ledger entry.
-- **`requires_any(*roles)`** is the same guard for several roles: holding any one of them is enough, and the 403 `forbidden` names them all, as in `"This needs the Admin or Pack Approver role."` with `"role": "Admin, Pack Approver"`. No route takes it yet.
+- **`requires_any(*roles)`** is the same guard for several roles: holding any one of them is enough, and the 403 `forbidden` names them all, as in `"This needs the Admin or Pack Approver role."` with `"role": "Admin, Pack Approver"`. [Turning a pack on or off](#turning-a-pack-on-or-off) takes it.
 - **The people list is the first route that needs a role:** `GET /api/admin/users` takes `requires(Role.ADMIN)`, so anyone else approved gets 403 `forbidden` with `"role": "Admin"`.
 - **A test walks the app's routes** (`apps/server/tests/test_guard.py`): only health, sign-in, sign-up and both setup calls may skip signing in, and only the session and sign-out may skip approval, so a new endpoint that forgets the guard fails it.
 - **Three 403s,** told apart by `code`: `csrf_failed` means a stale page, `approval_pending` an account still waiting for an Admin, and `forbidden` a missing role, named in `role` (every role that would do, when more than one would).
@@ -224,6 +241,15 @@ A 403 `forbidden` also names the role the request needs, or every role that may 
 | `document_refused` | 409 | the message: the malware scan refused the file, so it can only be removed |
 | `duplicate_document` | 409 | the message: the collection already holds this content |
 | `pack_not_found` | 404 | the not-found screen: no such pack installed in this organisation |
+| `pack_version_not_found` | 404 | the message: that version of the pack isn't installed; reload the pack |
+| `pack_version_active` | 409 | the message: retire the active version first |
+| `pack_altered` | 409 | the message, for an administrator: the stored pack changed after it was installed |
+| `pack_rules_not_approved` | 409 | the message: a rule pack names no approver |
+| `pack_not_signed` | 409 | the message: a signature is missing or can't be checked; on the server as shipped, every activation that gets this far |
+| `pack_tests_cannot_run` | 409 | the message: nothing can run some of the pack's tests yet |
+| `pack_tests_failed` | 409 | the message, which names the tests that failed |
+| `pack_needs` | 409 | the message: activate the packs it depends on first |
+| `pack_needed_by` | 409 | the message: retire the packs that need this one first |
 | `cross_org_write` | 403 | a generic failure; a bug or an attack, never a normal path |
 | `rate_limit_unavailable` | 503 | "paused, try again shortly"; the server can't check its rate limit (Redis is down), so it refuses sign-in, setup and sign-up |
 | `setup_incomplete` | 503 | "the server isn't set up", for an administrator: the database isn't migrated, or not as far as this version needs (`just migrate`) |

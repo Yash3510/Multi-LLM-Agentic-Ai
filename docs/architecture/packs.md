@@ -11,7 +11,7 @@ tags: [4ce, architecture, packs]
 
 # Pack system
 
-A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them, reads them back for [the registry](#the-registry), [activates](#activating) and [retires](#retiring) a version and lists [the active packs](#the-active-packs). A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API reads them back.
+A pack adds one industry or department to 4CE as data: a manifest, rule packs and other files. The code is [`core/packs`](../../core/packs/README.md). It is WP-PK-02, built one step at a time; so far it publishes the two draft specs (WP-PK-01), reads a pack folder safely, computes the pack's hash, checks a pack against the specs and for what the specs can't say, namespaces its ids, has [the tables](#the-tables) for installed versions, [installs](#installing) into them, reads them back for [the registry](#the-registry), [activates](#activating) and [retires](#retiring) a version and lists [the active packs](#the-active-packs). A server's operator installs and lists packs [from the command line](#from-the-command-line), and the API [reads them back and turns them on and off](api.md#packs).
 
 ## Public interface
 
@@ -196,7 +196,7 @@ What happens when the version (`pack_id` and `version`) is already installed:
 
 Two reads of the session's organisation, for the web app's pack screens. [`GET /api/packs` and `GET /api/packs/{id}`](api.md#packs) serve them to any approved account. Neither loads a file's bytes: file paths are read, and only for a version that names a `calculators`, `documents` or `workflows` folder.
 
-`list_packs(session)` gives one `PackSummary` for each installed pack, by id. It says what the active version says, or the newest installed when none is active.
+`list_packs(session)` gives one `PackSummary` for each installed pack, by id. It says what the active version says, or the newest installed when none is active. The server may update the `version` column, so a value that isn't a version doesn't fail a read: its row counts as the pack's oldest.
 
 | Field | What it is |
 | --- | --- |
@@ -219,7 +219,7 @@ Two reads of the session's organisation, for the web app's pack screens. [`GET /
 
 ## Activating
 
-`activate_pack(session, pack_id, version=, by=, checks=)` turns on an installed version, the newest when `version` is None, for the user `by`. It runs in the caller's transaction under the organisation's lock, so call it first in its session. The user is read again there and must be an active Admin or Pack Approver (`forbidden`), as the owner decided on 2026-12-27.
+`activate_pack(session, pack_id, version=, by=, checks=)` turns on an installed version, the newest when `version` is None, for the user `by`. It runs in the caller's transaction under the organisation's lock, so call it first in its session. The user is read again there and must be an active Admin or Pack Approver (`forbidden`), as the owner decided on 2026-12-27. [`PATCH /api/packs/{id}`](api.md#turning-a-pack-on-or-off) calls it, and `retire_pack`, for the web app. The server passes `PackChecks()`, the two refusing seams below, unless `create_app` is given others.
 
 Activating the active version writes nothing (`ledger` is None). One version of a pack is active at a time, so another is refused while one is (`pack_version_active`, "Retire it first"); upgrades wait for Phase 3. Then these checks run, in order, and the first that fails refuses:
 
@@ -256,7 +256,6 @@ Otherwise the version is marked inactive, its `activated_at` and `activated_by` 
 
 ## Not built yet
 
-- WP-PK-02: the route that activates and retires over the API.
 - WP-PK-03: signing and verifying.
 
 ## Known limits of the design
