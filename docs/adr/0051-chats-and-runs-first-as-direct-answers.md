@@ -23,7 +23,7 @@ At commit `1dac3f62`, which this record starts from, the server has no route for
 
 The master plan splits the same ground into work packages: WP-RT-01 (run store, stage contract, durable execution, events; what it depends on, F-07, F-11 and LG-01, is built), WP-RT-02 (the Planner, with the conversation fast path), WP-SO-01 (sign-off) and WP-RT-07 (release and receipt). Its ADR-0013, on durable runs, the stage contract and workflows, is not written.
 
-The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point is for the owner to decide, it says "proposed" and names the question.
+The proposal fits the [API](../architecture/api.md)'s conventions in most things. It disagrees with the master plan or our own designs in five places, and in a few smaller ones. Each is settled below. Where a point is for the owner to decide, it says "proposed" and names the [question](#questions-for-the-owner).
 
 ## Decision
 
@@ -42,8 +42,8 @@ A person asks, the configured model answers, and the chat is kept. There are no 
 
 - **Shapes** are the proposal's. A chat is `id`, `title`, `updated_at` and `outcome`; a run is `id`, `chat_id`, `question`, `asked_at`, `finished` and `events`. The title is the first line of the first question, cut to 100 characters. `outcome` is `direct`, `interrupted` (stopped, or an error) or null while the run is unfinished.
 - **Every route takes an approved account,** and each write by cookie takes the CSRF header ([guard](../architecture/api.md#roles-and-the-guard)). A chat is read with its owner in the query's filter, so nothing of another person's is loaded first. Another's chat or run, and one that doesn't exist, are both 404 `chat_not_found` or `run_not_found`.
-- **A question** is 1 to 32,000 characters once trimmed, line breaks allowed, no NUL; else 422 `validation_failed`. A chat with an unfinished run takes no new one: 409 `run_in_progress`.
-- **Kept, per organisation, under forced row-level security:** `chats` (owner, title, times), `runs` (chat, question, model, times, how it ended, and what points 3 and 6 need) and `run_events` (run, `seq`, time, type, data). `seq` counts from 1 in each run and is unique in it. A partial unique index allows one unfinished run a chat. The app role gets no `DELETE` on any of the three, and no `UPDATE` on events, because ledger entries name runs and chats.
+- **A question** is 1 to 32,000 characters once trimmed, line breaks allowed, no NUL; else 422 `validation_failed`. A chat with an unfinished run takes no new one: 409 `run_in_progress`. Trying again after a stop or an error is a new run in the same chat.
+- **Kept, per organisation, under forced row-level security:** `chats` (owner, title, times), `runs` (chat, question, model, times, how it ended, and what points 3 and 6 need) and `run_events` (run, `seq`, time, type, data). `seq` counts from 1 in each run and is unique in it. A partial unique index allows one unfinished run a chat. The app role gets no `DELETE` on any of the three, because ledger entries name runs and chats, and no `UPDATE` on events: an event is never rewritten.
 - **No messages are kept apart from these.** A question and its answer are a run's `question` and its `delta`s joined.
 - **The code** is a `core/runtime` package (the master plan's place for the run store) for the store and the runner, and the routes in `apps/server`.
 - **The model** is the one a new setting, `FOURCE_CHAT_MODEL`, names. Without it both `POST`s answer 503 `model_unsupported` and keep nothing. Each call asks for at most 2,048 tokens, with thinking off; only answer text is kept or sent.
@@ -115,7 +115,7 @@ Any approved account may ask, which [ADR-0048](0048-managing-accounts.md) leaves
 
 **Decision.** End it with `error`, for direct answers only. Agent runs resume from the last saved stage (WP-RT-01, ADR-0013).
 
-A runner holds its run under an id of its own and a time 60 seconds ahead, moved on every 10 seconds, and writes only while it still holds the run, as the job queue does with its holder. The server ends a run whose time has passed, at start-up and when the run or its chat is next read or asked in, with code `run_lost`; a clean shutdown ends its own runs the same way. `run_lost` appears only in events.
+A runner holds its run under an id of its own and a time 60 seconds ahead, moved on every 10 seconds, and writes only while it still holds the run, as the job queue does with its holder. The server ends a run whose time has passed, at start-up and when the run or its chat is next read, listed or asked in, with code `run_lost`; a clean shutdown ends its own runs the same way. `run_lost` appears only in events.
 
 **Changes:** one new code. The master plan's durability holds for agent runs, not for direct answers, where the person asks again.
 
@@ -127,7 +127,7 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 
 **Options.** The core role in `role`; a second key for the pack's; or the pack's role in `role`.
 
-**Decision.** The core role in `role`. The message may name the pack's word, and the screen has the gate from the `sign-off` event. **Changes:** the API page stands; the proposal's wording.
+**Decision.** The core role in `role`. The message may name the pack's word, and the screen has the gate from the `sign-off` event. **Changes:** the proposal's wording. The API page stands.
 
 #### 7.2 The socket is `/api/ws`
 
@@ -163,6 +163,34 @@ A runner holds its run under an id of its own and a time 60 seconds ahead, moved
 **Context.** The proposal says `apps/server/tests/test_guard.py` already lists a socket that skips the guard. That is so on the branch it was written on, but not yet here: at `1dac3f62` [the walk](../../apps/server/tests/test_guard.py) skips every route that isn't an `APIRoute`. That also leaves out every route added with `include_router`, which is all of the app's: the pinned FastAPI (0.143.3) keeps an included router as one wrapper that is not an `APIRoute` (read in its source, not run). So the walk checks none of them today. Commit `12c4ca1e` fixes both and is not in this stack. The guards in [`deps.py`](../../apps/server/src/fource/server/deps.py) take a `Request`, which a socket route can't use.
 
 **Decision.** Bring `12c4ca1e`, and `208922e2` with it, into the backend's stack before the first chat route, so that the walk checks the new routes. The socket step adds a guard for sockets, checks `Origin` against the public host, and while a socket is open re-reads the session, the token's version and the roles at least every 5 seconds, closing with 4401.
+
+## Changes to the proposed routes and the web client
+
+What the frontend owner would adjust, if this record is accepted. Everything else in the proposal's "Chat and runs, first" stands.
+
+| Where | Change |
+| --- | --- |
+| The socket | `/api/ws`, not `/ws`. The development proxy turns websocket forwarding on for `/api`, sending the server's own `Origin` |
+| Both `POST`s | can also answer 503 `model_unsupported` (no chat model is set) and 409 `direct_answers_off`; the app shows each |
+| A question | at most 32,000 characters |
+| A run ending in `error` | remove the text streamed for it; read again, it has no `delta`. A stopped run keeps its text |
+| `direct` | also carries `finish`; say that the answer was cut when it is `length` |
+| `error` | `code` may be `run_lost` |
+| Stop | 204 comes first and `stopped` a moment later, so keep following until the run ends |
+| `outcome` | `direct`, `interrupted` or null until agent runs exist |
+| Who sees a chat | only its starter in the first step |
+| Sign-off (third step) | the `sign-off` event carries `fingerprint`, the decision sends it back, and 409 `review_changed` is a new refusal |
+| `forbidden` (third step) | `role` is always a core role |
+
+The run calls can move to the server with the first step, following by `GET` until the socket exists, before the generated client, with shapes written by hand ([ADR-0046](0046-connect-screens-to-the-server-one-at-a-time.md) point 5).
+
+## Questions for the owner
+
+1. **Which questions get a direct answer?** Recommended: every one, while no tier 2 or 3 pack is active (point 4). Others: every one, always; only small talk; none until the Planner exists.
+2. **Where does a direct answer run?** Recommended: a task in the server process, lost by a restart (points 3 and 6). Others: a job in the worker, which outlives a server restart and needs heartbeats and a way to pass events between processes; or a process of its own.
+3. **What happens to text streamed before an error?** Recommended: taken away (point 2). Others: kept and marked unconfirmed; kept as it is; or no streaming.
+4. **What does the ledger record for a run?** Recommended: `run.start` and `run.cancel` (point 7.3). Other: `run.start` and `run.end` with the outcome, which also records errors.
+5. **May an Admin read another person's chat?** Recommended: no, only the starter (point 7.4). Others: yes, each read written to the ledger; or an Admin and an Auditor, likewise.
 
 ## Status
 
