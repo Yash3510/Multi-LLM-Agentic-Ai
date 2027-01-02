@@ -15,7 +15,7 @@ import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from pydantic import SecretStr
-from sqlalchemy import Connection, create_engine, select, text
+from sqlalchemy import Connection, create_engine, select, text, update
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,7 +35,7 @@ from fource.jobs import (
 )
 from fource.knowledge import documents
 from fource.ledger import EntryType, append, read_entries, verify_ledger
-from fource.packs import PackChecks
+from fource.packs import PackChecks, PackVersion, install_pack, load_pack
 from fource.server import cli
 from fource.server.main import UnsafeDatabaseRole, create_app
 from fource.server.migrate import downgrade, upgrade
@@ -1525,6 +1525,38 @@ async def test_a_pack_id_with_a_nul_is_not_found_on_postgres(
     answers += [await admin.patch(path, json={"active": active}) for active in (True, False)]
     told = [(answer.status_code, answer.json()["error"]["code"]) for answer in answers]
     assert told == [(404, "pack_not_found")] * 4
+
+
+async def test_packs_are_installed_activated_and_retired_on_postgres(
+    orgs: tuple[uuid.UUID, uuid.UUID],
+    pg_packs: tuple[Database, httpx.AsyncClient, httpx.AsyncClient],
+) -> None:
+    """The whole path as the app role: the JSON columns are compared with the stored files, and
+    the rows are updated under row-level security."""
+    database, admin, viewer = pg_packs
+    names = ("example-department", "example-sector")
+    for name in names:
+        async with database.org_session(orgs[0]) as session:
+            await install_pack(session, load_pack(PACK_TEST_DATA / "packs" / name), by=None)
+    department, sector = (f"/api/packs/{name}" for name in names)
+
+    async def turn(path: str, active: bool) -> tuple[int, str | None]:
+        answer = await admin.patch(path, json={"active": active})
+        return answer.status_code, answer.json().get("error", {}).get("code")
+
+    assert await turn(sector, True) == (409, "pack_needs")
+    assert await turn(department, True) == (200, None)
+    assert await turn(sector, True) == (200, None)
+    assert await turn(department, False) == (409, "pack_needed_by")
+    assert await turn(sector, False) == (200, None)
+    assert await turn(department, False) == (200, None)
+    listed = (await viewer.get("/api/packs")).json()["packs"]
+    assert [(pack["id"], pack["active"]) for pack in listed] == [(name, False) for name in names]
+    detail = (await viewer.get(sector)).json()
+    assert listed[1].items() <= detail.items()
+    async with database.org_session(orgs[0]) as session:
+        await session.execute(update(PackVersion).values(risk_tier=3))
+    assert await turn(department, True) == (409, "pack_altered")
 
 
 async def switched_while_locked(
