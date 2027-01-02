@@ -188,6 +188,28 @@ async def test_a_chat_is_recorded_with_hashes_only(
     assert "model call chat chat-model on llamacpp: ok in" in caplog.text
 
 
+async def test_a_call_made_for_a_run_names_it_in_model_call(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    streamed = httpx.Response(200, stream=Paced(events(ANSWER)))
+    gateway = Fake("vllm", streamed, answer("vllm"), answer("vllm")).gateway()
+    run = uuid.uuid4()
+    async with database.org_session(first) as session:
+        async with gateway.stream(session, REQUEST, actor=ACTOR, run=run) as stream:
+            assert [chunk.text async for chunk in stream] == [ANSWER]
+        await gateway.complete(session, REQUEST, actor=ACTOR, run=run)
+        await gateway.complete(session, REQUEST, actor=ACTOR)  # made for no run
+    found = await entries(database, first)
+    assert [entry.run for entry in found] == [str(run), str(run), None]
+    for entry in found:  # the run is a field of its own: no ref or hash changes with it
+        assert entry.refs.keys() == found[2].refs.keys()
+        assert (entry.inputs_sha256, entry.outputs_sha256) == (
+            chat_inputs(REQUEST),
+            hashlib.sha256(ANSWER.encode()).hexdigest(),
+        )
+
+
 async def test_a_failed_call_records_nothing_and_logs_only_its_class(
     orgs: tuple[Database, uuid.UUID, uuid.UUID], caplog: pytest.LogCaptureFixture
 ) -> None:
