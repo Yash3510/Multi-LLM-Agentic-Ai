@@ -31,6 +31,7 @@ Reason = Literal[
     "image_type",
     "no_embeddings",
     "no_chat",
+    "no_chat_model",
 ]
 
 _MESSAGES: dict[Reason, str] = {
@@ -61,6 +62,7 @@ _MESSAGES: dict[Reason, str] = {
     "image_type": "The model server doesn't read that image type.",
     "no_embeddings": "The model doesn't give embeddings.",
     "no_chat": "The model gives embeddings only.",
+    "no_chat_model": "No chat model is set: set FOURCE_CHAT_MODEL.",
 }
 
 
