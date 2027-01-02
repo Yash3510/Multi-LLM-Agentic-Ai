@@ -3,7 +3,7 @@ title: "Pack system"
 type: architecture
 status: active
 owner: R1
-updated: 2026-12-28
+updated: 2027-01-02
 covers:
   - core/packs/
 tags: [4ce, architecture, packs]
@@ -36,7 +36,7 @@ A pack adds one industry or department to 4CE as data: a manifest, rule packs an
 | `installed_versions(session)` | Every installed `PackVersion` of the session's organisation, by pack id and then by version number; a row whose `version` column isn't a version comes first, as the oldest |
 | `list_packs(session)` | [The registry's](#the-registry) list: a `PackSummary` for each installed pack, by id |
 | `pack_detail(session, pack_id)` | [The registry's](#the-registry) reading of one pack, as a `PackDetail` |
-| `PackNotFound` | `pack_not_found` (404), no such pack in the organisation |
+| `PackNotFound` | `pack_not_found` (404), no such pack in the organisation. An id that can't be stored (one with a NUL) was never installed, so it gets this too |
 | `PackVersionConflict`, `PackSignatureConflict` | `pack_version_conflict` and `pack_signature_conflict` (409), [refusals to install](#installing) |
 | `activate_pack(session, pack_id, version=, by=, checks=)` | [Activates](#activating) an installed version, as a `Changed` |
 | `Changed` | `version` (the `PackVersion`) and `ledger`, the entry's number or None when nothing was to change |

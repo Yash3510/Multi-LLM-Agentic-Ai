@@ -57,7 +57,7 @@ class SignupClosed(FourceError):
 
 
 class Forbidden(FourceError):
-    """Signed in, but without the role the request needs; the answer names the role."""
+    """Signed in, but without a role the request accepts; the answer names each that would do."""
 
     code = "forbidden"
     status = 403
