@@ -612,6 +612,42 @@ async def test_leaving_a_stream_early_stops_the_server_and_records_what_was_read
     assert entry.outputs_sha256 == hashlib.sha256(b"It ").hexdigest()
 
 
+async def test_a_stream_cancelled_inside_its_block_is_recorded_as_stopped(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    body = Paced(events("It ", "is ", "4."), gap=1.0)  # cancelled in the wait for the next one
+    fake = Fake("vllm", httpx.Response(200, stream=body))
+    received: list[str] = []
+    async with database.org_session(first) as session:
+        async with fake.gateway().stream(session, REQUEST, actor=ACTOR) as stream:
+            with anyio.CancelScope() as reading:
+                async for chunk in stream:
+                    received.append(chunk.text)
+                    reading.cancel()
+    assert (received, body.closed, stream.finish_reason) == (["It "], True, "stopped")
+    (entry,) = await entries(database, first)
+    assert entry.refs["finish_reason"] == "stopped"
+    assert entry.outputs_sha256 == hashlib.sha256(b"It ").hexdigest()
+
+
+async def test_a_cancellation_that_leaves_a_stream_s_block_records_nothing(
+    orgs: tuple[Database, uuid.UUID, uuid.UUID],
+) -> None:
+    database, first, _ = orgs
+    body = Paced(events("It ", "is ", "4."), gap=1.0)
+    fake = Fake("vllm", httpx.Response(200, stream=body))
+    received: list[str] = []
+    async with database.org_session(first) as session:
+        with anyio.CancelScope() as around:
+            async with fake.gateway().stream(session, REQUEST, actor=ACTOR) as stream:
+                async for chunk in stream:
+                    received.append(chunk.text)
+                    around.cancel()
+    assert (received, body.closed) == (["It "], True)
+    assert await entries(database, first) == []
+
+
 async def test_a_stream_that_failed_records_nothing_even_when_the_error_was_caught(
     orgs: tuple[Database, uuid.UUID, uuid.UUID],
 ) -> None:
