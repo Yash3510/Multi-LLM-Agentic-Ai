@@ -25,6 +25,8 @@ The model gateway: what is to be the one way 4CE calls a model (master plan §7.
 | `ModelError` and its kinds | `ModelUnavailable` (503, `model_unavailable`), `ModelTimeout` (504, `model_timeout`), `ModelFailed` (502, `model_failed`), `ModelContextExceeded` (413, `model_context_exceeded`, with `prompt_tokens` and `context_tokens` when known), `ModelUnsupported` (503, `model_unsupported`: an administrator must act). Each has a `reason` (`Reason`) for logs and retries and a fixed message that never quotes the server, the model id, the URL or the key |
 | `looks_like_a_path(model)` | Whether a model id is a file path (as llama.cpp's server names a model started without `--alias`); a request refuses such an id, so no path reaches an entry or a log |
 
+The reason `no_chat_model` is not one the gateway raises: it is for a caller with no chat model set, and nothing raises it yet.
+
 A model id is 1 to 200 printable characters with no space at either end. Every check raises `ValueError` with a fixed message. The reprs of requests, messages, images and results leave out text, thinking, images, stop strings and vectors, so one printed into a log carries no content.
 
 ## The gateway
@@ -38,24 +40,25 @@ A model id is 1 to 200 printable characters with no space at either end. Every c
 
 ## A chat
 
-`complete(session, request, actor=)` sends a `ChatRequest` and gives back the whole answer as a `ChatResult`. It reads it as a stream, as both adapters always ask for it, so a whole answer ends well by the same rule as a [streamed](#streamed-answers) one. What is refused, checked, recorded and logged below holds for both.
+`complete(session, request, actor=, run=None)` sends a `ChatRequest` and gives back the whole answer as a `ChatResult`. It reads it as a stream, as both adapters always ask for it, so a whole answer ends well by the same rule as a [streamed](#streamed-answers) one. What is refused, checked, recorded and logged below holds for both.
 
 - What the server's list rules out is refused as `ModelUnsupported` before anything is sent. An id is compared as the server lists it (Ollama serves `<id>` as `<id>:latest`); one that a list up to a minute old doesn't hold is looked for once more in a fresh one, and then is `not_served`. A model Ollama would run on another host is `remote`, a chat to an embedding model `no_chat`, images to a model without vision `no_vision`, and an image of a type the server's kind doesn't take (the [table below](#server-kinds)) `image_type`.
 - LM Studio and generic servers may answer any internal error with 404, so when one of them refuses a chat as not served, the list is fetched again: the call is `not_served` only if the id has gone from it, else `ModelFailed` (`failed`).
 - The result holds the requested id, the answer's text, apart from it the thinking, the finish reason and the settings the server could not apply. The thinking is what the server sent in its own field and what it wrote into the text as [a `<think>` block](#reading-answers), one its template opened included; thinking that arrives although `allow_thinking=False` adds `thinking` to the settings not applied. The token counts are the server's when it gives a prompt count above zero and an answer count; otherwise both are estimated at one token per 4 bytes, of the messages' text and of the text and thinking that arrived (images are not counted).
 - Some servers can cut an over-long prompt, or shift their context while answering, without refusing ([the kinds](#server-kinds) with a floor or shift check). For them, when the prompt count is above zero and the answer count is given: fewer prompt tokens than one per 8 bytes of the messages' text is `ModelContextExceeded` (`cut`), and prompt and answer tokens together above the model's known context `ModelContextExceeded` (`shifted`). The answer is dropped.
 - Once a whole answer has arrived, a `model.call` entry is added to the caller's session, so it is committed with the caller's work or not at all ([what it holds](../../docs/architecture/ledger.md#entries)). Its `inputs_sha256` is `chat_inputs(request)`: the SHA-256 of the request as the caller built it, in the ledger's canonical JSON, with each image as its own SHA-256 and only the settings that were set. It is never made from what one server is sent, so a request hashes alike on every server.
+- A call made for a run takes its id as `run`, and the entry's `run` field holds it ([ADR-0051](../../docs/adr/0051-chats-and-runs-first-as-direct-answers.md)); without `run` the field is null. The refs and hashes are the same either way.
 - A call that fails raises a `ModelError` and records nothing, [within the time limit](#time-limits-and-the-cap) or past it.
 - Each `complete()` or `embed()` that returns or fails with a `ModelError` writes one INFO line to `fource.models`: the operation (`chat`, `chat.stream` for a stream, or `embed`), the model id, the server's kind (`unknown` before it is found), `ok` or the error's code and reason, and the milliseconds. Never a prompt, an answer, the URL, the key or the server's text. A stream's line follows how the call ends: a chat refused before the block is written with that error; a block that ends without an error writes `ok`, or the error of a stream that failed; a `ModelError` that leaves the block is written as the call's, even one that other code in the block raised; and a block that raises anything else, a cancellation included, writes no line, even if the stream had failed.
 
 ## Streamed answers
 
-`stream(session, request, actor=)` is an async context manager that gives a `ChatStream`. Iterating it gives `StreamChunk`s, answer text or thinking, as the server writes them.
+`stream(session, request, actor=, run=None)` is an async context manager that gives a `ChatStream`. Iterating it gives `StreamChunk`s, answer text or thinking, as the server writes them.
 
 - The text is provisional until the block ends without an error: the token counts, and so the [two checks on them](#a-chat), come with the answer's last event. A reply can fail after all of its text has arrived.
 - Leaving the block early, or a cancellation, closes the request, so the server stops writing.
 - After a block that ends without an error, the stream has `finish_reason`, `usage` and `unapplied`, and the call is recorded as `complete()` records it, with `operation` `chat.stream`. A block left before the answer ended is recorded too: `finish_reason` `stopped`, the hash of the text given so far and estimated counts, with no check on them.
-- A stream that failed records nothing, even when the caller caught the error: `failed` is then true and `error` holds the `ModelError`. A block that raises records nothing either.
+- A stream that failed records nothing, even when the caller caught the error: `failed` is then true and `error` holds the `ModelError`. A block that raises records nothing either, and a cancellation that leaves the block is one such. To stop a stream and still have it recorded, cancel the reading inside the block, which then ends as one left early.
 - A `<think>` block is taken out as it comes. One the model's template opened shows only its closing tag, and taking it out would hold every answer back, so it stays in the text and `unapplied` names `thinking`.
 
 ## Embeddings
