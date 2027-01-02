@@ -4,6 +4,15 @@ never meet. No table holds them: they are computed from the manifest."""
 from collections.abc import Mapping
 from typing import cast
 
+from fource.packs.errors import PackNotFound
+
+
+def require_storable(pack_id: str) -> None:
+    """`PackNotFound` for an id with a NUL: PostgreSQL text can't hold one, so no such pack
+    was ever installed, and a query for it would fail."""
+    if "\x00" in pack_id:
+        raise PackNotFound("That pack is not installed.")
+
 
 def qualified(pack_id: str, local_id: str) -> str:
     """A pack's id of a subject, a role or a rule pack, with the pack's own in front."""

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fource.packs.checks import FILE_TESTED_KINDS, kinds_to_test
 from fource.packs.errors import PackNotFound
-from fource.packs.ids import namespaced, qualified
+from fource.packs.ids import namespaced, qualified, require_storable
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.versions import Version
 
@@ -170,6 +170,7 @@ async def list_packs(session: AsyncSession) -> list[PackSummary]:
 
 async def pack_detail(session: AsyncSession, pack_id: str) -> PackDetail:
     """One pack of the session's organisation, or `PackNotFound`."""
+    require_storable(pack_id)
     found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
     versions = sorted(found, key=_order)
     if not versions:

@@ -38,6 +38,7 @@ from fource.packs.errors import (
     PackVersionNotFound,
 )
 from fource.packs.hashing import canonical_json, pack_sha256
+from fource.packs.ids import require_storable
 from fource.packs.models import PackVersion, PackVersionFile
 from fource.packs.reading import PackFile, contents_folders
 from fource.packs.validate import rule_pack_paths
@@ -74,6 +75,7 @@ async def activate_pack(
     writes nothing. Call it first in its session: it takes the organisation's lock."""
     await lock_org(session)
     await _require_activator(session, by)
+    require_storable(pack_id)
     found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
     versions = list(found)
     row = _wanted(pack_id, versions, version)
@@ -109,6 +111,7 @@ async def retire_pack(session: AsyncSession, pack_id: str, *, by: uuid.UUID) -> 
     session: it takes the organisation's lock."""
     await lock_org(session)
     await _require_activator(session, by)
+    require_storable(pack_id)
     found = await session.scalars(select(PackVersion).where(PackVersion.pack_id == pack_id))
     versions = list(found)
     row = next((each for each in versions if each.active), None)
