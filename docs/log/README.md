@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2027-01-03 | [Chats and runs: a model call names the run it was made for](2027/01/2027-01-03-wp-wp-rt-01-gateway-run.md) | WP-RT-01 |
 | 2027-01-03 | [Chats and runs: the route walk reads every route](2027/01/2027-01-03-wp-wp-rt-01-route-walk.md) | WP-RT-01 |
 | 2027-01-03 | [Pack system: a pack id with a NUL answers 404](2027/01/2027-01-03-fix-wp-pk-02-nul-pack-id.md) | WP-PK-02 |
 | 2027-01-02 | [Chats and runs: ADR-0051, direct answers first](2027/01/2027-01-02-wp-wp-rt-01-chat-adr.md) | WP-RT-01 |
