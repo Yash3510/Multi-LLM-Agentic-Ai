@@ -220,7 +220,8 @@ async def test_an_unsigned_pack_says_it_has_no_signature(
     assert found["rule_packs"] == []
 
 
-@pytest.mark.parametrize("pack_id", [SECTOR, "%00"])  # no text column can hold a NUL
+# PostgreSQL text can't hold a NUL, and SQLite must answer the same.
+@pytest.mark.parametrize("pack_id", [SECTOR, "%00"])
 async def test_a_pack_that_is_not_installed_is_not_found(
     client: httpx.AsyncClient, pack_id: str
 ) -> None:
