@@ -31,3 +31,9 @@ def test_each_error_has_its_code_status_and_a_fixed_message() -> None:
     assert (exceeded.prompt_tokens, exceeded.context_tokens) == (258, 512)
     messages = [ModelFailed(reason).message for reason in get_args(Reason)]
     assert all(messages) and len(set(messages)) == len(messages)  # one per reason
+
+
+def test_a_missing_chat_model_has_a_reason_of_its_own() -> None:
+    error = ModelUnsupported("no_chat_model")  # not no_chat: that model only embeds
+    assert (error.code, error.status, error.reason) == ("model_unsupported", 503, "no_chat_model")
+    assert error.message == "No chat model is set: set FOURCE_CHAT_MODEL."
