@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2027-01-02 | [Pack system: the registry's reads](2027/01/2027-01-02-wp-wp-pk-02-registry.md) | WP-PK-02 |
 | 2027-01-02 | [Pack system: installing and listing packs from the command line](2027/01/2027-01-02-wp-wp-pk-02-install-command.md) | WP-PK-02 |
 | 2027-01-02 | [Pack system: installing a pack version](2027/01/2027-01-02-wp-wp-pk-02-install.md) | WP-PK-02 |
 | 2026-12-28 | [Pack system: the migration that creates the pack tables](2026/12/2026-12-28-wp-wp-pk-02-migration.md) | WP-PK-02 |
