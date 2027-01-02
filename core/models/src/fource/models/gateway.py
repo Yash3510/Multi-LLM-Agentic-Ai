@@ -4,12 +4,14 @@ It finds the server's kind (design D29), once, reads its model list as the serve
 written and sends texts to be embedded, within time limits and a cap on requests in flight
 (D20). It keeps a model's thinking apart from its answer (D33), fails an answer the counts show
 was cut or shifted (D31), checks vectors and scales them to unit length (D36) and records each
-call that ends well as a hash-only `model.call` entry in the caller's session (D19)."""
+call that ends well as a hash-only `model.call` entry in the caller's session (D19), naming the
+run it was made for when the caller gives one (ADR-0051)."""
 
 import logging
 import math
 import sys
 import time
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Generator, Sequence
 from contextlib import (
     AbstractAsyncContextManager,
@@ -166,6 +168,7 @@ async def _record(
     outputs: str,
     started: float,
     refs: dict[str, str],
+    run: uuid.UUID | None = None,
 ) -> None:
     """The `model.call` entry: hashes and refs only, in the caller's session (design D19)."""
     duration = str(round((time.monotonic() - started) * 1000))
@@ -176,6 +179,7 @@ async def _record(
         inputs_sha256=inputs,
         outputs_sha256=outputs,
         refs={**refs, "duration_ms": duration},
+        run_id=run,
     )
 
 
@@ -470,7 +474,12 @@ class Gateway:
             yield _Chat(request, info, profile, reply, timeout=self._timeout, left=left, hold=hold)
 
     async def complete(
-        self, session: AsyncSession, request: ChatRequest, *, actor: str
+        self,
+        session: AsyncSession,
+        request: ChatRequest,
+        *,
+        actor: str,
+        run: uuid.UUID | None = None,
     ) -> ChatResult:
         """A chat's whole answer. Recorded in `session`, which the caller commits."""
         started = time.monotonic()
@@ -498,13 +507,19 @@ class Gateway:
             outputs=sha256_hex(text.encode("utf-8")),
             started=started,
             refs={"operation": "chat", "model": request.model, **chat.refs()},
+            run=run,
         )
         _logged("chat", request.model, chat.kind, "ok", started)
         return result
 
     @asynccontextmanager
     async def stream(
-        self, session: AsyncSession, request: ChatRequest, *, actor: str
+        self,
+        session: AsyncSession,
+        request: ChatRequest,
+        *,
+        actor: str,
+        run: uuid.UUID | None = None,
     ) -> AsyncGenerator[ChatStream]:
         """A chat answer as it is written. Leaving the block, or a cancellation, closes the
         request so the server stops. A block that ends without an error is recorded, `stopped`
@@ -529,6 +544,7 @@ class Gateway:
             outputs=sha256_hex("".join(chat.answer).encode("utf-8")),
             started=started,
             refs={"operation": "chat.stream", "model": request.model, **chat.refs()},
+            run=run,
         )
         _logged("chat.stream", request.model, chat.kind, "ok", started)
 
