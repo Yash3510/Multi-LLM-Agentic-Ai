@@ -33,6 +33,7 @@ WP-ID-02, part 1 (ADR-0048, point 8). Before an Admin can approve a sign-up or c
 | `core/identity/src/fource/identity/service.py`, `__init__.py`, `core/identity/README.md` | `list_users` |
 | `core/identity/tests/test_service.py` | the list: by email, active or not, one organisation only |
 | `apps/server/src/fource/server/routes/admin.py`, `main.py` | new: `GET /api/admin/users` |
+| `apps/server/src/fource/server/deps.py` | `approved`'s docstring: the signed-in endpoints |
 | `apps/server/tests/test_admin.py` | new: who may read the list, what it shows, and its contract |
 | `apps/server/tests/test_postgres.py` | on PostgreSQL, an Admin sees only their own organisation's people |
 | `docs/architecture/` (`api`, `identity`, `overview`), `docs/state.md`, `docs/log/README.md`, this entry | what changed |
@@ -54,7 +55,14 @@ Then `just check` at `bbd1758c`, one recipe at a time, on Windows 11:
 - `web-e2e`: on the first run 100 passed and 1 failed: on tablet, `icons fit their buttons on /ui` timed out waiting for the page's network to go quiet (`networkidle`), as it did once on desktop in the role guard's first run. Run again alone at the same commit: 101 passed in 2.3 min (49 desktop, 49 tablet, 3 server). The test is the web stream's, and this branch changes nothing it covers.
 - `web-lint` and `web-test` ran once for this stack, in the main checkout at `0d542b27`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files; 742 passed in 119 files, and the tools' 21 in 3. This branch changes nothing in `apps/web/` or `tools/`.
 
-The commits after `bbd1758c` add the PostgreSQL test above and change only docs. At the tip, `lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass again, and so does `tools/docs_check.py --base d06839d8`, the branch below, with the rules CI applies to a branch.
+The commits that followed `bbd1758c` before the review add the PostgreSQL test above and change only docs. At the tip, `lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass again, and so does `tools/docs_check.py --base d06839d8`, the branch below, with the rules CI applies to a branch.
+
+After the review, `just check` at `208922e2`, one recipe at a time, on Windows 11:
+
+- `lint`: 296 files already formatted, ruff clean, pyright 0 errors. `imports`: 14 contracts kept, 0 broken. `repo-check`, `neutrality`, `docs`, `licences` and `secrets` pass.
+- `test`: 896 passed, 101 deselected in 158 s; the PostgreSQL, Redis and MinIO tests are deselected, and `pytest -m postgres` was not part of this run.
+- `web-e2e`: 101 passed in 1.9 min (49 desktop, 49 tablet, 3 server).
+- `web-lint` and `web-test` were not run in this worktree; their run for this stack is the one above, at `0d542b27`.
 
 ## Decisions
 
@@ -67,6 +75,8 @@ The commits after `bbd1758c` add the PostgreSQL test above and change only docs.
 `docs/architecture/api.md` (the people list's row and details; the guard's first route), `identity.md` (`list_users`; the first route that needs a role), `overview.md` (identity's row), `core/identity/README.md` (`list_users`), `docs/state.md`, `docs/log/README.md` (this entry's row).
 
 After the review of branch 6, this branch, the newest, also corrects two lines of `api.md` and the stack's sentence in `docs/state.md`, where a fix on branch 6 would conflict when the stack lands: branch 7 rewrote one of the two lines, next to the other, and each branch extends the stack's sentence. The setup state's `first_account` lets a client show the setup form, which the web app doesn't call yet; setup's 429 uses sign-up's words and only its 503 is its own; and the sixth branch's sentence says nothing shows the setup code until the stack's last branch.
+
+After the review of this branch, `208922e2` corrects `identity.md` and the docstring of `approved` (`deps.py`), which said every endpoint but the session and sign-out needs an approved account, though health, sign-in, sign-up and both setup calls need no account at all. As ADR-0048 point 6 and the API page do, the identity page now says "Every signed-in endpoint but the session and sign-out needs an approved account", and the docstring that of the signed-in endpoints a waiting account may only read its own session and sign out. The identity page's sign-up bullet says the same as before; it is left to the sign-up switch's branch, which changes that line.
 
 ## Known limits and follow-ups
 

@@ -11,7 +11,7 @@ tags: [4ce, architecture, identity, security]
 
 # Identity
 
-Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Every endpoint but the session and sign-out needs an approved account, one with at least one role, and a route that needs a role says so with the server's guard, `requires(role)` ([API](api.md#roles-and-the-guard)); the people list, for Admins, is the first that does.
+Who a person is and how they prove it: users, passwords, lockout, signed tokens and sign-out. The code is [`core/identity`](../../core/identity/README.md); the HTTP side is the [API](api.md). Every signed-in endpoint but the session and sign-out needs an approved account, one with at least one role, and a route that needs a role says so with the server's guard, `requires(role)` ([API](api.md#roles-and-the-guard)); the people list, for Admins, is the first that does.
 
 ## Users and roles
 
