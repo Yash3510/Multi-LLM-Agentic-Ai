@@ -56,6 +56,13 @@ Then `just check` at `504343b0`, one recipe at a time, on Windows 11:
 - `web-e2e`: on the first run 100 passed and 1 failed: on desktop, `icons fit their buttons on /ui` timed out waiting for the page's network to go quiet (`networkidle`), though the page had drawn in full, and the same test had passed in this branch's previous full run. Run again alone at the same commit: 101 passed in 2.0 min (49 desktop, 49 tablet, 3 server). The test is the web stream's, and this branch changes nothing it covers.
 - `web-lint` and `web-test` ran once for this stack, in the main checkout at `0d542b27`: ESLint, Prettier and the design lint clean, and svelte-check 0 errors and 0 warnings in 1,581 files; 742 passed in 119 files, and the tools' 21 in 3. This branch changes nothing in `apps/web/` or `tools/`.
 
+After the review (2026-12-25), two fixes to `test_guard.py`:
+
+- A waiting account is now tested to sign out, and its token to stop working: 204, then the session answers 401 `not_authenticated` (`8b55794e`). The route walk's rule for the two routes a waiting account keeps is now "signed in and not approved", and a test shows that the walk catches either one put behind the approval check. With sign-out moved onto `Approved`, 1 test failed; with the walk's old rule, 1 failed.
+- The route walk now reads every route, those of included routers too (`12c4ca1e`). FastAPI 0.143 includes routers lazily, so the walk had seen none of the app's real routes and passed with nothing to check. It now goes through `fastapi.routing.iter_route_contexts`, skips only the OpenAPI and docs pages, and lists any route it can't read, such as a WebSocket route, by type and path. Both new tests failed before the change (2 failed, 8 passed), and with it all 10 passed; with sign-out on `Approved`, 6 failed.
+
+On a trial landing of the whole stack (`52ffcb70`), the guard, admin and settings tests gave 35 passed. `just check` at `12c4ca1e`, one recipe at a time, which covers `e76a3b02` and `d06839d8` too: every step passed (`lint`, `imports`, `repo-check`, `neutrality`, `docs`, `licences`, `secrets`, `test` and `web-e2e`); `test` gives 893 passed, 100 deselected (the PostgreSQL, Redis and MinIO tests), and `web-e2e` 101 passed. `web-lint` and `web-test` are as above.
+
 ## Decisions
 
 - [ADR-0048](../../../adr/0048-managing-accounts.md), proposed: this branch builds points 6 and 7.
@@ -66,12 +73,13 @@ Then `just check` at `504343b0`, one recipe at a time, on Windows 11:
 
 `docs/architecture/api.md` (a new section, Roles and the guard; the `forbidden` envelope; the `approval_pending` and `forbidden` rows; `role` in the contract; eight roles for `create-user`; ADR-0048 among the decisions), `identity.md` (the guard, eight roles, what a waiting account may call), `overview.md` (identity's row), `core/identity/README.md` (eight roles), `docs/state.md`, `docs/log/README.md` (this entry's row).
 
-After the review of branches 2 to 4, this branch, the newest, also corrects wording they left where an edit lower in the stack would conflict with the branches above it: the setup code forgives spaces and hyphens, not every dash (`first_run.py`, `identity.md`, `api.md`, ADR-0048 and its row in the ADR index, `core/identity/README.md`, branch 2's entry); the keyed address hash is kept for refused setups and sign-ups too (`service.py`, the README); a sign-up writes two ledger entries and never makes the first account (`identity.md`); and the README lists sign-up's two errors.
+After the review of branches 2 to 4, this branch, the newest, also corrects wording they left: the setup code forgives spaces and hyphens, not every dash (`first_run.py`, `identity.md`, `api.md`, ADR-0048 and its row in the ADR index, `core/identity/README.md`, branch 2's entry); the keyed address hash is kept for refused setups and sign-ups too (`service.py`, the README); a sign-up writes two ledger entries and never makes the first account (`identity.md`); and the README lists sign-up's two errors. The fixes to `identity.md`, `api.md`, ADR-0048, its row in the ADR index and two rows of `core/identity/README.md` would have conflicted with the branches above had they gone lower in the stack. The docstrings in `first_run.py` and `service.py`, the README's `record_throttled` row and branch 2's entry could have been corrected there, and are corrected here with the rest.
 
 ## Known limits and follow-ups
 
 No issues are open for these: as with the earlier entries, they wait for the owner's word.
 
+- The route walk doesn't check WebSocket routes or mounted apps: it lists them, to be checked by hand.
 - No endpoint needs a role yet, so `forbidden` meets its first real route in the next branch, the people list (`GET /api/admin/users`, for Admins).
 - A waiting account can't be approved yet, from the app or the command line: role changes and `fource-server approve-user` come in later branches of this stack.
 - The web app doesn't read `approval_pending` or `role` yet, and `frontend.md` still lists seven user roles; `apps/web` and its pages are the web stream's. Its no-access page can show `role` from a 403 `forbidden`, and a waiting page can follow `approval_pending`.
