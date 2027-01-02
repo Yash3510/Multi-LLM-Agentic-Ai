@@ -220,9 +220,12 @@ async def test_an_unsigned_pack_says_it_has_no_signature(
     assert found["rule_packs"] == []
 
 
-async def test_a_pack_that_is_not_installed_is_not_found(client: httpx.AsyncClient) -> None:
+@pytest.mark.parametrize("pack_id", [SECTOR, "%00"])  # no text column can hold a NUL
+async def test_a_pack_that_is_not_installed_is_not_found(
+    client: httpx.AsyncClient, pack_id: str
+) -> None:
     await sign_in(client, "ada")
-    response = await client.get(f"{PACKS}/{SECTOR}")
+    response = await client.get(f"{PACKS}/{pack_id}")
     expected = {"code": "pack_not_found", "message": "That pack is not installed."}
     assert (response.status_code, response.json()) == (404, {"error": expected})
 

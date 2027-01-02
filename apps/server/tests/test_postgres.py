@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 import logging
 import os
 import secrets
@@ -34,6 +35,7 @@ from fource.jobs import (
 )
 from fource.knowledge import documents
 from fource.ledger import EntryType, append, read_entries, verify_ledger
+from fource.packs import PackChecks
 from fource.server import cli
 from fource.server.main import UnsafeDatabaseRole, create_app
 from fource.server.migrate import downgrade, upgrade
@@ -42,6 +44,11 @@ from fource.server.worker import run_worker
 pytestmark = [pytest.mark.postgres, pytest.mark.anyio]
 SECRET = "s" * 40
 PASSWORD = "correct horse battery"
+PACK_TEST_DATA = Path(__file__).parents[3] / "core/packs/tests/fixtures"
+_SPEC = importlib.util.spec_from_file_location("fake_checks", PACK_TEST_DATA / "fake_checks.py")
+assert _SPEC is not None and _SPEC.loader is not None
+fakes = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(fakes)
 
 
 @contextmanager
@@ -1478,6 +1485,46 @@ async def test_the_app_role_cannot_reach_another_organisations_packs(
             with pytest.raises(DBAPIError, match="row-level security"):
                 connection.execute(insert, theirs | values | {"id": new_id()})
             connection.rollback()
+
+
+@pytest.fixture
+async def pg_packs(
+    postgres: tuple[str, str], orgs: tuple[uuid.UUID, uuid.UUID]
+) -> AsyncIterator[tuple[Database, httpx.AsyncClient, httpx.AsyncClient]]:
+    """The app as the app role, with stand-ins for the pack checks, and a client each for an
+    Admin and a Viewer. A route that fails answers 500, as the server would."""
+    settings = Settings(secret_key=SecretStr(SECRET), database_url=SecretStr(postgres[1]))
+    checks = PackChecks(fakes.FakeVerifier(), {"rules": fakes.FakeRunner("rules")})
+    app = create_app(settings, packs=checks)
+    database: Database = app.state.database
+    people = {"zoe": Role.ADMIN, "ada": Role.VIEWER}
+    async with database.org_session(orgs[0]) as session:
+        for name, role in people.items():
+            email = f"{name}@example.com"
+            await create_user(session, email=email, password=PASSWORD, roles=[role])
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="http://test") as admin,
+        httpx.AsyncClient(transport=transport, base_url="http://test") as viewer,
+    ):
+        for client, name in zip((admin, viewer), people, strict=True):
+            body = {"email": f"{name}@example.com", "password": PASSWORD}
+            assert (await client.post("/api/auth/signin", json=body)).status_code == 200
+        admin.headers["X-CSRF-Token"] = admin.cookies["fource_csrf"]
+        yield database, admin, viewer
+    await database.dispose()
+
+
+async def test_a_pack_id_with_a_nul_is_not_found_on_postgres(
+    pg_packs: tuple[Database, httpx.AsyncClient, httpx.AsyncClient],
+) -> None:
+    """PostgreSQL text can't hold a NUL, so such an id must be answered without asking it."""
+    _, admin, viewer = pg_packs
+    path = "/api/packs/%00"
+    answers = [await viewer.get(path), await admin.get(path)]
+    answers += [await admin.patch(path, json={"active": active}) for active in (True, False)]
+    told = [(answer.status_code, answer.json()["error"]["code"]) for answer in answers]
+    assert told == [(404, "pack_not_found")] * 4
 
 
 async def switched_while_locked(
