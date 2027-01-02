@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2027-01-02 | [Pack system: turning a pack on or off through the API](2027/01/2027-01-02-wp-wp-pk-02-activation-route.md) | WP-PK-02 |
 | 2027-01-02 | [Pack system: a guard for any of several roles](2027/01/2027-01-02-wp-wp-pk-02-any-role.md) | WP-PK-02 |
 | 2027-01-02 | [Pack system: retiring a version and the active packs](2027/01/2027-01-02-wp-wp-pk-02-retire.md) | WP-PK-02 |
 | 2027-01-02 | [Pack system: activating a version](2027/01/2027-01-02-wp-wp-pk-02-activation.md) | WP-PK-02 |
