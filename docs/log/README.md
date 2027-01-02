@@ -13,6 +13,7 @@ One entry per PR, newest first, named `YYYY/MM/YYYY-MM-DD-<branch-name>.md` and 
 
 | Date | Entry | Work package |
 | --- | --- | --- |
+| 2027-01-03 | [Pack system: a pack id with a NUL answers 404](2027/01/2027-01-03-fix-wp-pk-02-nul-pack-id.md) | WP-PK-02 |
 | 2027-01-02 | [Chats and runs: ADR-0051, direct answers first](2027/01/2027-01-02-wp-wp-rt-01-chat-adr.md) | WP-RT-01 |
 | 2027-01-02 | [Pack system: turning a pack on or off through the API](2027/01/2027-01-02-wp-wp-pk-02-activation-route.md) | WP-PK-02 |
 | 2027-01-02 | [Pack system: a guard for any of several roles](2027/01/2027-01-02-wp-wp-pk-02-any-role.md) | WP-PK-02 |
